@@ -263,7 +263,10 @@ export function createProfileKeeper(
     if (slot.locked || slot.readOnly) return false;
     const left = sharedHaste(haste);
     const found = slot.look(left());
-    if (found === "changed") return reload(left()) && !slot.readOnly;
+    if (found === "changed") {
+      // Of a damaged file it reads the backup, which doesn't say what the file had.
+      return reload(left()) && loaded.status === "loaded" && loaded.from === "save";
+    }
     if (found === "held") patience.tried(haste, false, PROFILE_SLOT);
     return found === "same";
   };

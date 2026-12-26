@@ -148,6 +148,9 @@ export const CHOICE_GUARD_MS = SCREEN_GUARD_MS;
  * as `createPatience` says, or always, up to a number of milliseconds, for the last chance to save.
  */
 type SaveWait = "never" | "sometimes" | number;
+/** How a save waits that has `haste` left of what it shares with others, or nothing it shares. */
+const waitOf = (haste: Haste | undefined): SaveWait =>
+  haste === "quick" ? "never" : (haste ?? "sometimes");
 
 /**
  * What the game's saved runs share. The daily run has a slot of its own beside the other run's
@@ -469,11 +472,12 @@ export function createRunGame(
   /**
    * Counts what the slot's runs hold and the profile doesn't, because the game stopped before it was
    * saved: of the run just loaded, and of the one it replaced, which is still the backup right after.
+   * `haste` is what is left of the wait it shares.
    */
-  const catchUp = (haste?: Haste): void => {
+  const catchUp = (haste: () => Haste | undefined = () => undefined): void => {
     if (keeper === null) return;
     const before =
-      loaded.status === "loaded" && loaded.from === "save" ? slot.peekBackup(haste) : null;
+      loaded.status === "loaded" && loaded.from === "save" ? slot.peekBackup(haste()) : null;
     const unnumbered = (run: RunState): boolean => run.provisional || keeper.numberOf(run) !== null;
     // From before the runs had IDs, one without a number of its own was counted when the run after it got
     // its number, and nothing says under which. It may also be that run, as it was before.
@@ -483,8 +487,8 @@ export function createRunGame(
       settle(before);
       keeper.leave(before.run, before.record());
     }
-    if (settle(session)) save();
-    else track(haste);
+    if (settle(session)) save(waitOf(haste()));
+    else track(haste());
   };
   const save = (wait: SaveWait = "sometimes"): void => {
     settle(session);
@@ -511,12 +515,23 @@ export function createRunGame(
   /** Whether `run` is the run here as it was before it was over. */
   const wasBefore = ({ id, status }: RunState): boolean =>
     id === session.run.id && status === "playing" && session.run.status !== "playing";
-  /** Whether `theirs` is the run here, no further than it has come. */
-  const isBehind = (theirs: RunSession): boolean => {
-    const legs = session.run.results.length - theirs.run.results.length;
-    const darts = (session.record()?.darts ?? 0) - (theirs.record()?.darts ?? 0);
-    return theirs.run.id === session.run.id && (legs > 0 || (legs === 0 && darts >= 0));
-  };
+  /** The run this tab last started another one over, as it was then. */
+  let replaced: RunSession | null = null;
+  /**
+   * Whether `theirs` is the run here or the one it replaced, no further than that has come here. With nothing
+   * thrown since, it may only have been to the shop, so what it has must be the same too.
+   */
+  const isBehind = (theirs: RunSession): boolean =>
+    [session, replaced].some((ours) => {
+      if (ours?.run.id !== theirs.run.id) return false;
+      const legs = ours.run.results.length - theirs.run.results.length;
+      const darts = (ours.record()?.darts ?? 0) - (theirs.record()?.darts ?? 0);
+      if (legs !== 0 || darts !== 0) return legs > 0 || (legs === 0 && darts > 0);
+      const [here, there] = [ours, theirs].map(({ run: { shop, gold, upgrades } }) =>
+        JSON.stringify([shop, gold, upgrades]),
+      );
+      return here === there;
+    });
   /**
    * What comes of a save that has to look at the file first, or null if it may go over what is there. What
    * another window has saved since stays (`ok`) when this one has nothing new to say: when it only tries again
@@ -694,9 +709,11 @@ export function createRunGame(
   const readAgain = (haste?: Haste): void => {
     const wasLocked = slot.locked;
     lockedMs = 0;
-    if (started) slot.claimBackup(isBehind, haste);
+    // However many files are held, the game stands still for them once.
+    const left = sharedHaste(haste);
+    if (started) slot.claimBackup(isBehind, left());
     // A run here isn't given up because the backup of a damaged file is held just now.
-    loaded = slot.load(haste, started && !wasLocked);
+    loaded = slot.load(left(), started && !wasLocked);
     if (loaded.status === "locked") {
       patience.tried(haste, false, slot.name);
       return;
@@ -719,7 +736,7 @@ export function createRunGame(
     }
     if (loaded.status !== "loaded") return;
     // Another tab that played it has counted it, and told the player what it earned.
-    const counted = keeper?.refresh(haste) ?? true;
+    const counted = keeper?.refresh(left()) ?? true;
     // The run played meanwhile gives way to it.
     if (started && session.run.id !== loaded.value.run.id) {
       keeper?.leave(session.run, session.record());
@@ -732,7 +749,7 @@ export function createRunGame(
     news = false;
     gaveWay = null;
     failures = 0;
-    catchUp(haste);
+    catchUp(left);
     // While the profile can't say what is new of that, it isn't told again.
     if (!counted) earned.clear();
     lookForUnseen();
@@ -802,10 +819,7 @@ export function createRunGame(
     const avoid = started ? session.run.seed : null;
     // However many files that takes, the game stands still for them once.
     const left = sharedHaste(patience.haste());
-    const saveNow = (): void => {
-      const haste = left();
-      save(haste === "quick" ? "never" : haste);
-    };
+    const saveNow = (): void => save(waitOf(left()));
     // As the screen showed it, whatever the profile says once it is read again.
     const played = nightNow();
     // The last chance to find what the player has unlocked, and to keep what the profile hasn't of
@@ -815,6 +829,7 @@ export function createRunGame(
       if (settle(session)) dirty = true;
       if (dirty) saveNow();
       keeper?.leave(session.run, session.record());
+      replaced = session;
     }
     keeper?.save(left());
     const from = keeper?.newRun(lastNumber(), left());
