@@ -1,4 +1,6 @@
 import { SaveError } from "../save-file";
+import type { DrillKept } from "./drills/drill";
+import type { Partner } from "./drills/partners";
 import type { CareerMatch } from "./match/match";
 import type { MatchSnapshot } from "./match/save";
 import type { MatchSetup } from "./match/setup";
@@ -22,7 +24,7 @@ import type {
   PurchasePreview,
   WeekSlot,
 } from "./types";
-import type { Person } from "./world/types";
+import type { Person, PersonId } from "./world/types";
 
 /**
  * What the screens call. `careerApi(tour)` (`career.ts`) makes one from the tour's functions.
@@ -57,8 +59,11 @@ export interface CareerApi {
   /** Changes one slot, of this week or of the standing plan. */
   setSlot(career: Career, slot: number, activity: Activity, which: "week" | "standing"): Career;
   setPlan(career: Career, plan: Partial<Pick<Plan, "standing" | "thisWeek" | "enter">>): Career;
-  /** What an activity would bring in this week, on top of what is done already. */
-  previewSlot(career: Career, activity: Activity): SlotPreview;
+  /**
+   * What an activity would bring in this week, on top of what is done already: today, or as fresh as the
+   * player is on the day of `slot`. With one it also says whether the plan can be changed to it.
+   */
+  previewSlot(career: Career, activity: Activity, slot?: number): SlotPreview;
 
   // Events
   previewEvent(career: Career, event: EventId): EventPreview;
@@ -103,10 +108,12 @@ export interface CareerApi {
 
   // Drills
   /** Begins to play the drill of a training slot of this week. The slot is taken from now on. */
-  startDrill(career: Career, slot: number): Career;
-  /** Keeps what the drill needs to go on after a stop (`DrillInPlay.notes`). */
-  keepDrill(career: Career, notes: readonly number[]): Career;
-  /** Hands the result in. Null for a drill left early, which counts as the worst. */
+  startDrill(career: Career, slot: number, partner?: PersonId): Career;
+  /** Who there is to play a practice match against (`partner`). Somebody as good is there without asking. */
+  drillPartners(career: Career): readonly Partner[];
+  /** Keeps the drill as it stands (`drills/drill.ts`), to go on from there after a stop. */
+  keepDrill(career: Career, kept: DrillKept): Career;
+  /** Hands the result in. Null for a drill left early, which brings what it brings by itself. */
   finishDrill(career: Career, result: DrillResult | null): Career;
 
   // Messages
@@ -125,7 +132,8 @@ export interface CareerApi {
   player(career: Career): Person;
   /** The attributes at the board: as trained, with the darts in hand. */
   playingAttributes(career: Career): Attributes;
-  shape(career: Career): Shape;
+  /** The shape they are in today, or on the day of a slot of this week. */
+  shape(career: Career, slot?: number): Shape;
   /** How the player throws in the shape they are in, before any pressure. */
   strength(career: Career): PlayerStrength;
 }
@@ -146,7 +154,15 @@ export interface SlotPreview {
   readonly money: number;
   /** False for a day at work without a job. It is a day off then, and that is what the rest says. */
   readonly ok: boolean;
+  /** Why the slot can't be changed to it, or null (`SlotFixed`). */
+  readonly fixed: SlotFixed | null;
 }
+
+/**
+ * What keeps a slot of the week as it is: its own drill waits at the board (`drill`), or a drill of a later
+ * day has begun, for which the player would then have been less fresh (`tired`).
+ */
+export type SlotFixed = "drill" | "tired";
 
 export interface LeavePreview {
   readonly ok: boolean;

@@ -8,6 +8,7 @@ import {
   readObject,
   readString,
 } from "../../plain";
+import { drillSeed, restoreDrill } from "../drills/drill";
 import { LENGTH_SIZES } from "../match/format";
 import { readMatchSnapshot, restoreMatch } from "../match/save";
 import { readShape } from "../match/setup";
@@ -221,6 +222,7 @@ export const readPlan = fields<Plan>({
 const slotDone = fields<SlotDone>({
   slot: whole(0, SLOTS - 1),
   activity,
+  // By the first rules a drill that went badly brought less than 1.
   factor: between(0.8, 1.5),
   gains,
 });
@@ -354,6 +356,7 @@ const drill = fields<DrillInPlay>({
   drill: choice(DRILLS),
   seed: text(500),
   notes: readNotes,
+  board: readMatchSnapshot,
 });
 
 const matchLine = fields<Omit<MatchLine, "numbers">>({
@@ -612,6 +615,8 @@ export function assertWhole(c: Career): void {
   if (c.drill !== null) {
     const { slot } = c.drill;
     must(c.week.stage === "plan" && c.week.done.every((d) => d.slot !== slot), "the drill is over");
+    must(c.drill.seed === drillSeed(w, slot), "the drill at the board is another one's");
+    restoreDrill(c.drill);
   }
   must(
     c.matches.every((m) => m.season === w.season && m.week <= w.week),

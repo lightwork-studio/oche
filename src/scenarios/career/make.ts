@@ -13,6 +13,8 @@ import { faceText } from "../../ui/career/face";
  *
  *     pnpm exec vite build --ssr src/scenarios/career/make.ts --outDir test-results/make-careers
  *     node test-results/make-careers/make.js src/scenarios/career/saved
+ *
+ * Those that were made by an older version of the save are kept in `core/career/save/fixtures`.
  */
 const ADA: NewCareer = {
   seed: "ada",

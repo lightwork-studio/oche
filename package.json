@@ -26,6 +26,7 @@
     "sim:smoke": "pnpm sim --runs 10 --skill 1..5 --probes 1 --out test-results/sim/smoke.json && node dist-sim/cli.js --runs 10 --skill 1..5 --probes 1 --bot quick --out test-results/sim/smoke-quick.json",
     "sim:career": "vite build --ssr src/sim/career/cli.ts --outDir test-results/sim-career --emptyOutDir --logLevel warn && node test-results/sim-career/cli.js",
     "sim:careers": "vite build --ssr src/sim/career/run.ts --outDir test-results/sim-careers --emptyOutDir --logLevel warn && node test-results/sim-careers/run.js",
+    "sim:drills": "vite build --ssr src/sim/career/drills.ts --outDir test-results/sim-drills --emptyOutDir --logLevel warn && node test-results/sim-drills/drills.js",
     "desktop": "pnpm build && node electron/build.ts && electron .",
     "desktop:zip": "pnpm build && node electron/build.ts && node electron/package.ts",
     "steam:test": "node electron/steam-test.ts",

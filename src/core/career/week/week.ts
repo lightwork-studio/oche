@@ -89,12 +89,37 @@ export function weekSlots(tour: TourApi, career: Career): readonly WeekSlot[] {
   });
 }
 
-/** Does the activity of a slot, at `factor` for a drill that was played. */
-export function doSlot(career: Career, slot: number, activity: Activity, factor = 1): Career {
+/**
+ * How fresh the player is on the morning of `slot`, one of the week's `slots`: after what is done or planned
+ * on the days before it. A drill can be played before those days have come, and is trained as on its own day.
+ */
+export function freshnessOn(
+  { week, freshness }: Pick<Career, "week" | "freshness">,
+  slots: readonly WeekSlot[],
+  slot: number,
+): number {
+  let fresh = week.done.length === 0 ? freshness : week.opened.freshness;
+  for (const s of slots) {
+    if (s.kind === "activity" && s.slot < slot) {
+      fresh = clampFreshness(fresh + freshnessOf(s.activity));
+    }
+  }
+  return fresh;
+}
+
+/** Does the activity of a slot, `factor` times for a drill that was played, and as `fresh` as on that day. */
+export function doSlot(
+  career: Career,
+  slot: number,
+  activity: Activity,
+  factor = 1,
+  fresh = career.freshness,
+): Career {
   let next = career;
   let gains: SlotDone["gains"] = {};
   if (activity.do === "train") {
-    gains = gainsFrom(learnerOf(career), DRILL_TRAINS[activity.drill], factor);
+    const learner = { ...learnerOf(career), freshness: fresh };
+    gains = gainsFrom(learner, DRILL_TRAINS[activity.drill], factor);
     next = { ...next, attributes: addGains(career.attributes, gains) };
     if (activity.drill === "practice-match") next = { ...next, form: formOf(next.form + 0.3) };
   }
@@ -108,10 +133,14 @@ export function doSlot(career: Career, slot: number, activity: Activity, factor 
 
 /** The week's own work, and the way to its events. */
 export function beginWeek(tour: TourApi, career: Career): Career {
+  const slots = weekSlots(tour, career);
   let next = career;
-  for (const s of weekSlots(tour, career)) {
-    if (s.kind === "activity" && s.done === null) next = doSlot(next, s.slot, s.activity);
+  for (const s of slots) {
+    if (s.kind !== "activity" || s.done !== null) continue;
+    next = doSlot(next, s.slot, s.activity, 1, freshnessOn(career, slots, s.slot));
   }
+  // The days in their order, whichever drills were played before their day had come.
+  next = { ...next, freshness: freshnessOn(career, slots, SLOTS) };
   const { world, belongings } = next;
   // One trip for each kind of event, the way it was booked.
   const trips = new Map(

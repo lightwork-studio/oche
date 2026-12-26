@@ -668,7 +668,7 @@ function landedDart(dart: ThrownDart, player: Side): PlayEvent {
 }
 
 /** What happened at the board, without what the league would pay for it. */
-function playEvents(events: readonly CareerEvent[]): readonly PlayEvent[] {
+export function playEvents(events: readonly CareerEvent[]): readonly PlayEvent[] {
   return bare(
     events.filter(
       (e): e is PlayEvent =>

@@ -1,0 +1,104 @@
+/*
+ * The training drills: the page before one, its way in from the week, and the writing round the board. The
+ * board's own is `board-hud.css`. All sizes in `--u` and all colours the kit's.
+ */
+.career-drill-page {
+  display: grid;
+  grid-template-columns: minmax(0, calc(640 * var(--u)));
+  align-content: safe center;
+  justify-content: center;
+  gap: calc(20 * var(--u));
+}
+
+.career-drill-sheet {
+  box-sizing: border-box;
+  padding: calc(24 * var(--u)) calc(30 * var(--u));
+}
+
+.career-drill-text {
+  margin: var(--kit-space-2) 0 var(--kit-space-4);
+  font-size: var(--kit-text-l);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.career-drill-ways {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--kit-space-3);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.career-drill-page > .career-field {
+  justify-content: center;
+}
+
+/* Beside a slot of the week with training in it. */
+.career-slot-play {
+  flex: none;
+  align-self: center;
+  margin-left: var(--kit-space-2);
+  color: var(--kit-claret);
+  white-space: nowrap;
+}
+
+/* At the board */
+.career-drill-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 calc(14 * var(--u));
+}
+
+.career-drill-label {
+  overflow: hidden;
+  color: var(--kit-chalk-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.career-drill-value {
+  color: var(--kit-chalk-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.career-drill-value[data-big="true"] {
+  color: var(--kit-chalk);
+  font-size: var(--kit-text-xl);
+  line-height: 1.15;
+}
+
+.career-board-slot[data-good="true"] {
+  color: var(--kit-good);
+}
+
+.career-drill-asked {
+  color: var(--kit-brass);
+  font-size: var(--kit-text-l);
+}
+
+.career-drill-card {
+  width: calc(440 * var(--u));
+}
+
+.career-drill-card .career-drill-trained {
+  margin: var(--kit-space-4) 0 0;
+  color: var(--kit-good);
+  font-size: var(--kit-text-l);
+  font-weight: 600;
+}
+
+/* Only for the ear. */
+.career-drill-says {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+  white-space: nowrap;
+}

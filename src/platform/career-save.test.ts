@@ -4,6 +4,8 @@ import { playOn } from "../core/career/match/fixtures";
 import { dartInHand } from "../core/career/match/match";
 import { restoreMatch, snapshotMatch } from "../core/career/match/save";
 import { COUNTED_LEGS } from "../core/career/player/form";
+import V1_BOARD from "../core/career/save/fixtures/career-v1-board.save?raw";
+import V1_PUB from "../core/career/save/fixtures/career-v1-pub.save?raw";
 import { CAREER_FORMAT, encodeCareer } from "../core/career/save/save";
 import { newPlayer, practised } from "../core/career/testing/careers";
 import { careerManager } from "../core/career/testing/manager";
@@ -117,6 +119,29 @@ describe("the career's save slot", () => {
     expect(saves.save(settled)).toEqual({ ok: true });
     expect(storage.files.get(FILES.save)).toBe(encodeCareer(settled));
     expect(storage.files.get(FILES.backup)).toBe(theirs);
+  });
+
+  it("goes on with a career of version 1, and keeps its file as the backup", () => {
+    const storage = memorySaveStorage({ [FILES.save]: V1_BOARD, [FILES.backup]: V1_PUB });
+    const saves = careerSaves(storage);
+    const loaded = saves.load();
+    expect(loaded).toMatchObject({ status: "loaded", from: "save", problems: [] });
+    if (loaded.status !== "loaded") throw new Error("it wasn't loaded");
+    // Looking changes neither file.
+    expect(Object.fromEntries(storage.files)).toEqual({
+      [FILES.save]: V1_BOARD,
+      [FILES.backup]: V1_PUB,
+    });
+    const next = CAREER.giveUp(loaded.value);
+    expect(saves.save(next)).toEqual({ ok: true });
+    expect(saves.prove()).toBe(true);
+    expect(storage.files.get(FILES.save)).toBe(encodeCareer(next));
+    expect(storage.files.get(FILES.backup)).toBe(V1_BOARD);
+    // Should the new file be lost, the career goes on from the old one.
+    storage.files.set(FILES.save, halved(encodeCareer(next)));
+    const again = careerSaves(storage).load();
+    expect(again).toMatchObject({ status: "loaded", from: "backup" });
+    expect(again.status === "loaded" && again.value).toEqual(loaded.value);
   });
 
   it("goes on from the backup when the save is damaged, and keeps both", () => {

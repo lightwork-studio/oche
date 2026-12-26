@@ -46,14 +46,23 @@ function sourcesOf(script: RegExp): string[] {
   };
   return sources.flatMap((s) => /\/src\/(.*)$/.exec(s)?.[1] ?? []);
 }
-const isCareer = (file: string): boolean => /(^|\/)career(\/|-)/.test(file);
+/** The career's drills at the board are drawn by files of their own beside the match's. */
+const isCareer = (file: string): boolean =>
+  /(^|\/)career(\/|-)/.test(file) || file.startsWith("render/drill-");
 
 test("the career's code is a script of its own, and not in the main one", () => {
   const main = sourcesOf(/^index-.*\.js\.map$/);
   expect(main).toContain("render/run-scene.ts");
   expect(main.filter((f) => isCareer(f) && !ON_THE_TITLE.includes(f))).toEqual([]);
   const career = sourcesOf(/^saved-career-.*\.js\.map$/);
-  for (const file of ["core/career/career.ts", "ui/career/desk.ts", "render/career-game.ts"]) {
+  for (const file of [
+    "core/career/career.ts",
+    "core/career/drills/drill.ts",
+    "ui/career/desk.ts",
+    "ui/career/drill-hud.ts",
+    "render/career-game.ts",
+    "render/drill-game.ts",
+  ]) {
     expect(career).toContain(file);
   }
 });
