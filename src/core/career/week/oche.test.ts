@@ -6,8 +6,10 @@ import { dartInHand, playConfig, startCareerMatch } from "../match/match";
 import { restoreMatch, snapshotMatch } from "../match/save";
 import { simulateLegs } from "../match/simulate";
 import { statsOf } from "../match/tally";
+import { evenAttributes } from "../player/attributes";
 import { COUNTED_LEGS, strengthOf } from "../player/form";
 import { DIFFICULTIES, DIFFICULTY_TABLE } from "../player/hand";
+import { decodeCareer, encodeCareer } from "../save/save";
 import { newPlayer, practised } from "../testing/careers";
 import { careerManager } from "../testing/manager";
 import type { Career } from "../types";
@@ -49,6 +51,45 @@ describe("the opponent", () => {
       expect(Math.abs((averages[i] ?? 0) / asTheyAre - opponents), difficulty).toBeLessThan(0.05);
     });
   }, 30_000);
+});
+
+describe("another difficulty in the middle of a career", () => {
+  // About skill 1 and skill 4.
+  it.each([
+    ["a weak", 0.6],
+    ["a strong", 1],
+  ])(
+    "keeps what %s player has shown, and the next match goes by it",
+    (_, share) => {
+      const due = untilDue();
+      const rated = (career: Career): number => CAREER.strength(career).average;
+      for (const level of [60, 85]) {
+        for (const from of DIFFICULTIES) {
+          const begun = CAREER.setOptions(due, { difficulty: from });
+          const shown = practised({ ...begun, attributes: evenAttributes(level) }, share);
+          const leadOn = DIFFICULTIES.map((difficulty) => {
+            const career = CAREER.setOptions(shown, { difficulty });
+            expect(career.playedLegs).toEqual(shown.playedLegs);
+            return rated(career) / rated({ ...career, playedLegs: [] });
+          });
+          // Against an average player with the same hand they are as good or as bad as before.
+          const before = leadOn[DIFFICULTIES.indexOf(from)] ?? 0;
+          leadOn.forEach((lead, i) => {
+            const what = `${level}, ${from} to ${DIFFICULTIES[i]}`;
+            expect(Math.abs(lead / before - 1), what).toBeLessThan(0.1);
+          });
+          for (const difficulty of DIFFICULTIES) {
+            const career = CAREER.setOptions(shown, { difficulty });
+            const after = CAREER.takeOn(career, "simulate");
+            expect(after.matches).toHaveLength(career.matches.length + 1);
+            const reloaded = decodeCareer(encodeCareer(career));
+            expect(CAREER.takeOn(reloaded, "simulate")).toEqual(after);
+          }
+        }
+      }
+    },
+    60_000,
+  );
 });
 
 describe("the player's record", () => {

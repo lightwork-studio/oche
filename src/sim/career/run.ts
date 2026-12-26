@@ -25,8 +25,9 @@ import { botStep, careerBot, PRACTISED, type Thrower } from "./practise";
  * when one of skill 3 does who thinks about nothing (`plainManager`), for the table over the training
  * speeds (`core/career/week/training.ts`).
  *
- * `pnpm sim:careers first [careers] [difficulty] [seed]`: how that many careers of skill 2 and 3 begin:
- * how much they win of the first ten matches, all thrown by the bot, and of the pub league's as they come.
+ * `pnpm sim:careers first [careers] [difficulty] [seed] [skill]`: how that many careers begin, of skill
+ * 2 and 3 when left out: how much they win of the first ten matches, all thrown by the bot, and of the
+ * pub league's as they come.
  */
 const [, , who = "3", length = "10", level = "professional", seed = "career", row] = process.argv;
 const skill: Thrower = who === PRACTISED ? PRACTISED : Number(who);
@@ -244,7 +245,7 @@ function printFirst(careers: number, on: Difficulty): void {
   );
   const names = ["won", "lost all", "10th in", "pub 3-4", "6-10", "38-48", "opens", "ready in"];
   console.log("skill, plan".padEnd(16) + cells(...names));
-  for (const thrower of [2, 3]) {
+  for (const thrower of row === undefined ? [2, 3] : [Number(row)]) {
     for (const how of BEGINNINGS) {
       const all = Array.from({ length: careers }, (_, n) => firstSeason(thrower, on, how, n));
       const firsts = all.map(({ matches }) => matches.slice(0, 10));

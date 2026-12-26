@@ -30,7 +30,7 @@ night or profile, since the daily run has its own, and goes with `--replay` too.
 
 ## The hand of the career
 
-`pnpm sim:career [darts] [difficulty|all] [each|steps|honest|leaving]` shows what the bots throw with
+`pnpm sim:career [darts] [difficulty|all] [each|steps|honest|leaving|trained]` shows what the bots throw with
 the six attributes of the career (`src/sim/career/`): the average and the share of doubles hit at every
 ten points. It plays the career's own match, so sway, breath, the help for near misses and the
 finishing count as they do in the game.
@@ -40,6 +40,8 @@ finishing count as they do in the game.
   and out of form, and with and without nerve in deciding legs.
 - `leaving` shows how many matches a bot wins that leaves them all to the simulation, after a dart or at
   its first double. Here the first number is matches, not darts.
+- `trained` holds what a bot throws in matches at 40, 60, 75, 90 and 99 in every attribute against what
+  the career rates it at then by the legs it threw at each of the others.
 
 These bots point by a model of their own (`pointing.ts`). The league's human bot misses by the same
 amount with every hand. In a career they miss by a small fixed part and by one that grows with the
@@ -56,10 +58,13 @@ The results on 12,000 darts a cell are in the comment over `HAND_TABLE`
 simple plan (`src/core/career/testing/manager.ts`) and prints a line for each season: overall, average,
 doubles, matches, place, prize money, account and the size of the save. The bot throws a match every six
 weeks, and what it threw decides how the others are simulated. With `table` in place of the skill it
-prints when players of skill 2 to 5 get the card and into the top 64 and the top 8, and when one of
-skill 3 does who never changes the plan and gives every message its first answer (`3 plain`). Use it when
-the pace of the training (`src/core/career/week/training.ts`), the hand or the money changes, and renew
-the table over the pace.
+prints when players of skill 2 to 5 get the card, into the top 64, 32 and 8 and to number 1, and when one
+of skill 3 does who keeps the first plan, adds the opens and the Card School when the game points to them,
+and gives every message its first answer (`3 plain`). Use it when the pace of the training
+(`src/core/career/week/training.ts`), the hand or the money changes, and renew the table over the pace.
+
+`pnpm sim:careers first [careers] [difficulty] [seed] [skill]` plays the first ten matches of that many
+careers, all thrown by the bot, and prints how many were won, with three ways to plan the start.
 
 ## The two bots
 
