@@ -1,6 +1,6 @@
 import type { OpponentProfile } from "../../ai/opponent";
 import { createRngStream } from "../../rng";
-import { CareerError } from "../api";
+import { allowed, CareerError } from "../api";
 import { sized } from "../match/format";
 import {
   type LegRecord,
@@ -9,7 +9,7 @@ import {
   scoreAfter,
   startCareerMatch,
 } from "../match/match";
-import { type MatchSnapshot, restoreMatch, snapshotMatch } from "../match/save";
+import { type MatchSnapshot, readMatchSnapshot, restoreMatch, snapshotMatch } from "../match/save";
 import type { MatchSetup } from "../match/setup";
 import { fromTheDecider, simulateLegs, simulateRest } from "../match/simulate";
 import { statsOf } from "../match/tally";
@@ -110,17 +110,18 @@ export function takeOn(tour: TourApi, career: Career, mode: MatchMode, size: Len
   return atBoard(career, snapshotMatch(startCareerMatch(setup, rng, legs), rng));
 }
 
-/** Keeps the match at the board as `snapshot` has it, or takes its result once it is won. */
-export function keepMatch(tour: TourApi, career: Career, snapshot: MatchSnapshot): Career {
+/** Keeps the match at the board as `given` has it, or takes its result once it is won. */
+export function keepMatch(tour: TourApi, career: Career, given: MatchSnapshot): Career {
   const now = career.match?.snapshot;
   if (now === undefined) throw new CareerError("no match is at the board");
+  const snapshot = allowed(() => readMatchSnapshot(given, "snapshot"));
   const goesOn =
     same(snapshot.setup, now.setup) &&
     snapshot.rng.seed === now.rng.seed &&
     snapshot.rng.draws >= now.rng.draws &&
     same(snapshot.legs.slice(0, now.legs.length), now.legs);
   if (!goesOn) throw new CareerError("this isn't the match at the board");
-  const { match } = restoreMatch(snapshot);
+  const { match } = allowed(() => restoreMatch(snapshot));
   return match.score.winner === null
     ? atBoard(career, snapshot)
     : finish(tour, career, match.setup, match.legs);

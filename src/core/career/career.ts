@@ -1,4 +1,4 @@
-import { type CareerApi, CareerError, type SlotPreview, type Waiting } from "./api";
+import { allowed, type CareerApi, CareerError, type SlotPreview, type Waiting } from "./api";
 import { STARTING_ATTRIBUTES } from "./player/attributes";
 import { strengthOf } from "./player/form";
 import { readDrillResult, readLook, readNotes, readOptions, readPlan } from "./save/read";
@@ -224,16 +224,6 @@ function previewSlot(career: Career, activity: Activity): SlotPreview {
     money: works && ok ? DAY_WAGE : 0,
     ok,
   };
-}
-
-/** What `read` gives. What a save couldn't hold can't be done either, so it is a `CareerError`. */
-function allowed<T>(read: () => T): T {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof RangeError) throw new CareerError(error.message);
-    throw error;
-  }
 }
 
 // --- Drills -----------------------------------------------------------------------------------------

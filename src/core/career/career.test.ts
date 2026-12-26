@@ -366,6 +366,32 @@ describe("nothing twice", () => {
     expect(api.takeOn(playing, "simulate").matches).toHaveLength(1);
   });
 
+  it("keeps no match that a save couldn't hold", () => {
+    const playing = api.takeOn(toMatch(), "play");
+    const { snapshot } = playing.match ?? {};
+    if (snapshot === undefined) throw new Error("no match is at the board");
+    const { rng: _, ...withoutRng } = snapshot;
+    const refused: readonly unknown[] = [
+      null,
+      { ...snapshot, heart: null },
+      { ...snapshot, heart: { ...snapshot.heart, level: 7 } },
+      { ...snapshot, more: 1 },
+      { ...snapshot, version: 9 },
+      { ...snapshot, play: null },
+      { ...snapshot, legs: null },
+      withoutRng,
+      // Everything is of its kind, and the parts don't fit: the other one starts this leg.
+      { ...snapshot, play: { ...snapshot.play, firstStarter: 1 - snapshot.play.firstStarter } },
+    ];
+    for (const bad of refused) {
+      const act = () => api.keepMatch(playing, bad as typeof snapshot);
+      expect(act, JSON.stringify(bad)?.slice(-200)).toThrow(CareerError);
+    }
+    const kept = api.keepMatch(playing, snapshot);
+    expect(kept.match).toEqual(playing.match);
+    expect(reloaded(kept)).toEqual(kept);
+  });
+
   it("answers a message once, and only with what it asks", () => {
     const offered = runUntil(begun, (c) => api.waiting(c).kind === "message");
     const waits = api.waiting(offered);

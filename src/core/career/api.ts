@@ -1,3 +1,4 @@
+import { SaveError } from "../save-file";
 import type { CareerMatch } from "./match/match";
 import type { MatchSnapshot } from "./match/save";
 import type { MatchSetup } from "./match/setup";
@@ -185,6 +186,18 @@ export class CareerError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "CareerError";
+  }
+}
+
+/** What `read` gives. What a save couldn't hold can't be done either, so it is a `CareerError`. */
+export function allowed<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof RangeError || error instanceof SaveError) {
+      throw new CareerError(error.message);
+    }
+    throw error;
   }
 }
 
