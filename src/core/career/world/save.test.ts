@@ -95,7 +95,7 @@ describe("a saved world", () => {
 });
 
 describe("a damaged world", () => {
-  // In the middle of the Challenge Series, with a match due.
+  // In the middle of the Chalkboard Series, with a match due.
   let due = START;
   while (due.due === null || due.week < 3) {
     due = due.due === null ? playOn(due.session === 0 ? enterAll(due) : due) : simulateDue(due);

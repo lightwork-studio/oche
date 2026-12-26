@@ -16,6 +16,7 @@ import { personOf } from "../world/find";
 import { round2, round3 } from "../world/people";
 import type { Card, World } from "../world/types";
 import {
+  askAboutOpens,
   enterPlanned,
   lapsed,
   previewEvent,
@@ -368,7 +369,7 @@ function openWeek(tour: TourApi, career: Career): Career {
   }
   const offer = offerFor(next, placeOf(tour, next.world), next.nextMessage);
   if (offer !== null) next = tell(next, { type: "sponsor-offer", offer });
-  next = enterPlanned(tour, next);
+  next = askAboutOpens(tour, enterPlanned(tour, next));
   const { debt } = next.money;
   return debt > 0 && !saidShort(next) ? tell(next, { type: "in-debt", debt }) : next;
 }

@@ -117,6 +117,9 @@ function assertCaused(message: Message, now: Career, before: Career): void {
       expect(TOUR.checkEntry(alone, cause.event)).toMatchObject({ ok: true, route: "field" });
       break;
     }
+    case "opens-ready":
+      expect(api.openTip(now)).toMatchObject({ ready: true, event: { plan: { id: cause.event } } });
+      break;
     case "school":
     case "school-ahead":
       expect(player.card).toBeNull();

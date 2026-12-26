@@ -480,6 +480,7 @@ const CAUSES: {
   invitation: { event },
   "school-ahead": { cost: count },
   school: { event },
+  "opens-ready": { event },
   "short-of-money": { event, cost: count, account: count },
   "in-debt": { debt: whole(1) },
   "card-won": { until: season },

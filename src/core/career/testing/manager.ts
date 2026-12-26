@@ -45,6 +45,8 @@ export function careerManager(api: CareerApi, options: ManagerOptions = {}): Man
           const { id, cause } = waits.message;
           const answers = {
             invitation: "go",
+            // It plans the opens by itself (`planned`), and `quietly` has none.
+            "opens-ready": "later",
             school: worthSchool(api, career) ? "go" : "stay",
             "sponsor-offer": "sign",
             "card-won": "tour",
@@ -65,8 +67,8 @@ export function careerManager(api: CareerApi, options: ManagerOptions = {}): Man
 /**
  * Somebody who makes ordinary choices and thinks about none of them twice: the plan stays what the career
  * began with, every question gets the answer that comes first, and money goes wherever it is asked for.
- * What they do themselves is what the game points them to: they put the opens in the plan once they are
- * ready for them, and the School once it has written. An `untouched` plan doesn't even get that.
+ * So they play the opens once the inbox asks about them. What they do themselves is to plan the School
+ * once it has written. An `untouched` plan gets neither.
  */
 export function plainManager(
   api: CareerApi,
@@ -77,18 +79,17 @@ export function plainManager(
     step(career) {
       const waits = api.waiting(career);
       if (waits.kind === "message") {
+        const { id, cause } = waits.message;
+        if (options.untouched && cause.type === "opens-ready") return step(career);
         const [first] = api.viewMessage(career, waits.message).choices;
-        return api.answer(career, waits.message.id, first?.id ?? "");
+        return api.answer(career, id, first?.id ?? "");
       }
       if (waits.kind !== "week") return step(career);
       if (options.untouched || career.week.stage !== "plan") return api.goOn(career);
       const { enter } = career.plan;
       const knows = career.messages.some((m) => m.cause.type === "school-ahead");
-      const more: EventKind[] = [];
-      if (api.openTip(career)?.ready) more.push("open");
-      if (knows && !enter.includes("school-first")) more.push("school-first");
-      return more.length > 0
-        ? api.setPlan(career, { enter: [...enter, ...more] })
+      return knows && !enter.includes("school-first")
+        ? api.setPlan(career, { enter: [...enter, "school-first"] })
         : api.goOn(career);
     },
   };

@@ -205,6 +205,26 @@ describe("a career's save", () => {
         },
       ],
       [
+        "a question about an open there isn't",
+        (d) => {
+          d.messages[0].cause = { type: "opens-ready", event: "1:open-02" };
+        },
+      ],
+      [
+        "a question about the opens in a week there isn't",
+        (d) => {
+          const cause = { type: "opens-ready", event: "1:open-05" };
+          d.messages[0] = { ...d.messages[0], cause, week: 53 };
+        },
+      ],
+      [
+        "a question about the opens that names more than one",
+        (d) => {
+          const more = { also: "1:open-06" };
+          d.messages[0].cause = { type: "opens-ready", event: "1:open-05", ...more };
+        },
+      ],
+      [
         "part of a pound",
         (d) => {
           d.money.account = 1.5;

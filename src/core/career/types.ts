@@ -488,6 +488,11 @@ export type MessageCause =
   | { readonly type: "school-ahead"; readonly cost: number }
   /** Asks: whether to go to the Card School, for whoever hasn't planned it. */
   | { readonly type: "school"; readonly event: EventId }
+  /**
+   * Asks: whether the standing plan should enter the opens. Comes once a season, when the player is
+   * ready for this one (`OpenTip.ready`), is in none and could go to it.
+   */
+  | { readonly type: "opens-ready"; readonly event: EventId }
   /** Asks: an event the standing plan wants to enter costs more than there is. */
   | {
       readonly type: "short-of-money";

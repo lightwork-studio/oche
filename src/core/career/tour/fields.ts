@@ -198,7 +198,7 @@ function withQualifier(world: World, plan: EventPlan): Field {
   return { players: seededByRanking(world, field.players, seeds), seeds };
 }
 
-/** Those without a card, the best of the Challenge Series first. */
+/** Those without a card, the best of the Chalkboard Series first. */
 function outsiders(world: World, luck: number, rng: Rng): PersonId[] {
   const without = everybody(world).filter((p) => p.card === null);
   const series = new Set(without.map((p) => p.id));
@@ -244,7 +244,7 @@ function byRegion(world: World, players: readonly PersonId[], rng: Rng): PersonI
 }
 
 /** The level an open draws, by its size, and how far around it people come from. */
-export const OPEN_LEVELS: Readonly<Record<number, readonly [average: number, spread: number]>> = {
+const OPEN_LEVELS: Readonly<Record<number, readonly [average: number, spread: number]>> = {
   32: [52, 9],
   64: [57, 11],
   128: [62, 14],

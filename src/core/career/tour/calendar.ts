@@ -35,7 +35,7 @@ export const PUB_AUTUMN = [38, 39, 41, 42, 44, 45, 47, 48];
 export const PUB_SPRING = [3, 4, 6, 7, 9, 10];
 
 const OPENS =
-  "Harbour Railway Miners' Millstone Lantern Old-Bridge Cider Boathouse Market Foundry Quayside Weavers' Cornmill Lighthouse Greyhound Tramway Orchard Bandstand Canal Slate Windmill Ferry Tannery Steelworks Moorland Brickyard Riverside Allotment Pithead Carnival Turnpike Regatta Dockers' Hopfield Saltmarsh Viaduct Drovers' Copper Fishwives' Limekiln Shepherds' Bonfire Coalyard Toffee Fogbound Snowdrop Yuletide"
+  "Harbour Railway Miners' Millstone Lantern Old-Bridge Haystack Boathouse Market Foundry Quayside Weavers' Cornmill Lighthouse Greyhound Signal-Box Orchard Bandstand Canal Slate Windmill Ferry Tannery Steelworks Moorland Brickyard Riverside Allotment Pithead Carnival Turnpike Regatta Dockers' Hopfield Saltmarsh Viaduct Drovers' Copper Fishwives' Limekiln Shepherds' Bonfire Coalyard Toffee Fogbound Snowdrop Yuletide"
     .split(" ")
     .map((word) => word.replace("-", " "));
 
@@ -140,7 +140,7 @@ function drafts(): Draft[] {
 
   CONTINENTAL_WEEKS.forEach((week, i) => {
     const key = `continental-${nn(i + 1)}`;
-    const name = `Continental Tour ${i + 1}`;
+    const name = `Passport Tour ${i + 1}`;
     list.push(qualifier(key, name, week, WED, 128, 16, [0, 0, 0]));
     list.push({
       ...MAJOR,
@@ -160,7 +160,7 @@ function drafts(): Draft[] {
     [
       CHALLENGE_WEEKS,
       "challenge",
-      "Challenge Series",
+      "Chalkboard Series",
       128,
       [0, 75, 150, 300, 500, 900, 1500],
       2500,
@@ -247,7 +247,7 @@ function drafts(): Draft[] {
       ...MAJOR,
       key: "continental-finals",
       kind: "continental-finals",
-      name: "The Continental Finals",
+      name: "The Passport Finals",
       week: 43,
       size: 32,
       when: knockout(32, [THU, FRI, SAT, SUN, SUN]),

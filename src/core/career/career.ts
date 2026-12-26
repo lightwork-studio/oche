@@ -22,6 +22,7 @@ import {
   enterPlanned,
   leave,
   openTip,
+  planOpens,
   previewEvent,
   previewLeave,
 } from "./week/entries";
@@ -61,7 +62,7 @@ export const FIRST_PLAN: readonly Activity[] = Object.freeze([
 
 /**
  * What it enters by itself: the pub league alone. The opens are too strong for a beginner, and the player
- * adds them when it is time (`CareerApi.openTip`).
+ * adds them when it is time (`CareerApi.openTip`, and the message `opens-ready`).
  */
 export const FIRST_ENTRIES: readonly EventKind[] = Object.freeze(["pub"] as const);
 
@@ -287,6 +288,8 @@ function follow(tour: TourApi, career: Career, cause: MessageCause, choice: stri
       return choice === "go" && previewEvent(tour, career, cause.event).ok
         ? enter(tour, career, cause.event)
         : career;
+    case "opens-ready":
+      return choice === "go" ? planOpens(tour, career) : career;
     case "sponsor-offer":
       return choice === "sign"
         ? { ...career, contracts: [...career.contracts, cause.offer] }

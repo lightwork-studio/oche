@@ -44,7 +44,8 @@ export interface CareerApi {
   goOn(career: Career): Career;
   /**
    * "On to the next tournament": plays weeks with the standing plan until a match is due or a message
-   * asks something, a year at most.
+   * asks something, a year at most. `waiting` says which it was. One of the messages comes once a season
+   * when the player is ready for an open and in none (`opens-ready`).
    */
   goToNextEvent(career: Career): Career;
 
@@ -165,10 +166,16 @@ export interface EventPreview {
 export interface OpenTip {
   /** The soonest they can enter, and what it takes. */
   readonly event: EventPreview;
-  /** Whether they throw well enough to win a match there. Before that it is a day out and a lesson. */
+  /**
+   * Whether they have a chance there. Where this turns true, a player as good as that wins the first match
+   * about one time in three, on every difficulty and in an open of any size. The bigger ones need more, so
+   * it can be true for one open and false for the next. It goes by today's shape: rest can bring it back.
+   */
   readonly ready: boolean;
-  /** Whether the pub league has a break: no night of it in the coming four weeks. */
+  /** Whether the pub league has a break: no night of it in this week and the three after it. */
   readonly pubRests: boolean;
+  /** Whether the message `opens-ready` came this week, so that nobody asks about the opens twice. */
+  readonly justTold: boolean;
 }
 
 export interface DueMatch {

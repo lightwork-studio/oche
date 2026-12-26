@@ -2,18 +2,21 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { CareerError } from "../api";
 import { CAREER as api, TOUR } from "../game";
 import { evenAttributes } from "../player/attributes";
+import { DIFFICULTIES, DIFFICULTY_TABLE } from "../player/hand";
+import { decodeCareer, encodeCareer } from "../save/save";
 import { atHome, inWeek, newPlayer, withCard } from "../testing/careers";
 import { quietly } from "../testing/manager";
+import { beforeOpen, justEnough, wonWhenReady } from "../testing/opens";
 import { calendar, groupOf, planOf } from "../tour/calendar";
 import type { Activity, Career } from "../types";
 import type { World } from "../world/types";
-import { accept } from "./entries";
+import { accept, nextPubNight } from "./entries";
 import { hasSlotsFor } from "./events";
 import { endWeek, settled } from "./week";
 
 /** At home in week 6 with a card and £5,000: the first trip to the floor, Monday and Tuesday. */
 let pro: Career;
-/** The same without a card, in week 3: the first trip of the Challenge Series. */
+/** The same without a card, in week 3: the first trip of the Chalkboard Series. */
 let amateur: Career;
 beforeAll(() => {
   const begun = api.create(newPlayer("entries"));
@@ -132,7 +135,6 @@ describe("the way to the opens", () => {
     begun = api.create(newPlayer("opens"));
   });
   const kinds = ({ world }: Career) => new Set(world.entries.map((id) => planOf(id).kind));
-  const good = (career: Career): Career => ({ ...career, attributes: evenAttributes(60) });
   const tipIn = (career: Career) => {
     const tip = api.openTip(career);
     if (tip === null) throw new Error("no open to point to");
@@ -149,22 +151,63 @@ describe("the way to the opens", () => {
     expect([ready, pubRests]).toEqual([false, false]);
   });
 
-  it("is worth it for somebody who throws as well as the weaker ones there", () => {
-    expect(tipIn(good(begun)).ready).toBe(true);
+  const openOf = (size: number) => {
+    const open = calendar(1).find((p) => p.kind === "open" && p.size === size);
+    if (open === undefined) throw new Error(`no open of ${size}`);
+    return open;
+  };
+
+  it.each([
+    [32, 48],
+    [64, 54],
+    [128, 61],
+  ])(
+    "is worth it at %i players from an average of %i on, or what the difficulty makes of it",
+    (size, needed) => {
+      for (const difficulty of DIFFICULTIES) {
+        const there = beforeOpen(api.setOptions(begun, { difficulty }), openOf(size));
+        expect(tipIn(there).event.plan.size).toBe(size);
+        const [ready, less] = justEnough(there, (c) => tipIn(c).ready);
+        expect(tipIn(less).ready).toBe(false);
+        const { opponents } = DIFFICULTY_TABLE[difficulty];
+        expect(api.strength(ready).average, difficulty).toBeCloseTo(needed * opponents, 1);
+      }
+    },
+  );
+
+  it("is worth it where the first match there is won about one time in three", () => {
+    // On few matches, so the bounds are wide: chance alone moves 60 of them by 4 either way.
+    for (const size of [32, 64, 128]) {
+      const { won } = wonWhenReady(api, size, "professional", 60, "one in three");
+      expect(won, String(size)).toBeGreaterThan(10);
+      expect(won, String(size)).toBeLessThan(30);
+    }
+  }, 120_000);
+
+  it("isn't worth it for somebody who is too tired to throw like that", () => {
+    const [ready] = justEnough(beforeOpen(begun, openOf(32)), (c) => tipIn(c).ready);
+    expect(tipIn({ ...ready, freshness: 60 }).ready).toBe(true);
+    expect(tipIn({ ...ready, freshness: 5 }).ready).toBe(false);
   });
 
-  it("says when the pub league has a break", () => {
-    expect([9, 11, 30, 36].map((w) => tipIn(inWeek(begun, w)).pubRests)).toEqual([
-      false,
-      true,
-      true,
-      false,
-    ]);
+  it("says when the pub league has a break, from the current week on at every moment of it", () => {
+    const [plans, plays] = (["plan", "playing"] as const).map((stage) =>
+      [9, 10, 11, 30, 34, 35, 36].map((w) => {
+        const career = inWeek(begun, w);
+        return tipIn({ ...career, week: { ...career.week, stage } }).pubRests;
+      }),
+    );
+    expect(plans).toEqual([false, false, true, true, true, false, false]);
+    expect(plays).toEqual(plans);
+    expect([10, 11, 38].map((w) => nextPubNight(inWeek(begun, w))?.week)).toEqual([10, 38, 38]);
+    expect(nextPubNight(inWeek(begun, 49))).toMatchObject({ season: 2, week: 3 });
   });
 
   it("is pointed out to nobody who has found it, can't pay for it or has a card", () => {
-    const { plan } = tipIn(begun).event;
-    expect(api.openTip(api.enter(begun, plan.id))).toBeNull();
+    const rich = { ...begun, money: { ...begun.money, account: 9000 } };
+    const { plan } = tipIn(rich).event;
+    // In one, they need no pointing to the next, whatever they could pay.
+    expect(api.openTip(api.enter(rich, plan.id))).toBeNull();
     const planned = api.setPlan(begun, { enter: [...begun.plan.enter, "open"] });
     expect(kinds(planned)).toEqual(new Set(["pub", "open"]));
     expect(api.openTip(planned)).toBeNull();
@@ -173,6 +216,118 @@ describe("the way to the opens", () => {
     // One they have left isn't the next one any more.
     const left = api.leave(api.enter(begun, plan.id), plan.id);
     expect(tipIn(left).event.plan.id).not.toBe(plan.id);
+  });
+
+  it("points past an open the week has no slots for", () => {
+    const { plan } = tipIn(begun).event;
+    const there = beforeOpen(begun, plan);
+    expect(tipIn(there).event.plan.id).toBe(plan.id);
+    let full = there;
+    for (let slot = 0; slot < 5; slot++) {
+      full = api.setSlot(full, slot, { do: "train", drill: "clock" }, "week");
+    }
+    full = api.finishDrill(api.startDrill(full, 4), null);
+    expect(api.previewEvent(full, plan.id)).toMatchObject({ ok: false, why: "slots" });
+    expect(tipIn(full).event.plan.week).toBeGreaterThan(plan.week);
+  });
+});
+
+describe("the question about the opens", () => {
+  let begun: Career;
+  beforeAll(() => {
+    // Ready for any open, with the first plan and money for every trip.
+    const start = api.create(newPlayer("asked"));
+    const money = { ...start.money, account: 9000 };
+    begun = { ...start, attributes: evenAttributes(70), money };
+  });
+  const about = (career: Career) => career.messages.filter((m) => m.cause.type === "opens-ready");
+  /** Plays on without the opens until the inbox asks about them. */
+  const untilAsked = (from: Career): Career => {
+    let career = from;
+    for (;;) {
+      const waits = api.waiting(career);
+      if (waits.kind === "message") {
+        if (waits.message.cause.type === "opens-ready") return career;
+        const { id } = waits.message;
+        const last = api.viewMessage(career, waits.message).choices.at(-1);
+        career = api.answer(career, id, last?.id ?? "");
+      } else if (waits.kind === "match") career = api.takeOn(career, "simulate");
+      else career = api.goToNextEvent(career);
+    }
+  };
+  const answered = (career: Career, choice: string): Career =>
+    api.answer(career, about(career).at(-1)?.id ?? 0, choice);
+
+  it("stops the way to the next event, and names an open that can be played", () => {
+    const asked = untilAsked(begun);
+    const [message] = about(asked);
+    if (message?.cause.type !== "opens-ready") throw new Error("nobody asked");
+    expect(api.waiting(asked)).toEqual({ kind: "message", message });
+    expect(api.goToNextEvent(asked)).toBe(asked);
+    expect(decodeCareer(encodeCareer(asked))).toEqual(asked);
+    expect(message.cause.event).toBe(api.openTip(asked)?.event.plan.id);
+    expect(api.openTip(asked)).toMatchObject({ ready: true, justTold: true });
+    const { title, text, choices } = api.viewMessage(asked, message);
+    expect(text).toContain(planOf(message.cause.event).name);
+    expect(`${title} ${text}`).toContain("could win a match");
+    expect(choices.map((c) => c.id)).toEqual(["go", "later"]);
+  });
+
+  it("comes once a season", () => {
+    const first = untilAsked(begun);
+    const later = answered(first, "later");
+    expect(later.plan).toEqual(first.plan);
+    expect(api.waiting(later).kind).not.toBe("message");
+    const second = untilAsked(later);
+    expect(about(second).map((m) => m.season)).toEqual([1, 2]);
+    const next = { ...later, world: { ...later.world, week: later.world.week + 1 } };
+    expect(api.openTip(next)?.justTold).toBe(false);
+  }, 60_000);
+
+  it("puts the opens in the plan, also when the one it named is gone or too dear by then", () => {
+    const asked = untilAsked(begun);
+    const go = answered(asked, "go");
+    expect(go.plan.enter).toEqual(["pub", "open"]);
+    expect(go.world.entries.some((id) => planOf(id).kind === "open")).toBe(true);
+    expect(api.openTip(go)).toBeNull();
+    const poor = { ...asked, money: { ...asked.money, account: 0 } };
+    const gone = inWeek(asked, asked.world.week + 5);
+    const playing = { ...asked, week: { ...asked.week, stage: "playing" as const } };
+    // In a week that is under way, the plan enters nothing before the next one.
+    expect(answered(playing, "go").world.entries).toEqual(playing.world.entries);
+    const drilling = api.startDrill(
+      api.setSlot(asked, 0, { do: "train", drill: "clock" }, "week"),
+      0,
+    );
+    expect(answered(gone, "go").plan.enter).toEqual(["pub", "open"]);
+    for (const career of [poor, playing, drilling]) {
+      const after = answered(career, "go");
+      expect(after.plan.enter).toEqual(["pub", "open"]);
+      expect(decodeCareer(encodeCareer(after))).toEqual(after);
+    }
+  });
+
+  it("comes to nobody who isn't ready, can't pay, has the opens in the plan or is in one", () => {
+    const { event } = api.openTip(begun) ?? {};
+    if (event === undefined) throw new Error("no open to point to");
+    const settledIn = (career: Career): Career => {
+      const { season, week } = career.world;
+      return endWeek(
+        TOUR,
+        { ...career, world: { ...career.world, week: week + 1 } },
+        { season, week },
+      );
+    };
+    expect(about(settledIn(begun))).toHaveLength(1);
+    for (const career of [
+      { ...begun, attributes: evenAttributes(15) },
+      { ...begun, money: { ...begun.money, account: 0 } },
+      api.setPlan(begun, { enter: ["pub", "open"] }),
+      api.enter(begun, api.openTip(inWeek(begun, 3))?.event.plan.id ?? ""),
+      withCard(begun),
+    ]) {
+      expect(about(settledIn(career))).toEqual([]);
+    }
   });
 });
 
@@ -285,7 +440,7 @@ describe("an event that begins without a place for the player", () => {
 
 describe("next season's School for somebody who would skip its first stage", () => {
   const [FIRST, FINAL] = ["2:school-first-1", "2:school-final-1"];
-  /** Among the best 16 of the Challenge Series, but not of the two who get a card, with the School entered. */
+  /** Among the best 16 of the Chalkboard Series, but not of the two who get a card, with the School entered. */
   function exempt(): { readonly entered: Career; readonly results: World["results"] } {
     const december = quietly(api, atHome(amateur, 5000), (c) => c.world.week === 52);
     const { world } = december;
