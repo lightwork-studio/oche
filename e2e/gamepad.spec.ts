@@ -276,6 +276,106 @@ test.describe("with a gamepad only", () => {
     });
   }
 
+  for (const scenario of ["run-summary-earned", "run-first-shop", "boss-league-final"]) {
+    for (const way of ["gamepad", "Enter", "Enter, with no focus before"] as const) {
+      test(`a second press right after a notice's OK does nothing on ${scenario}: ${way}`, async ({
+        page,
+      }) => {
+        await page.addInitScript(() =>
+          localStorage.setItem("oche.settings", JSON.stringify({ version: 99 })),
+        );
+        await open(page, scenarioUrl(scenario, "1"));
+        await advance(page, GUARD_MS);
+        // The page's clock stands still but for this, since a busy PC would stretch it.
+        let now = await page.evaluate(() => performance.now());
+        const wait = async (ms: number): Promise<void> => {
+          now += ms;
+          await page.evaluate((at) => {
+            performance.now = () => at;
+          }, now);
+        };
+        await wait(0);
+        const pad = way === "gamepad";
+        const press = async (): Promise<void> => {
+          if (pad) await tap(page, PAD.a);
+          else await page.keyboard.press("Enter");
+          await look(page);
+        };
+        const state = async () => {
+          const { run } = await readState(page);
+          return { id: run?.id, screen: run?.screen, upgrades: run?.upgrades, shop: run?.shop };
+        };
+        const OK = "save-notice-dismiss";
+        let from: string | null = null;
+        if (way === "Enter, with no focus before") {
+          expect(await focused(page)).toBeNull();
+          await page.getByTestId(OK).focus();
+          await look(page);
+        } else {
+          for (const [button, key] of [
+            [PAD.down, "ArrowDown"],
+            [PAD.left, "ArrowLeft"],
+          ] as const) {
+            for (let i = 0; i < 9 && (await focused(page)) !== OK; i++) {
+              from = await focused(page);
+              if (pad) await tap(page, button);
+              else await page.keyboard.press(key);
+              await look(page);
+            }
+          }
+          expect(from).not.toBeNull();
+        }
+        expect(await focused(page)).toBe(OK);
+        const before = await state();
+        await press();
+        await expect(page.getByTestId("save-notice")).toBeHidden();
+        expect(await focused(page)).toBe(from);
+        for (const ms of [100, 500]) {
+          await wait(ms);
+          await press();
+          expect(await state(), `${ms} ms later`).toEqual(before);
+          expect(await focused(page)).toBe(from);
+        }
+        // Later it is a press of its own. With no focus, Enter isn't a way on from the summary.
+        await wait(200);
+        await press();
+        if (scenario === "run-summary-earned" && from === null) return;
+        expect(await state()).not.toEqual(before);
+      });
+    }
+  }
+
+  for (const way of ["gamepad", "keys"] as const) {
+    test(`a press soon after a notice's OK counts once the focus was moved: ${way}`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() =>
+        localStorage.setItem("oche.settings", JSON.stringify({ version: 99 })),
+      );
+      await open(page, scenarioUrl("run-summary-earned", "1"));
+      await advance(page, GUARD_MS);
+      await page.evaluate(() => {
+        const at = performance.now();
+        performance.now = () => at;
+      });
+      const go = async (button: number, key: string): Promise<void> => {
+        if (way === "gamepad") await tap(page, button);
+        else await page.keyboard.press(key);
+        await look(page);
+      };
+      await go(PAD.down, "ArrowDown");
+      expect(await focused(page)).toBe("summary-new-run");
+      await go(PAD.left, "ArrowLeft");
+      expect(await focused(page)).toBe("save-notice-dismiss");
+      await go(PAD.a, "Enter");
+      await expect(page.getByTestId("save-notice")).toBeHidden();
+      await go(PAD.right, "ArrowRight");
+      expect(await focused(page)).toBe("main-menu");
+      await go(PAD.a, "Enter");
+      expect((await readState(page)).run?.screen).toBe("title");
+    });
+  }
+
   test("the prompts go by what was used last, and by whose gamepad it is", async ({ page }) => {
     await plugIn(page, "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)");
     await page.goto(scenarioUrl("run-no-hints", "1"));

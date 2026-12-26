@@ -287,10 +287,6 @@
   .hud:has(> :not([hidden]) > .hud-title-card) > .hud-notice.hud-notice.hud-notice {
     bottom: calc(56 * var(--u));
   }
-
-  .hud:has(> .hud-notice:not([hidden])) > .hud-screen[data-kind="summary"] {
-    padding-bottom: calc(132 * var(--u));
-  }
 }
 
 /* The gamepad's buttons are higher as well, so a screen that waits for the player ends above them. */

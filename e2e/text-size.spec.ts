@@ -227,10 +227,10 @@ async function write(page: Page, testId: string, text: string): Promise<void> {
   }, text);
 }
 
-async function setNotice(page: Page, shown: boolean): Promise<void> {
-  await page.getByTestId("save-notice").evaluate((e: HTMLElement, shown) => {
-    e.hidden = !shown;
-  }, shown);
+async function setHidden(page: Page, testId: string, hidden: boolean): Promise<void> {
+  await page.getByTestId(testId).evaluate((e: HTMLElement, hidden) => {
+    e.hidden = hidden;
+  }, hidden);
 }
 
 /**
@@ -327,9 +327,13 @@ for (const {
         expect.soft(await textFaults(page), `${tab} at ${where}`).toEqual([]);
         if (tab === "" && withNotice) {
           await write(page, "save-notice-text", NOTICE);
-          await setNotice(page, true);
+          await setHidden(page, "save-notice", false);
           expect.soft(await textFaults(page), `with a notice at ${where}`).toEqual([]);
-          await setNotice(page, false);
+          await setHidden(page, "pad-prompts", true);
+          expect
+            .soft(await textFaults(page), `with a notice and the mouse at ${where}`)
+            .toEqual([]);
+          await setHidden(page, "save-notice", true);
         }
       }
       // The title is the next window's first look again.
