@@ -13,7 +13,7 @@ import type { CountryCode, PersonId, World } from "./world/types";
  * that takes a career returns a new one (`api.ts`). Chance comes from the world's seed and the thing
  * decided, so a career that is loaded goes on exactly as it would have.
  */
-export const CAREER_VERSION = 1;
+export const CAREER_VERSION = 2;
 
 export interface Career {
   readonly version: typeof CAREER_VERSION;

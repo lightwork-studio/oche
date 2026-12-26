@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { checkoutSolver } from "../../ai/checkout";
 import { createBoardGeometry } from "../../board/geometry";
 import { currentLeg, replay } from "../../match/match";
+import { decodeSaveFile, encodeSaveFile, NewerSaveError, SaveError } from "../../save-file";
 import { CAREER, TOUR } from "../game";
 import { playOn } from "../match/fixtures";
 import { restoreMatch, snapshotMatch } from "../match/save";
@@ -11,12 +12,12 @@ import { inWeek, newPlayer, practised } from "../testing/careers";
 import { drillOn } from "../testing/drilling";
 import { careerManager, quietly } from "../testing/manager";
 import { calendar, planOf } from "../tour/calendar";
-import type { Career, Message } from "../types";
+import { type Career, DRILLS, type Message } from "../types";
 import { GEAR } from "../week/shop";
 import { settled } from "../week/week";
 import { packWorld } from "../world/save";
 import { assertWhole, readCareer } from "./read";
-import { decodeCareer, encodeCareer } from "./save";
+import { CAREER_FORMAT, decodeCareer, encodeCareer } from "./save";
 
 const manager = careerManager(CAREER);
 
@@ -305,7 +306,7 @@ describe("a career's save", () => {
       [
         "another version",
         (d) => {
-          d.version = 2;
+          d.version = 3;
         },
       ],
     ];
@@ -458,5 +459,100 @@ describe("a career's save", () => {
     const owing = (account: number) => ({ ...data, money: { ...data.money, account, debt: 5 } });
     expect(readCareer(owing(0)).money.debt).toBe(5);
     expect(() => readCareer(owing(1))).toThrow("owed");
+  });
+});
+
+/**
+ * Careers as the first game people tried out wrote them, of version 1. They stay as they are.
+ *
+ * - `career-v1-pub.save` and `career-v1-tour.save` are careers played by themselves: a few nights into the
+ *   first pub league, and with a card in the third season.
+ * - `career-v1-board.save` has the first match of a career at the board, in its second leg and with two
+ *   darts thrown.
+ */
+const FIXTURES = import.meta.glob<string>("./fixtures/*.save", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+describe("a career of version 1", () => {
+  const files = Object.entries(FIXTURES);
+  const V1 = { ...CAREER_FORMAT, version: 1 };
+  /** What is in a file of version 1, as it was written. */
+  const inside = (text: string) =>
+    decodeSaveFile(text, V1, (data) => data as ReturnType<typeof dataOf>);
+  const board = () => FIXTURES["./fixtures/career-v1-board.save"] ?? "";
+
+  it("loads with all that was in it, and is written as version 2", () => {
+    expect(files).toHaveLength(3);
+    for (const [name, text] of files) {
+      expect(text.startsWith('{"format":"oche-career","version":1,'), name).toBe(true);
+      const career = decodeCareer(text);
+      expect(dataOf(career), name).toEqual({ ...inside(text), version: 2 });
+      const now = encodeCareer(career);
+      expect(now.startsWith('{"format":"oche-career","version":2,'), name).toBe(true);
+      expect(decodeCareer(now), name).toEqual(career);
+      // A game that knows only version 1 takes it for a newer one's, not for a damaged file.
+      expect(() => decodeSaveFile(now, V1, () => null), name).toThrow(NewerSaveError);
+    }
+  });
+
+  it("plays on, week after week", () => {
+    for (const [name, text] of files) {
+      const career = decodeCareer(text);
+      const { season, week } = career.world;
+      const weeks = (c: Career) => 52 * c.world.season + c.world.week;
+      const next = until(career, (c) => weeks(c) >= 52 * season + week + 3);
+      expect(decodeCareer(encodeCareer(next)), name).toEqual(next);
+    }
+  });
+
+  it("goes on with the match at the board from the dart it was left at", () => {
+    const career = decodeCareer(board());
+    if (career.match === null) throw new Error("no match is at the board");
+    const { match, rng } = restoreMatch(career.match.snapshot);
+    expect(match.legs).toHaveLength(1);
+    expect(match.play.darts).toHaveLength(2);
+    const over = playOn(match, rng);
+    const kept = CAREER.keepMatch(career, snapshotMatch(over.match, rng));
+    expect(kept.matches).toHaveLength(career.matches.length + 1);
+    expect(kept.match).toBeNull();
+    expect(decodeCareer(encodeCareer(kept))).toEqual(kept);
+  });
+
+  it("has every drill to play, which it had not", () => {
+    for (const [name, text] of files) {
+      const career = decodeCareer(text);
+      if (career.match !== null) continue;
+      expect(career.drill, name).toBeNull();
+      for (const drill of DRILLS) {
+        const planned = CAREER.setSlot(career, 0, { do: "train", drill }, "week");
+        const played = drillOn(CAREER, CAREER.startDrill(planned, 0), 200);
+        expect(played.drill?.drill, drill).toBe(drill);
+        expect(decodeCareer(encodeCareer(played)), drill).toEqual(played);
+      }
+    }
+  });
+
+  it("keeps a session that brought less than it does by itself, as its rules allowed", () => {
+    const data = inside(FIXTURES["./fixtures/career-v1-pub.save"] ?? "");
+    const done = { slot: 0, activity: { do: "train", drill: "clock" }, factor: 0.8, gains: {} };
+    const bad = encodeSaveFile(V1, { ...data, week: { ...data.week, done: [done] } });
+    expect(decodeCareer(bad).week.done).toEqual([done]);
+  });
+
+  it("is refused with a drill at the board, which no game of version 1 could save", () => {
+    const training = CAREER.setSlot(begun, 0, { do: "train", drill: "clock" }, "week");
+    const data = dataOf(CAREER.startDrill(training, 0));
+    const { board: _, ...without } = data.drill;
+    for (const drill of [data.drill, without]) {
+      const text = encodeSaveFile(V1, { ...data, version: 1, drill });
+      expect(() => decodeCareer(text)).toThrow("can't be there in version 1");
+    }
+    // Nor does the migration trip over what is no career at all.
+    for (const nothing of [null, 5, [], {}]) {
+      expect(() => decodeCareer(encodeSaveFile(V1, nothing))).toThrow(SaveError);
+    }
   });
 });
