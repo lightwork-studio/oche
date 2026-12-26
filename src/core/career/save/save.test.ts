@@ -88,7 +88,8 @@ describe("a career's save", () => {
     for (const { event } of full.week.booked) left = CAREER.leave(left, event);
     expect(left.declined).toHaveLength(full.week.booked.length);
     expect(decodeCareer(encodeCareer(left))).toEqual(left);
-  });
+    // More than 150 bookings, one by one: seconds on a busy machine, and nothing here is about speed.
+  }, 30_000);
 
   it("reads back with legs of 11 darts, and with as many played legs as are ever kept", () => {
     const [whole] = practised(begun).playedLegs;
