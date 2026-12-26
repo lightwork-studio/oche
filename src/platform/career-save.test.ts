@@ -249,6 +249,32 @@ describe("the career's save slot", () => {
     }
   });
 
+  it("saves the next change once a newer game's career that came in meanwhile has gone", () => {
+    const [a, b, c] = moments;
+    const newer = newerFile();
+    // Back to the career before it, to nothing at all, or to one that another window has gone on with.
+    for (const then of ["mine", "nothing", "theirs"] as const) {
+      const storage = memorySaveStorage();
+      const saves = careerSaves(storage);
+      expect(saves.save(a)).toEqual({ ok: true });
+      storage.files.set(FILES.save, newer);
+      for (const over of [false, true, false]) {
+        expect(saves.save(b, { over })).toMatchObject({ ok: false, reason: "read-only" });
+        expect(Object.fromEntries(storage.files)).toEqual({ [FILES.save]: newer });
+      }
+      if (then === "nothing") storage.files.delete(FILES.save);
+      else storage.files.set(FILES.save, encodeCareer(then === "mine" ? a : c));
+      const kept = saves.save(b);
+      if (then === "theirs") {
+        expect(given(kept)).toMatchObject({ step: c.step });
+        expect(storage.files.get(FILES.save)).toBe(encodeCareer(c));
+      } else {
+        expect(kept).toEqual({ ok: true });
+        expect(storage.files.get(FILES.save)).toBe(encodeCareer(b));
+      }
+    }
+  });
+
   it("writes none of the other saves' files", () => {
     const others = [RUN_SLOT, DAILY_SLOT, PROFILE_SLOT].flatMap((slot) => {
       const { save, backup } = slotFiles(slot);

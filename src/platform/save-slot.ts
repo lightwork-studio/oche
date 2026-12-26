@@ -317,8 +317,8 @@ export function createSaveSlot<T>(
           keepCorrupt(previous, []);
         } else {
           // When the last try wrote the backup but not the save, the backup is right already, and
-          // the whole wait is left for the save.
-          if (backedUp !== previous) {
+          // the whole wait is left for the save. Unless another window has saved in between.
+          if (backedUp !== previous || read(files.backup, []) !== previous) {
             const failed = write(files.backup, previous);
             if (failed !== null) return { ok: false, reason: "storage", message: failed };
             backedUp = previous;

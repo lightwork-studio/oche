@@ -813,6 +813,24 @@ describe("the run save slot", () => {
     expect(storage.files.get(FILES.save)).toBe(c);
   });
 
+  it("writes the backup again for a save that failed after it, if another window has saved since", () => {
+    const storage = memorySaveStorage({ x: "first" });
+    const { write } = storage;
+    const open = () => createSaveSlot(storage, "x", { decode: (text) => text });
+    const [a, b] = [open(), open()];
+    storage.write = (name, text) => {
+      if (name === "x") throw new Error("held");
+      write(name, text);
+    };
+    expect(a.save("second")).toMatchObject({ ok: false, reason: "storage" });
+    storage.write = write;
+    b.save("theirs");
+    b.save("first");
+    expect(Object.fromEntries(storage.files)).toEqual({ x: "first", "x.backup": "theirs" });
+    expect(a.save("second")).toEqual({ ok: true });
+    expect(Object.fromEntries(storage.files)).toEqual({ x: "second", "x.backup": "first" });
+  });
+
   it("has the save before as the backup, however two windows save in turn without a load", () => {
     const storage = memorySaveStorage();
     const open = () => createSaveSlot(storage, "x", { decode: (text) => text });

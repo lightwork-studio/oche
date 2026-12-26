@@ -551,6 +551,23 @@ test("leaving never promises a way back to a career that a newer game's save has
   await page.getByTestId("career-leave").click();
   await expect(question).toContainText("you can't come back to this one");
   await expect(question).not.toContainText("What is saved is at");
+
+  // It has gone before they go, so all is saved after all.
+  await files("");
+  await page.getByTestId("career-answer-again").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("new-run")).toBeVisible();
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await expect(note).toBeHidden();
+
+  await files("newer");
+  await page.getByTestId("career-nav-training").click();
+  await page.getByTestId("career-standing-0").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await expect(note).toContainText("A newer version of the game has a career here.");
+  await page.getByTestId("career-leave").click();
   await page.getByTestId("career-answer-drop").click();
   await advance(page, 20);
   // And so it is.
