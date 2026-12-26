@@ -141,8 +141,8 @@ export interface HudOptions {
   readonly onOpenBook?: () => void;
   /** Called when the player goes to the career, on the title. The title only offers it when it is given. */
   readonly onCareer?: () => void;
-  /** What the way there says of the career (`menu-panel.ts`). */
-  readonly careerLine?: MenuPanelOptions["careerLine"];
+  /** What the way there says of the career (`career/title-entry.ts`). */
+  readonly careerTile?: MenuPanelOptions["careerTile"];
   /** Called when the player starts the lesson, on the title. */
   readonly onStartLesson?: () => void;
   /**
@@ -369,7 +369,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     onSettings: () => panel.open(),
     onOpenBook: () => options.onOpenBook?.(),
     onCareer: options.onCareer,
-    careerLine: options.careerLine,
+    careerTile: options.careerTile,
     onStartLesson: () => options.onStartLesson?.(),
     onStartDaily: (day) => options.onStartDaily?.(day),
   });
@@ -397,7 +397,10 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const panel = createSettingsPanel(hud, options.settings, window, {
     onResetProgress: options.onResetProgress,
     resetRuns: options.resetRuns,
-    onToggle: options.onSettings,
+    onToggle: (open) => {
+      if (open) menus.leaveCareer();
+      options.onSettings?.(open);
+    },
     listenPad: options.listenPad,
   });
   const focus = createFocusSystem({
@@ -432,6 +435,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const goBack = (): boolean => {
     if (current === null) return false;
     if (panel.isOpen()) panel.back();
+    else if (menus.leaveCareer()) return true;
     else if (current.pause !== null) options.onResume?.();
     else if (BACKED.has(current.screen?.kind)) options.onBack?.();
     else if (current.screen?.kind === "summary") options.onQuitToMenu?.();

@@ -1,7 +1,8 @@
 import { parseSeedInput } from "../core/run/seed";
 import { isKey } from "../platform/bindings";
 import { desktopBridge } from "../platform/desktop";
-import { createDailyEntry, titleTile } from "./daily-panel";
+import { type CareerEntry, type CareerTile, createCareerEntry } from "./career/title-entry";
+import { createDailyEntry } from "./daily-panel";
 import type { FocusLayer } from "./focus";
 import { GAME_NAME } from "./game-name";
 import type { HudPause, HudScreen, HudTitle } from "./hud-model";
@@ -14,7 +15,8 @@ import { button, el, overlay, text } from "./menu-parts";
  *   it stands), New run with a field for a seed (left empty, the game picks one), the Record book
  *   (`progress-panel.ts`) and Settings.
  *   The daily run and the career are two tiles side by side: one with the date and the day's best on it
- *   (`daily-panel.ts`), the other with where the career stands, once that has been read.
+ *   (`daily-panel.ts`), the other with where the career stands, once that has been read
+ *   (`career/title-entry.ts`).
  *   While runs aren't saved, because the save is from a newer version, it says so. The desktop
  *   build adds Quit game, since a fullscreen window has no close button. Somebody new is offered the
  *   lesson first, with New run right under it. Later the lesson is a quiet button further down.
@@ -35,6 +37,8 @@ export interface MenuPanel {
   update(screen: HudScreen | null, pause: HudPause | null): void;
   /** The menus, for the focus: the title and the question, and the pause menu, which lies over it all. */
   readonly layers: { readonly under: readonly FocusLayer[]; readonly over: FocusLayer };
+  /** Ends the wait for the career, or what the title says after one. Says whether there was either. */
+  leaveCareer(): boolean;
   dispose(): void;
 }
 
@@ -50,8 +54,8 @@ export interface MenuPanelOptions {
   readonly onOpenBook: () => void;
   /** The way to the career, or nothing for a title without one. */
   readonly onCareer?: (() => void) | undefined;
-  /** What the career's tile says until it is read, and how to read it. That may take a moment. */
-  readonly careerLine?: { readonly plain: string; read(): string } | undefined;
+  /** What the career's tile says, and what is behind it. */
+  readonly careerTile?: CareerTile | undefined;
   readonly onStartLesson: () => void;
   /** The daily run, with the day its button said. */
   readonly onStartDaily: (day: string) => void;
@@ -127,27 +131,6 @@ export function createMenuPanel(
     titlePair,
     titleNote,
   );
-  const { onCareer, careerLine } = options;
-  /** The career's line, until it has been read. */
-  let unread: HTMLElement | null = null;
-  if (onCareer !== undefined) {
-    const career = titleTile("open-career", onCareer);
-    career.name.textContent = "Career";
-    career.line.textContent = careerLine?.plain ?? "";
-    if (careerLine !== undefined) unread = career.line;
-    modes.append(career.tile);
-  }
-  /** Reads it once the title has been drawn, since the file is a big one and nobody should wait for it. */
-  const readCareer = (): void => {
-    if (unread === null) return;
-    const line = unread;
-    unread = null;
-    win.requestAnimationFrame(() =>
-      win.setTimeout(() => {
-        if (line.isConnected) line.textContent = careerLine?.read() ?? "";
-      }),
-    );
-  };
   const desktop = desktopBridge(win);
   const quitGame =
     desktop === null
@@ -219,6 +202,12 @@ export function createMenuPanel(
   );
 
   parent.append(title.box, confirm.box, pause.box);
+  /** Its message lies over the title. */
+  let career: CareerEntry | null = null;
+  if (options.onCareer !== undefined) {
+    career = createCareerEntry(parent, options.onCareer, options.careerTile, win);
+    modes.append(career.tile);
+  }
 
   /** The seed field read, with the reason under it when it isn't valid. */
   const checkSeed = (): boolean => {
@@ -276,7 +265,7 @@ export function createMenuPanel(
         last = key;
         if (next === "title" && screen?.kind === "title") {
           drawTitle(screen);
-          readCareer();
+          career?.shown();
         }
         if (next === "confirm" && screen?.kind === "confirm") {
           confirmTitle.textContent = screen.title;
@@ -308,6 +297,7 @@ export function createMenuPanel(
       inStyles = screen?.kind === "style";
       const fromDaily = inDaily;
       inDaily = screen?.kind === "daily";
+      if (next !== "title") career?.leave();
       if (next === shown && !fromStyles && !fromDaily) return;
       const from = shown;
       const fromBook = inBook;
@@ -336,11 +326,14 @@ export function createMenuPanel(
           shown: () => shown === "title",
           first: () => titleFirst(),
         },
+        ...(career === null ? [] : [career.layer]),
         { element: confirm.box, shown: () => shown === "confirm", first: () => keep },
       ],
       over: { element: pause.box, shown: () => shown === "pause", first: () => resumeButton },
     },
+    leaveCareer: () => career?.leave() ?? false,
     dispose() {
+      career?.dispose();
       title.box.remove();
       confirm.box.remove();
       pause.box.remove();
