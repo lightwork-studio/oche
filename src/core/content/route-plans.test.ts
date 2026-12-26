@@ -335,7 +335,10 @@ describe("the search in the last leg, with either boss of it", () => {
         const upgrades = loadout.map((id) => GAME_CONTENT.createEffect(id));
         const pipeline = createPipeline([...upgrades, ...rules, counter]);
         for (const darts of BEFORE["snowed-under"]?.slice(1) ?? []) {
-          const states = thrownBefore(pipeline, darts);
+          const before = thrownBefore(pipeline, darts);
+          // After the longer of the two, with a dart owed to the visit.
+          const owed = "go-on-then" in before && darts.length > 5;
+          const states = owed ? { ...before, "go-on-then": true } : before;
           const full = fullSearch(routePlan(pipeline, states, info(501)));
           const what = `${loadout.length} upgrades, ${darts.length} darts before`;
           for (let left = 2; left <= 501; left += left < 180 ? 7 : 27) {

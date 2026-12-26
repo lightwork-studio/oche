@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { findCheckoutAcross } from "../ai/checkout";
 import { boardTargets } from "../ai/targets";
 import { createBoardGeometry, NO_MODIFIERS } from "../board/geometry";
 import { type Hit, hitTest } from "../board/hit-test";
@@ -18,7 +19,9 @@ import {
   endsOnDoubles,
   HUMAN_SEAT,
   type PlayConfig,
+  type PlayState,
   restorePlay,
+  routePlan,
   snapshotPlay,
   startPlay,
   stepPlay,
@@ -30,6 +33,7 @@ import { earnBase, startBasePay } from "../run/base-pay";
 import { type EconomyState, earn, type Reward, startEconomy } from "../run/economy";
 import { ownedEffects, upgradeEffects } from "../run/shop";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
+import type { Vec2 } from "../vec2";
 import { ECONOMY } from "./economy";
 import { GAME_CONTENT } from "./game";
 import { shutNumbers } from "./quirks";
@@ -153,6 +157,38 @@ const alone = (pipeline: EffectPipeline, startScore: number): PlayConfig => ({
   match: { startScore },
   ...DEFAULT_PLAY_TIMING,
 });
+
+/** The same with a hand that hits what it aims at. */
+const sure = (pipeline: EffectPipeline, startScore: number): PlayConfig => ({
+  ...alone(pipeline, startScore),
+  throw: {
+    ...DEFAULT_THROW_PARAMS,
+    sway: { ...DEFAULT_THROW_PARAMS.sway, amplitudeMm: 0 },
+    scatterMm: 0,
+  },
+});
+
+/** Throws `darts` in play from `state`, each at the bed it names, or past the board for a `-`. */
+function playOn(config: PlayConfig, state: PlayState, darts: string): PlayState {
+  const rng = createRng("darts");
+  let now = state;
+  const step = (aim: Vec2 | null, throws: boolean, ms: number): void => {
+    now = stepPlay(now, config, { aim, breathe: false, throw: throws }, ms, rng).state;
+  };
+  for (const label of darts.split(" ")) {
+    for (let i = 0; now.phase !== "aiming" && i < 100; i++) step(null, false, 100);
+    const target = boardTargets(now.geometry).find((t) => t.label === label);
+    const aim = label === "-" ? { x: 0, y: 300 } : (target?.aim ?? null);
+    if (aim === null) throw new Error(`no bed ${label}`);
+    step(aim, true, 0);
+    step(aim, false, config.flightMs);
+  }
+  return now;
+}
+
+/** `state` saved as a file has it and read back. */
+const saved = (config: PlayConfig, state: PlayState): PlayState =>
+  restorePlay(config, readPlaySnapshot(JSON.parse(JSON.stringify(snapshotPlay(state))), "leg"));
 
 /** The checkout hint for the player on `startScore` with `pipeline`, as bed names. */
 function hint(pipeline: EffectPipeline, startScore: number): string | null {
@@ -499,36 +535,12 @@ describe("the upgrades that finish or lengthen a visit", () => {
   ])(
     "Shanghai with %s from %i is won in play, and a save of the leg keeps it",
     (darts, startScore) => {
-      const config: PlayConfig = {
-        board: NO_MODIFIERS,
-        throw: {
-          ...DEFAULT_THROW_PARAMS,
-          sway: { ...DEFAULT_THROW_PARAMS.sway, amplitudeMm: 0 },
-          scatterMm: 0,
-        },
-        seats: [HUMAN_SEAT],
-        match: { startScore },
-        ...DEFAULT_PLAY_TIMING,
-        effects: owning("shanghai"),
-      };
-      const rng = createRng("shanghai");
-      let state = startPlay(config, rng);
-      for (const label of darts.split(" ")) {
-        const aim = boardTargets(state.geometry).find((t) => t.label === label)?.aim ?? null;
-        state = stepPlay(state, config, { aim, breathe: false, throw: true }, 0, rng).state;
-        state = stepPlay(
-          state,
-          config,
-          { aim, breathe: false, throw: false },
-          config.flightMs,
-          rng,
-        ).state;
-      }
+      const config = sure(owning("shanghai"), startScore);
+      const state = playOn(config, startPlay(config, createRng("shanghai")), darts);
       const won = (match: MatchState) => currentLeg(match).visits[0]?.darts.at(-1);
       expect(state.match.winner).toBe(0);
       expect(won(state.match)).toMatchObject({ outcome: "checkout", outright: true });
-      const saved = readPlaySnapshot(JSON.parse(JSON.stringify(snapshotPlay(state))), "leg");
-      expect(restorePlay(config, saved).match).toStrictEqual(state.match);
+      expect(saved(config, state).match).toStrictEqual(state.match);
     },
   );
 
@@ -569,6 +581,94 @@ describe("the upgrades that finish or lengthen a visit", () => {
     // A bust counts, and so does a visit of misses.
     expect(darts("S20 S20 S1 S1 S1 S2", 32)).toEqual([2, 4]);
     expect(darts("- - - S20 S1 S1 S1 S1 S1 S1 S1")).toEqual([3, 4, 4]);
+  });
+
+  it.each([
+    // Each rule scores the first dart of the second visit nothing: a number that is shut, buried or cold, a
+    // quarter that is closed, or a leg the player isn't in yet.
+    ["knock-first", {}, "S5 S5 S5", "S20"],
+    ["knock-first", {}, "- - -", "-"],
+    ["shuts-number", {}, "S5 S5 S5", "S5"],
+    ["snowed-under", { from: 1 }, "S5 S5 S5", "S5"],
+    ["closed-for-inspection", {}, "- - -", "S6"],
+    ["hot-potato", {}, "S1 S1 S1", "S20"],
+  ])(
+    "Go On, Then still brings its dart under %s %j, after %s, on %s",
+    (rule, numbers, poor, first) => {
+      const pipeline = createPipeline([
+        ...upgradeEffects(["go-on-then"], GAME_CONTENT),
+        GAME_CONTENT.createEffect(rule, rule, numbers),
+      ]);
+      const config = sure(pipeline, pipeline.match(DEFAULT_MATCH_CONFIG, {}).startScore);
+      const between = playOn(config, startPlay(config, createRng("owed")), poor);
+      expect(between.effects["go-on-then"]).toBe(true);
+      for (const state of [between, saved(config, between)]) {
+        const after = playOn(config, state, first);
+        const visit = currentLeg(after.match).current;
+        expect(visit?.darts.at(-1)?.hit).toEqual(bed("-"));
+        expect(visit?.dartsAllowed).toBe(4);
+        expect(after.effects["go-on-then"]).toBe(false);
+        // The dart is really there, and only once.
+        const full = playOn(config, after, "- - -");
+        expect(currentLeg(full.match).visits.map((v) => v.darts.length)).toEqual([3, 4]);
+      }
+    },
+  );
+
+  it.each([
+    [97, "dead-centre"],
+    [125, null],
+    [95, "topsy-turvy"],
+  ])("the checkout hint counts the dart that Go On, Then owes: %i left, %s", (left, twist) => {
+    const pipeline = createPipeline([
+      ...upgradeEffects(["go-on-then", "last-gasp"], GAME_CONTENT),
+      ...(twist === null ? [] : [GAME_CONTENT.createEffect(twist)]),
+    ]);
+    const config = sure(pipeline, left);
+    let state = playOn(config, startPlay(config, createRng("owed")), "- - -");
+    while (state.phase !== "aiming") {
+      const idle = { aim: null, breathe: false, throw: false };
+      state = stepPlay(state, config, idle, 100, createRng("wait")).state;
+    }
+    const route = summarizePlay(state, config).checkout?.map((t) => t.label) ?? [];
+    expect(route.length).toBeGreaterThan(0);
+    expect(playOn(config, state, route.join(" ")).match.winner, route.join(" ")).toBe(0);
+  });
+
+  it("the checkout hint shows three darts to a player who throws two and is owed one", () => {
+    const start = { ...HAND, dartsAllowed: 2, remaining: 170 };
+    const board = createBoardGeometry();
+    for (const ids of [["go-on-then"], ["go-on-then", "last-gasp"]]) {
+      const pipeline = createPipeline(upgradeEffects(ids, GAME_CONTENT));
+      const route = (owed: boolean) => {
+        const states = { ...pipeline.initialStates(), "go-on-then": owed };
+        const plan = { ...routePlan(pipeline, states, start) };
+        return findCheckoutAcross(170, 2, board, plan)?.darts.map((t) => t.label);
+      };
+      expect(route(false), ids.join()).toBeUndefined();
+      expect(route(true), ids.join()).toEqual(["T20", "T20", "Bull"]);
+      const config = { ...sure(pipeline, 170), match: { startScore: 170, visitDarts: [2] } };
+      const state = playOn(config, startPlay(config, createRng("pair")), "- -");
+      const next = playOn(config, state, "T20");
+      expect(currentLeg(next.match).current?.dartsAllowed).toBe(3);
+    }
+  });
+
+  it("Spare Flight goes by what the dart is counted for, and keeps its charge for one that scores", () => {
+    const flights = (ids: readonly string[], mine: string, startScore = 501, twist?: string) => {
+      const pipeline = createPipeline([
+        ...upgradeEffects(["spare-flight", ...ids], GAME_CONTENT),
+        ...(twist === undefined ? [] : [GAME_CONTENT.createEffect(twist)]),
+      ]);
+      const { mine: visits, states } = throwAll(pipeline, mine, { startScore });
+      return [visits.map((v) => v.darts.length), states["spare-flight"]];
+    };
+    // All on Red takes the outer bull's points, so there is nothing to throw again for.
+    expect(flights(["all-on-red"], "S20 S20 25")).toEqual([[3], 0]);
+    expect(flights([], "S20 S20 25 S20")).toEqual([[4], 1]);
+    expect(flights(["all-on-red"], "S20 S20 BULL S20")).toEqual([[4], 1]);
+    // The hot 20 busts, and Lucky Bounce forgives it: that spends the bounce alone.
+    expect(flights(["lucky-bounce"], "- - S20", 30, "hot-potato")).toEqual([[3], 0]);
   });
 
   it("One for the Road adds a dart to every visit, and trebles score double down to 170", () => {

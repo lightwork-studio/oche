@@ -733,7 +733,8 @@ dart. The HUD says all the time what it is and what it
 is doing (`quirkDetail`, `quirkStatus`). None makes a leg impossible, whatever the upgrades, hazards and
 twist beside it: a shut number opens again and the bull never shuts, the clock keeps
 five seconds for three darts and as much a dart for any other number (`leastVisitMs`), and a rival can be put off or fed for a visit only. `quirks.test.ts` and `boss-rules.test.ts` check that.
-A dart in a shut number counts as a miss, so nothing pays for it, _Spare Flight_ among them. Each treble
+A dart in a shut number counts as a miss, so nothing pays for it, _Spare Flight_ among them. A dart that was
+owed before, by _Go On, Then_, still comes. Each treble
 takes its full second off the clock while the leg's hazards leave room for all of them above
 that, and an equal share of the room when they don't, so every treble still counts both
 ways. The HUD says the time really lost.

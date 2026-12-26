@@ -235,6 +235,8 @@ export interface ScoringPlan {
    * What the small beds cost this dart on top of the usual, if it isn't the last. Nothing when left out.
    */
   readonly dear?: DearBeds;
+  /** Darts that this one adds to the visit whatever it hits, for the first dart of a route. 0 when left out. */
+  readonly more?: number;
 }
 
 /**
@@ -257,9 +259,10 @@ export interface ScoringStep {
 }
 
 /**
- * The preferred route for `remaining` in at most `dartsLeft` darts (capped at 3), or null, when the
- * scoring changes on the way down: `plan.scorer` scores the beds down to the first of `plan.steps`, and each
- * step's own scorer from there. Without a step that changes anything it is `findCheckout`'s answer.
+ * The preferred route for `remaining` in at most `dartsLeft` darts and `plan.more` on top (3 in all), or
+ * null, when the scoring changes on the way down: `plan.scorer` scores the beds down to the first of
+ * `plan.steps`, and each step's own scorer from there. Without a step that changes anything it is
+ * `findCheckout`'s answer.
  *
  * `plan.after` is for scoring that goes by the darts of the visit (`ScoringPlan.after`): a visit opened on the
  * bull whose other darts count double, or a number that is shut once a dart is in it. Every dart of the
@@ -279,11 +282,12 @@ export function findCheckoutAcross(
   plan: ScoringPlan,
 ): CheckoutRoute | null {
   const planner = plannersOn(geometry, limitsOf(geometry, plan.most, remaining))(plan);
+  const left = dartsLeft + (plan.more ?? 0);
   if (plan.after === undefined && !planner.changes()) {
-    return findCheckout(remaining, dartsLeft, geometry, plan.scorer, plan.dear);
+    return findCheckout(remaining, left, geometry, plan.scorer, plan.dear);
   }
 
-  const cap = Math.min(dartsLeft, MAX_CHECKOUT_DARTS);
+  const cap = Math.min(left, MAX_CHECKOUT_DARTS);
   for (let count = 1; count <= cap; count++) {
     const route = planner.best(remaining, count, false);
     if (route === null) continue;

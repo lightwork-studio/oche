@@ -10,6 +10,7 @@ import { defineEffect, type EffectState, type LegSoFar, PRIORITY } from "../effe
 import { wholeScore } from "../effects/pipeline";
 import type { Dart } from "../match/match";
 import type { ThrowParams } from "../throw/thrower";
+import { EXTRA_DARTS_PRIORITY } from "./quirk-parts";
 import { defineFactory, type EffectFactory, type NumberSpec } from "./schema";
 
 /**
@@ -529,7 +530,7 @@ export const bustGuard = defineFactory({
  */
 export const extraDart = defineFactory({
   type: "extra-dart",
-  priority: PRIORITY.rules,
+  priority: EXTRA_DARTS_PRIORITY,
   scope: "player",
   numbers: {
     darts: { min: 1, max: 3, integer: true },

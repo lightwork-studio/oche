@@ -4,6 +4,7 @@ import {
   findCheckout,
   findCheckoutAcross,
   finishesFromOne,
+  MAX_CHECKOUT_DARTS,
   type ScoringPlan,
 } from "../ai/checkout";
 import {
@@ -960,6 +961,9 @@ function dearBedsIn({ effects }: EffectPipeline, index: number): DearBeds {
   return { ring, bull: opens ? 0 : ring };
 }
 
+/** The darts that the next dart adds to its visit whatever it hits, scored by `scorer`: a miss adds them too. */
+const dartsOwed = (scorer: HitScorer): number => scorer(MISS).extraDarts;
+
 /** What `findCheckoutAcross` needs beyond how the dart in hand scores. */
 export type RoutePlan = Omit<ScoringPlan, "scorer">;
 
@@ -967,7 +971,7 @@ export type RoutePlan = Omit<ScoringPlan, "scorer">;
  * How the darts of a route score that starts with the dart `info`, with the effects in `states`: an effect
  * may score by what is left (`Effect.scoreSteps`), by the dart's place in the visit
  * (`Effect.scoresByDart`), and by what each dart before it hits (`Effect.stateAfter`), whose states advance
- * dart by dart along the route.
+ * dart by dart along the route. A dart that the first one brings whatever it hits is in the visit from then on.
  */
 export function routePlan(
   pipeline: EffectPipeline,
@@ -999,20 +1003,28 @@ export function routePlan(
         ),
       })),
   });
+  const more = dartsOwed(pipeline.scorer(states, info));
+  const allowed = info.dartsAllowed + more;
+  // The first dart goes ahead of what it brings, but leaves room for it.
+  const lastOfRoute = Math.min(allowed, info.index + MAX_CHECKOUT_DARTS);
+  const room = Math.max(info.dartsAllowed, lastOfRoute);
   // Many beds leave the same states, and darts that do share their plan.
   const plans = new Map<string, ScoringPlan>();
   const planFor = (now: EffectStates, index: number): ScoringPlan => {
     const key = `${index}|${JSON.stringify(planned.map((e) => now[e.id]))}`;
     const known = plans.get(key);
     if (known !== undefined) return known;
-    const dart = { ...info, index };
+    const first = index === info.index;
+    const dart = { ...info, index, dartsAllowed: first ? info.dartsAllowed : allowed };
+    const ahead = { ...dart, dartsAllowed: room };
     const plan: ScoringPlan = {
       ...scoredWith(now, dart),
       at: (left) =>
         rememberedScorer(pipeline.scorer(countingAt(now, left), { ...dart, remaining: left })),
       dear: dearBedsIn(pipeline, index),
+      ...(first && more > 0 && { more }),
       ...(plansAhead(pipeline) && {
-        after: (hit: Hit) => planFor(pipeline.statesAfter(now, hit, dart), index + 1),
+        after: (hit: Hit) => planFor(pipeline.statesAfter(now, hit, ahead), index + 1),
       }),
     };
     plans.set(key, plan);
@@ -1023,11 +1035,15 @@ export function routePlan(
   if (atBest === null) return plan;
   // At its best by its place in the visit too, where that counts.
   const byDart = pipeline.effects.some((e) => e.scoresByDart === true);
-  const places = byDart ? Math.max(1, info.dartsAllowed - info.index) : 1;
+  const places = byDart ? Math.max(1, room - info.index) : 1;
   const at = (left: number): HitScorer =>
     bestScorer(
       Array.from({ length: places }, (_, n) => {
-        const dart = { ...info, index: info.index + n, remaining: left };
+        const place = {
+          index: info.index + n,
+          dartsAllowed: n === 0 ? info.dartsAllowed : allowed,
+        };
+        const dart = { ...info, ...place, remaining: left };
         return rememberedScorer(pipeline.scorer(countingAt(atBest, left), dart));
       }),
     );
@@ -1094,7 +1110,8 @@ function checkoutRoute(
   const bends = plansAhead(pipeline) || pipeline.scoreSteps.some((s) => s < remaining);
   if (!bends) {
     const { index } = dartInfo(state, config, player);
-    return findCheckout(remaining, left, geometry, scorer, dearBedsIn(pipeline, index));
+    const darts = left + dartsOwed(scorer);
+    return findCheckout(remaining, darts, geometry, scorer, dearBedsIn(pipeline, index));
   }
   const known = routes.get(scorer);
   if (known?.geometry === geometry) return known.route;

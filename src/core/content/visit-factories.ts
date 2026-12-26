@@ -10,7 +10,7 @@ import {
 import { wholeScore } from "../effects/pipeline";
 import type { Dart, Visit } from "../match/match";
 import type { ScoredHit } from "../match/rules";
-import { QUIRK_PRIORITY } from "./quirk-parts";
+import { EXTRA_DARTS_PRIORITY, QUIRK_PRIORITY } from "./quirk-parts";
 import { defineFactory, type EffectFactory } from "./schema";
 import { numberHit, ringPull, STATELESS, steadied } from "./upgrade-factories";
 
@@ -425,8 +425,8 @@ function bedName({ ring, segment }: Hit): string | null {
 /**
  * Rules: a visit with a single, a double and a treble of the same number wins the leg. The dart that
  * makes it takes off all that is left, and may finish. The state is the beds the visit has hit. It has
- * the last word on a dart, after the leg's rules too, so nothing makes a bust of a leg it has won. It gives
- * nothing for a number that is shut, nor on 1, which a player could otherwise be left on. It goes by the
+ * the last word on what a dart scores, after the leg's rules too, so nothing makes a bust of a leg it has
+ * won. It gives nothing for a number that is shut, nor on 1, which a player could otherwise be left on. It goes by the
  * beds the darts are in, so a treble that a rule counts as a single is still no single.
  */
 export const shanghai = defineFactory({
@@ -465,11 +465,12 @@ export const shanghai = defineFactory({
 
 /**
  * Count: after a visit of the player's that scored under `under`, a bust included, their next visit
- * gets one more dart. The first dart of that visit brings it, so the state says whether one is owed.
+ * gets one more dart. The first dart of that visit brings it, whatever it hits, a shut number included. So
+ * the state says whether one is owed.
  */
 export const makeUpDart = defineFactory({
   type: "make-up-dart",
-  priority: PRIORITY.rules,
+  priority: EXTRA_DARTS_PRIORITY,
   scope: "player",
   numbers: { under: { min: 1, max: 180, integer: true } },
   create: ({ id, priority, scope, numbers }) =>

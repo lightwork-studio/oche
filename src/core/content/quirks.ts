@@ -390,7 +390,8 @@ function trebleMs(
 /**
  * `scored` as a miss: the dart's number is shut. So nothing that counts beds or points counts it, and
  * it earns nothing an earlier effect gave it for landing there: no more darts. It can't bust either,
- * so it has no bust to forgive.
+ * so it has no bust to forgive. The upgrades that add darts run later (`EXTRA_DARTS_PRIORITY`) and see
+ * the miss.
  */
 export function shutOut(scored: ScoredHit): ScoredHit {
   return {

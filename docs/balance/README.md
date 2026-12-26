@@ -488,6 +488,10 @@ at 0, and the one that takes the riskier card at the second venue only has `pick
 played 1,000 runs at skills 4 and 5 each. `src/sim/balance.test.ts` and `balance-strong.test.ts` play 200 and 400
 runs of the first two targets with every `pnpm test`, with room for their error.
 
+**When `balance-strong.test.ts` turns red**, play a larger sample before changing anything. Its limit of 18% is
+close to what skill 5 wins since M7's upgrades: 20.9% of 1,200 runs on four seeds and 19.3% of 800 on
+another, about 20.2% together. A fresh sample of 400 falls below the limit about one time in seven.
+
 The numbers from before the pass are those of commit `1f44224`: 1,500 runs a skill with the bot of that
 commit (1,000 for skill 4's wins), and 4,000 runs a skill with today's `src/sim/` over that commit's game.
 The other way round, with that commit's `src/sim/` over today's game, are 1,000 runs. Skill 4's upgrades are
