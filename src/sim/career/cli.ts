@@ -41,7 +41,7 @@ const LOUD = { stage: { crowd: 1, television: true, stake: 1 }, deciders: true }
 const print = (name: string, cells: readonly string[]): void =>
   console.log(name.padEnd(18) + cells.map((c) => c.padStart(11)).join(""));
 
-if (more === "honest") showHonesty();
+if (more === "honest") difficulties.forEach(showHonesty);
 if (more === "leaving") showLeaving();
 if (more === "trained") difficulties.forEach(showTrained);
 const tables = !["honest", "leaving", "trained"].includes(more ?? "");
@@ -96,7 +96,7 @@ function showLeaving(): void {
   }
 }
 
-function showHonesty(): void {
+function showHonesty(difficulty: Difficulty): void {
   const decidersOn = LOUD.stage;
   const cases: readonly (readonly [string, Partial<HonestCase>, nerve?: number])[] = [
     ["fresh", {}],
@@ -107,12 +107,20 @@ function showHonesty(): void {
     ["deciders, nerve 0", { decidersOn }, 0],
     ["deciders, nerve 99", { decidersOn }, 99],
   ];
-  console.log("average and legs won, played / simulated");
+  console.log(`\n${difficulty}: average and legs won, played / simulated`);
   for (const skill of [3, 5]) {
     for (const level of [30, 60, 90]) {
       for (const [name, given, nerve = level] of cases) {
         const attributes = { ...evenAttributes(level), nerve };
-        const { played, simulated } = honesty({ skill, attributes, darts, seed: "h", ...given });
+        const shape = { difficulty, ...given.shape };
+        const { played, simulated } = honesty({
+          skill,
+          attributes,
+          darts,
+          seed: "h",
+          ...given,
+          shape,
+        });
         const share = (won: number): string => `${Math.round(100 * won)}%`;
         console.log(
           `skill ${skill}, all at ${level}, ${name}`.padEnd(42),

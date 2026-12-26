@@ -277,6 +277,51 @@ describe("the player when they don't throw", () => {
     expect(b?.finishing).toBeCloseTo(a?.finishing ?? 0);
   });
 
+  it("keeps a lead or a lag through a change of difficulty", () => {
+    // Thrown on one difficulty and asked for on another, against the same pace thrown there.
+    const rated = (from: Difficulty, to: Difficulty, fewer: number, level: number) => {
+      const shape = { ...FRESH, difficulty: from };
+      const { average, finishing } = expectedOf(evenAttributes(level), shape);
+      const one = leg((fewer * 1503) / average, fewer / finishing, level);
+      return strengthOf(evenAttributes(level), legs(COUNTED_LEGS, { ...one, shape }), to);
+    };
+    for (const [name, fewer] of [
+      ["weak", 1.6],
+      ["strong", 0.85],
+    ] as const) {
+      for (const level of [60, 90]) {
+        for (const from of DIFFICULTIES) {
+          for (const to of DIFFICULTIES) {
+            const [moved, there] = [rated(from, to, fewer, level), rated(to, to, fewer, level)];
+            const what = `${name} at ${level}, ${from} to ${to}`;
+            expect(Math.abs(moved.average / there.average - 1), what).toBeLessThan(0.05);
+            expect(Math.abs(moved.finishing / there.finishing - 1), what).toBeLessThan(0.05);
+          }
+        }
+      }
+    }
+  });
+
+  it("goes by the hand of a leg that was left for no more than its share", () => {
+    // Whole legs with today's hand, then twice as many first darts with a far worse one.
+    const at = evenAttributes(90);
+    const played = legs(COUNTED_LEGS, leg(14, 2, 90));
+    const { tally } = leg(1, 0, 20);
+    const one = {
+      ...tally,
+      points: 20,
+      firstDarts: 1,
+      firstPoints: 20,
+      doublesHit: 0,
+      checkout: null,
+    };
+    const left = { ...leg(1, 0, 20), tally: one, leftAt: 481 };
+    const [before, after] = [played, [...played, ...legs(60, left)]].map((l) => strengthOf(at, l));
+    if (!before || !after) throw new Error("no strength");
+    expect(Math.abs(after.average / before.average - 1)).toBeLessThan(0.04);
+    expect(Math.abs(after.finishing / before.finishing - 1)).toBeLessThan(0.04);
+  });
+
   it("counts a leg that was left for no more than its share", () => {
     const at = evenAttributes(50);
     // Thirty first darts in the single 1 say little. Thirty whole legs would have pushed out the guess.

@@ -30,7 +30,7 @@ night or profile, since the daily run has its own, and goes with `--replay` too.
 
 ## The hand of the career
 
-`pnpm sim:career [darts] [difficulty|all] [each|steps|honest|leaving]` shows what the bots throw with
+`pnpm sim:career [darts] [difficulty|all] [each|steps|honest|leaving|trained]` shows what the bots throw with
 the six attributes of the career (`src/sim/career/`): the average and the share of doubles hit at every
 ten points. It plays the career's own match, so sway, breath, the help for near misses and the
 finishing count as they do in the game.
@@ -40,6 +40,8 @@ finishing count as they do in the game.
   and out of form, and with and without nerve in deciding legs.
 - `leaving` shows how many matches a bot wins that leaves them all to the simulation, after a dart or at
   its first double. Here the first number is matches, not darts.
+- `trained` holds what a bot throws in matches at 40, 60, 75, 90 and 99 in every attribute against what
+  the career rates it at then by the legs it threw at each of the others.
 
 These bots point by a model of their own (`pointing.ts`). The league's human bot misses by the same
 amount with every hand. In a career they miss by a small fixed part and by one that grows with the

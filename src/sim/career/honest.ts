@@ -103,10 +103,15 @@ function playEqual(
   return playMany(skill, found, darts, `${seed}/shown`).own;
 }
 
-/** The bot shows itself fresh and calm, then the same player plays and is simulated in `shape`. */
+/**
+ * The bot shows itself fresh and calm on the difficulty of `shape`, then the same player plays and is
+ * simulated in `shape`.
+ */
 export function honesty({ shape = {}, decidersOn, ...given }: HonestCase): Honesty {
   const { skill, attributes, darts, seed } = given;
-  const shown = ratedBy(playEqual(given), attributes, FRESH.difficulty);
+  const { difficulty } = { ...FRESH, ...shape };
+  const fresh = { ...FRESH, difficulty };
+  const shown = ratedBy(playEqual(given, fresh), attributes, difficulty);
   const setup = {
     ...against(attributes, { ...FRESH, ...shape }, shown),
     ...(decidersOn === undefined ? {} : { stage: decidersOn, length: { legs: 1 } }),
