@@ -97,9 +97,10 @@ test("a short match, from the throw at the bull to the result and on in the tour
   await expect(page.getByRole("status").and(page.getByTestId("career-board-line"))).toHaveText(
     "One dart at the bull. The nearer one starts.",
   );
+  await expect(page.getByTestId("callout")).toHaveAttribute("role", "status");
   await expect(page.getByTestId("visit")).toBeHidden();
   await play(page, "bull-over");
-  await expect(page.getByTestId("scoreboard")).toContainText("First to 2 legs");
+  await expect(page.getByTestId("scoreboard")).toContainText("Best of 3 legs");
   await play(page, "card");
   const card = page.getByTestId("career-board-card");
   await expect(card).toHaveAttribute("data-kind", "match");
@@ -139,6 +140,10 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   await expect(back).toHaveText("Back to the board");
   await expect(ways).toContainText("It goes on from where you left it.");
   await expect(ways).not.toContainText("from the first dart");
+  await expect(page.getByTestId("career-take-join")).toBeDisabled();
+  await expect(ways).toContainText("Too late for that. The match has begun.");
+  await expect(page.getByTestId("career-take-simulate")).toBeDisabled();
+  await expect(ways).toContainText("The menu at the board can simulate the rest.");
 
   await page.reload();
   await waitForReady(page);
@@ -225,11 +230,18 @@ test("the opponent's visit goes at the player's pace, and a click skips it", asy
 test("a set ends with a break that Enter ends", async ({ page }) => {
   test.setTimeout(180_000);
   await open(page, "career-sets");
+  await page.keyboard.down("Enter");
   await play(page, "card");
   await expect(page.getByTestId("career-board-card")).toHaveAttribute("data-kind", "set");
+  await expect(page.getByTestId("career-board-on")).toHaveText("Back to the board");
+  await expect(page.getByTestId("career-board-on")).toBeFocused();
   await advance(page, 6000);
   await drawFrame(page);
+  // Held since before the card, the key repeats and doesn't press its button.
+  await page.keyboard.down("Enter");
+  await settle(page);
   await expect(page.getByTestId("career-board-card")).toBeVisible();
+  await page.keyboard.up("Enter");
   await page.keyboard.press("Enter");
   await advance(page, 50);
   await drawFrame(page);
@@ -254,7 +266,7 @@ test("the heart shows at the edge and is heard, but not with reduced motion", as
   expect(await beats()).toBe(0);
 });
 
-test("the gamepad pauses, moves through the menu and goes back to the oche", async ({ page }) => {
+test("the gamepad pauses, moves through the menu and goes back to the board", async ({ page }) => {
   test.setTimeout(120_000);
   await plugIn(page);
   await open(page, "career-board");
@@ -268,11 +280,54 @@ test("the gamepad pauses, moves through the menu and goes back to the oche", asy
   await expect(page.getByTestId("pause-menu")).toBeHidden();
 });
 
+test("the gamepad leaves the match and comes back, and no press counts twice", async ({ page }) => {
+  test.setTimeout(180_000);
+  await plugIn(page);
+  await openMatch(page);
+  const press = async (button: number): Promise<void> => {
+    await tap(page, button);
+    await settle(page);
+  };
+  /** Moves down through the menu to one of its buttons and presses it. */
+  const choose = async (id: string): Promise<void> => {
+    for (let i = 0; (await focused(page)) !== id; i++) {
+      expect(i, `the way to ${id}`).toBeLessThan(8);
+      await press(PAD.down);
+    }
+    await press(PAD.a);
+  };
+  const menu = page.getByTestId("pause-menu");
+  await press(PAD.a);
+  await expect(page.getByTestId("scoreboard")).toBeVisible();
+  // Every button of the menu once: up it comes, and away again both ways.
+  await press(PAD.menu);
+  await press(PAD.a);
+  await press(PAD.menu);
+  await expect(menu).toBeVisible();
+  await press(PAD.b);
+  await expect(menu).toBeHidden();
+  await press(PAD.menu);
+  await choose("career-board-leave");
+  await expect(page.getByTestId("career-match")).toBeVisible();
+  await expect(page.getByTestId("career-take-play")).toHaveText("Back to the board");
+  expect(await focused(page)).toBe("career-take-play");
+  await press(PAD.a);
+  await expect(page.getByTestId("scoreboard")).toBeVisible();
+  await expect(menu).toBeHidden();
+
+  await press(PAD.menu);
+  await choose("career-board-simulate");
+  await expect(page.getByTestId("career-board-question")).toBeVisible();
+  await choose("career-board-yes");
+  await settle(page);
+  await expect(page.getByTestId("career-match-result")).toBeVisible();
+});
+
 test("a match that can't be saved says so, and isn't dropped on the way to the title", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  const files = (now: "full" | ""): Promise<void> =>
+  const files = (now: "full" | "other" | ""): Promise<void> =>
     page.evaluate((now) => {
       document.documentElement.dataset.files = now;
     }, now);
@@ -299,6 +354,14 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await page.getByTestId("career-board-leave").click();
   await settle(page);
   await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
+  // Back at the board it still isn't, though nothing has happened there since.
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await expect(page.getByTestId("career-board-problem")).toContainText("couldn't be saved");
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
   await page.getByTestId("career-leave").click();
   await expect(page.getByTestId("career-question")).toBeVisible();
   await files("");
@@ -311,6 +374,22 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await page.getByTestId("career-take-play").click();
   await settle(page);
   await expect(slot).toHaveText(thrown);
+
+  // Another window ends the match while this one can't save it. The player says which one goes on.
+  await files("full");
+  await play(page, "dart");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await expect(page.getByTestId("career-board-problem")).toContainText("couldn't be saved");
+  await files("other");
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
+  await page.getByTestId("career-answer-replace").click();
+  await settle(page);
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await expect(page.getByTestId("career-take-play")).toHaveText("Back to the board");
 });
 
 test("the career behind the game's title leaves the run, its save and its seeds alone", async ({

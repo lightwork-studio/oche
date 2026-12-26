@@ -11,14 +11,27 @@ const MODES: readonly {
   readonly mode: MatchMode;
   readonly name: string;
   readonly text: string;
+  /** What it says once the match is at the board. */
+  readonly begun: string;
 }[] = [
-  { mode: "play", name: "Play it", text: "Every leg, from the first dart." },
+  {
+    mode: "play",
+    name: "Play it",
+    text: "Every leg, from the first dart.",
+    begun: "It goes on from where you left it.",
+  },
   {
     mode: "join",
     name: "Join at the end",
     text: "Only the leg that decides it, if it comes to one.",
+    begun: "Too late for that. The match has begun.",
   },
-  { mode: "simulate", name: "Let it happen", text: "As you play lately, or a little worse." },
+  {
+    mode: "simulate",
+    name: "Let it happen",
+    text: "As you play lately, or a little worse.",
+    begun: "The menu at the board can simulate the rest.",
+  },
 ];
 
 /** Before a match: the two of them side by side, what it is about, and how the player wants to take it. */
@@ -35,19 +48,20 @@ export const matchPage: PageMaker<"match"> = (hands) => {
         element.replaceChildren(line("Nobody is waiting for you.", "career-empty"));
         return;
       }
-      const ways = MODES.map(({ mode, name, text: says }) => {
+      const begun = career.match !== null;
+      const ways = MODES.map((way) => {
+        const { mode } = way;
         const main = mode === "play";
-        const goesOn = main && career.match !== null;
         const b = button(
           main ? "hud-action" : "hud-action hud-action-quiet",
           `career-take-${mode}`,
-          goesOn ? "Back to the board" : name,
+          main && begun ? "Back to the board" : way.name,
           () => hands.takeOn(mode),
         );
         // At the board, there is only the way back to it.
         const shut = !hands.board && mode !== "simulate";
-        b.disabled = career.match !== null ? !main : shut;
-        const about = goesOn ? "It goes on from where you left it." : says;
+        b.disabled = begun ? !main : shut;
+        const about = begun ? way.begun : way.text;
         return box("career-way", b, line(shut ? "Not yet. The board isn't up." : about));
       });
       const { row: size } = picker(
@@ -76,7 +90,7 @@ export const matchPage: PageMaker<"match"> = (hands) => {
           sideCard(source, view.them, "them"),
         ),
         box("career-ways", ...ways),
-        ...(career.match === null ? [size] : []),
+        ...(begun ? [] : [size]),
       );
     },
     first: () => element.querySelector<HTMLElement>("[data-testid^=career-take]:not(:disabled)"),

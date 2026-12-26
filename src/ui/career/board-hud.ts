@@ -78,7 +78,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     const picked = pace.picked();
     if (picked !== undefined) settings.update({ opponentPace: picked });
   });
-  const resume = menuButton("resume", "Back to the oche", () => options.onResume?.());
+  const resume = menuButton("resume", "Back to the board", () => options.onResume?.());
   const openSettings = menuButton("pause-settings", "Settings", () => panel.open(), true);
   const away = menuButton(
     "career-board-leave",

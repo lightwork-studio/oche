@@ -31,6 +31,11 @@ export interface PadTracker {
   readonly downs: number;
   /** How often the pad has been touched: a button pressed or a stick moved out of its middle. */
   readonly touches: number;
+  /**
+   * Whether the player used the pad last, rather than the mouse or the keyboard. The controls say so, and the
+   * next scene's begin with it.
+   */
+  leads: boolean;
 }
 
 /** The part of a `Gamepad` the game reads. */
@@ -95,6 +100,7 @@ export function createPadTracker(source: PadSource): PadTracker {
   };
 
   return {
+    leads: false,
     poll() {
       const pads = source
         .pads()

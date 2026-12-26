@@ -11,7 +11,7 @@ import { createRngStream } from "../../core/rng";
 import type { CareerNow } from "../../render/career-game";
 import { atFloorEvent } from "../../scenarios/career/board";
 import { type HudModel, hudModel } from "../hud-model";
-import { type BoardModel, boardModel, firstTo } from "./board-model";
+import { type BoardModel, boardModel } from "./board-model";
 
 let base: CareerNow;
 let setup: MatchSetup;
@@ -62,21 +62,13 @@ describe("the score in the corner", () => {
   it("has both names, the legs, what is left, and a dot for who threw first", () => {
     const { rows, event, round, sets } = board([0, 1, 0]);
     expect(event).toBe(base.event.name);
-    expect(round).toBe(`${base.round} · First to 3 legs`);
+    expect(round).toBe(`${base.round} · Best of 5 legs`);
     expect(sets).toBe(false);
     expect(rows[0]).toMatchObject({ name: "Ashdown", you: true, legs: 2, left: 501, first: false });
     expect(rows[1]).toMatchObject({ name: "Vermeer", legs: 1, first: true, active: true });
     // Nothing thrown, no average.
     expect(rows[0].average).toBe("–");
     expect(rows[1].average).toBe("100.2");
-  });
-
-  it("says what a match needs", () => {
-    expect(firstTo({ legs: 6 })).toBe("First to 6 legs");
-    expect(firstTo({ legs: 5, sets: 3 })).toBe("First to 3 sets");
-    expect(firstTo({ legs: 1 })).toBe("One leg");
-    expect(firstTo({ legs: 5, sets: 3, doubleIn: true })).toBe("First to 3 sets, double in");
-    expect(firstTo({ legs: 3, sets: 7, clear: 3 })).toBe("First to 7 sets, two clear legs");
   });
 
   /** The board with a visit, a way out or a clock as the HUD's own model has them. */

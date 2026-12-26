@@ -53,6 +53,9 @@ describe("how the career writes", () => {
 
   it("the length of a match, and a share of nothing as a dash", () => {
     expect(lengthText({ legs: 6 })).toBe("Best of 11 legs");
+    expect(lengthText({ legs: 1 })).toBe("One leg");
+    expect(lengthText({ legs: 5, sets: 3, doubleIn: true })).toBe("First to 3 sets, double in");
+    expect(lengthText({ legs: 3, sets: 7, clear: 3 })).toBe("First to 7 sets, two clear legs");
     expect(percent(null)).toBe("–");
     expect(percent(0.347)).toBe("35%");
   });

@@ -1,14 +1,13 @@
 import { type MatchView, viewOf } from "../../core/career/match/match";
 import { PLAYER, type Side } from "../../core/career/match/score";
 import type { MatchStats } from "../../core/career/match/tally";
-import type { MatchLength } from "../../core/career/tour/types";
 import type { BullNow, CareerNow } from "../../render/career-game";
 import type { HudModel } from "../hud-model";
-import { average, percent } from "./format";
+import { average, lengthText, percent } from "./format";
 
 /** What stands beside the board in a career's match, as plain data. `board-hud.ts` only draws it. */
 export interface BoardModel {
-  /** `Floor Event 3`, and `Last 64 · First to 6 legs`. */
+  /** `Floor Event 3`, and `Last 64 · Best of 11 legs`. */
   readonly event: string;
   readonly round: string;
   /** The player's row first. */
@@ -77,7 +76,7 @@ export function boardModel(now: CareerNow, model: HudModel): BoardModel {
   });
   return {
     event: event.name,
-    round: `${round} · ${firstTo(setup.length)}`,
+    round: `${round} · ${lengthText(setup.length)}`,
     rows: [row(0), row(1)],
     sets: view.sets !== null,
     visit:
@@ -95,17 +94,6 @@ export function boardModel(now: CareerNow, model: HudModel): BoardModel {
     pulse: now.heart.strength * (0.35 + 0.65 * now.heart.beat),
     canSkip: now.canSkip,
   };
-}
-
-/** What wins the match: `First to 6 legs`, `First to 3 sets, two clear legs`. */
-export function firstTo({ legs, sets, clear, doubleIn }: MatchLength): string {
-  const [n, what] = sets === undefined ? [legs, "leg"] : [sets, "set"];
-  const text = n === 1 ? `One ${what}` : `First to ${n} ${what}s`;
-  const rules = [
-    ...(doubleIn === true ? ["double in"] : []),
-    ...((clear ?? 0) > 0 ? ["two clear legs"] : []),
-  ];
-  return [text, ...rules].join(", ");
 }
 
 function bullTurn({ stage }: BullNow): Side | null {
@@ -161,7 +149,7 @@ function cardOf(now: CareerNow, view: MatchView): BoardCard | null {
     score: `${score[0]}–${score[1]}`,
     names,
     rows: statRows(view.stats),
-    action: won === "set" ? "Back to the oche" : "On to the result",
+    action: won === "set" ? "Back to the board" : "On to the result",
     problem: now.problem,
   };
 }
