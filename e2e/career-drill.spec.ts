@@ -185,17 +185,20 @@ test("a held breath is announced once, and the dart says that it goes by itself"
     const breath = () => /Breath \d+/.exec(says.textContent ?? "")?.[0];
     const from = breath();
     hook.input({ type: "key-down", code: "Space", key: " " });
-    for (let i = 0; i < 400 && breath() === from; i++) {
-      hook.advance(50);
+    let steps = 0;
+    // Every step draws two pictures, which take long without a graphics card: no more of them than it needs.
+    for (; steps < 60 && breath() === from; steps++) {
+      hook.advance(hook.state().game?.phase === "aiming" ? 150 : 400);
       await frame();
       scores.add(score());
     }
     hook.input({ type: "key-up", code: "Space", key: " " });
     watch.disconnect();
-    return { heard, scores: scores.size };
+    return { heard, scores: scores.size, steps };
   });
   // The score on show went up all the time, and only the next breath was worth a word.
   expect(said.scores).toBeGreaterThan(5);
+  expect(said.steps).toBeLessThan(20);
   expect(said.heard).toHaveLength(1);
   expect(said.heard[0]).toMatch(/^Hold the bull\. Breath \d+ of 12\. Score \d+\.$/);
   await expect(page.getByTestId("visit").locator(".career-board-slot")).toHaveCount(1);
