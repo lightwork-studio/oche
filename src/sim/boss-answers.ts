@@ -29,7 +29,8 @@ export const BOSS_ANSWERS: Readonly<Record<string, Answer>> = Object.freeze({
   "tide-table": ({ remaining, richest }) => (remaining > FINISH ? richest() : null),
   seconded: ({ state, remaining, bed }) => {
     if (remaining <= SAFE) return null;
-    const { seconded } = state.effects.seconded as SecondedState;
+    const { seconded, waits } = state.effects.seconded as SecondedState;
+    if (waits > 0) return null;
     if (!seconded.includes(20)) return bed("S20");
     return remaining > FINISH ? bed("T20") : null;
   },

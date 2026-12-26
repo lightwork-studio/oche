@@ -15,13 +15,15 @@ import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
  * - **Tide Table** turns every round: the trebles are wide and the doubles narrow, and then the other
  *   way round.
  * - **Snowed Under** buries a number the player has hit three times until they have hit three others.
- * - **Seconded** counts the player's trebles as singles before a single of the same number in the visit.
+ * - **Seconded** counts the player's trebles, from its first round on, as singles before a single of the same
+ *   number in the visit.
  *
  * Unlike the older rules, burying and seconding take hold with the dart that does it and not when the
  * darts are pulled out, so digging a number out pays with the next dart. The marks on the board
  * (`boardMarks`) follow the same state, so they always show what the next dart scores.
  *
- * The last boss's own rule brings some of them back in a later round (`from`, `old-business.ts`).
+ * Seconded starts in a later round (`from`), as do some of the others that the last boss's own rule brings
+ * back (`old-business.ts`).
  */
 
 const SEGMENTS = 20;
@@ -305,41 +307,47 @@ export const snowedUnder = defineFactory({
   },
 });
 
-/** The numbers whose single the player has hit in the visit in play. */
-export type SecondedState = { readonly seconded: readonly number[] };
+export type SecondedState = {
+  /** The numbers whose single the player has hit in the visit in play. */
+  readonly seconded: readonly number[];
+  /** The rival's visits until trebles need one. */
+  readonly waits: number;
+};
 
-const NONE_SECONDED: SecondedState = Object.freeze({ seconded: Object.freeze([]) });
-const ALL_SECONDED: SecondedState = Object.freeze({ seconded: ALL_NUMBERS });
+const NONE_SECONDED: SecondedState = Object.freeze({ seconded: Object.freeze([]), waits: 0 });
+const ALL_SECONDED: SecondedState = Object.freeze({ seconded: ALL_NUMBERS, waits: 0 });
 
 function secondedBy(state: SecondedState, { ring, segment }: Hit): SecondedState {
   if (ring !== "single" || segment === null || state.seconded.includes(segment)) return state;
-  return { seconded: [...state.seconded, segment] };
+  return { ...state, seconded: [...state.seconded, segment] };
 }
 
 /**
  * Seconded: a treble of the player's scores as the single of its number, with all that their upgrades make
  * of a single, until a dart of theirs in the same visit has hit that single. It is a treble still, so it
- * seconds nothing.
+ * seconds nothing. The rule starts in round `from`, and every treble counts before that.
  */
 export const seconded = defineFactory({
   type: "seconded",
   priority: QUIRK_PRIORITY,
   scope: "player",
-  numbers: {},
-  create: ({ id, priority, scope }) =>
-    defineEffect<SecondedState>({
+  numbers: { from: FROM },
+  create: ({ id, priority, scope, numbers: { from } }) => {
+    const start: SecondedState = Object.freeze({ ...NONE_SECONDED, waits: waitsFor(from, 0) });
+    return defineEffect<SecondedState>({
       id,
       priority,
       scope,
-      initialState: NONE_SECONDED,
+      initialState: start,
       changesPoints: true,
       scoresAs: (hit, { state }) => {
         const { ring, segment, score } = hit;
-        const waits = ring === "treble" && segment !== null && !state.seconded.includes(segment);
-        return waits ? { ring: "single", segment, score: score / 3 } : hit;
+        const alone = ring === "treble" && segment !== null && !state.seconded.includes(segment);
+        return alone && state.waits === 0 ? { ring: "single", segment, score: score / 3 } : hit;
       },
       assertState: (state, leg) => {
-        const { seconded } = fieldsOf(state, ["seconded"], "a motion");
+        const { seconded, waits } = fieldsOf(state, ["seconded", "waits"], "a motion");
+        assertWaits(waits, from, leg);
         const wanted = JSON.stringify(
           leg.darts.reduce((s, { hit }) => secondedBy(s, hit), NONE_SECONDED).seconded,
         );
@@ -350,13 +358,18 @@ export const seconded = defineFactory({
       atBest: ALL_SECONDED,
       // In order of number: a route that seconds the same two either way round is planned once.
       stateAfter: (hit, { state }) => ({
+        ...state,
         seconded: [...secondedBy(state, hit).seconded].sort((a, b) => a - b),
       }),
       onDartLanded: (dart, { state, dart: info }) =>
         info.own ? secondedBy(state, dart.hit) : state,
-      onVisitEnd: () => NONE_SECONDED,
-      onLegEnd: () => NONE_SECONDED,
-    }),
+      onVisitEnd: (visit, { state, owner }) => ({
+        ...NONE_SECONDED,
+        waits: Math.max(0, state.waits - (visit.player === owner ? 0 : 1)),
+      }),
+      onLegEnd: () => start,
+    });
+  },
 });
 
 export const BOSS_RULE_FACTORIES: readonly EffectFactory[] = Object.freeze([
@@ -386,7 +399,7 @@ export const BOSS_RULE_CONTENT: readonly ContentDef[] = Object.freeze([
       "High and low water take turns. High: wide trebles, narrow doubles. Low: wide doubles, narrow trebles. He knows it by heart.",
     rarity: "legendary",
     tags: ["board"],
-    effect: { type: "tide-table", numbers: { wide: 1.25, narrow: 0.2, rival: 0.8 } },
+    effect: { type: "tide-table", numbers: { wide: 1.2, narrow: 0.35, rival: 0.88 } },
   },
   {
     id: "snowed-under",
@@ -403,10 +416,10 @@ export const BOSS_RULE_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "rule",
     name: "Seconded",
     description:
-      "Your trebles count as singles until a single of that number, in the same visit, has seconded them.",
+      "Once she has thrown twice, your trebles count as singles until a single of that number, in the same visit, has seconded them.",
     rarity: "legendary",
     tags: ["board"],
-    effect: { type: "seconded", numbers: {} },
+    effect: { type: "seconded", numbers: { from: 3 } },
   },
 ]);
 
@@ -469,7 +482,8 @@ export function bossRuleStatus(
       ];
     }
     case "seconded": {
-      const { seconded } = now as SecondedState;
+      const { seconded, waits } = now as SecondedState;
+      if (waits > 0) return ["Every treble still counts"];
       return seconded.length === 0
         ? ["No treble seconded yet"]
         : [`Seconded: ${seconded.join(", ")}`];
@@ -518,7 +532,8 @@ export function boardMarks({ effect }: ContentDef, now: EffectState, yours: bool
     case "snowed-under":
       return { ...NO_MARKS, buried: (now as SnowState).buried.map((b) => b.number) };
     case "seconded": {
-      const { seconded } = now as SecondedState;
+      const { seconded, waits } = now as SecondedState;
+      if (waits > 0) return NO_MARKS;
       return { ...NO_MARKS, noTreble: ALL_NUMBERS.filter((n) => !seconded.includes(n)) };
     }
     default:

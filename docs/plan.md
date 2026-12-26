@@ -113,8 +113,8 @@ Final lists will be kept as data in `src/core/content/`.
   _Any Other Business_ (the chair brings back the rules of the three bosses the run has met, one after another). The other four are _Quiz
   Night_ (the board asks for a number every visit: hit it and the quiz host is stumped, miss it and she
   throws far better), _Tide Table_ (wide trebles and narrow doubles one round, the other way round the
-  next), _Snowed Under_ (a number hit three times is buried until three others are hit) and _Seconded_ (a
-  treble counts as a single until a single of its number is in the same visit).
+  next), _Snowed Under_ (a number hit three times is buried until three others are hit) and _Seconded_ (from
+  the third round on, a treble counts as a single until a single of its number is in the same visit).
 
 ### Scoring
 

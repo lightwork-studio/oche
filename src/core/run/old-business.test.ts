@@ -100,7 +100,7 @@ describe("the rules the last boss brings back", () => {
     const own = (id: string) => GAME_CONTENT.get(id).effect.numbers;
     expect(quirkNumbers(OLD_BUSINESS, LATER, GAME_CONTENT)).toEqual({
       [OLD_BUSINESS]: { ...own(OLD_BUSINESS), clockFrom: 0, shutFrom: 0, feedFrom: 0 },
-      "tide-table": { wide: 1.25, narrow: 0.2, rival: 0.9 },
+      "tide-table": { wide: 1.2, narrow: 0.35, rival: 0.93 },
       "snowed-under": { buries: 3, digs: 3, rival: 1, from: 2 },
       "quiz-night": { stumped: 1.2, sure: 0.8, from: 3 },
     });

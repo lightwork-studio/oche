@@ -114,7 +114,10 @@ const MOMENTS = {
   /** Odile has the snow on two numbers. */
   "avalanche-warden": (s) => midVisit(s) && now<SnowState>(s).buried.length === 2,
   /** Enid has a seconder, so one treble counts. */
-  "rule-keeper": (s) => midVisit(s) && now<SecondedState>(s).seconded.length > 0,
+  "rule-keeper": (s) => {
+    const { seconded, waits } = now<SecondedState>(s);
+    return midVisit(s) && waits === 0 && seconded.length > 0;
+  },
 } as const satisfies Record<string, (session: RunSession) => boolean>;
 
 export type BossScenario = keyof typeof MOMENTS;

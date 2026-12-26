@@ -77,7 +77,7 @@ const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
     ],
     waits: 0,
   },
-  seconded: { seconded: [20, 19, 18, 17] },
+  seconded: { seconded: [20, 19, 18, 17], waits: 0 },
 };
 const EVERY_PIECE = { rounds: 8, taken: 7, fed: true };
 const AT_THE_START = { inForce: null, state: null, numbers: {}, yours: true, remaining: 501 };

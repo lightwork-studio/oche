@@ -30,6 +30,7 @@ import {
   FIRST_QUESTION,
   NO_MARKS,
   type QuizState,
+  seconded,
 } from "./boss-rules";
 import { characterOf } from "./cast";
 import { GAME_CONTENT } from "./game";
@@ -297,28 +298,45 @@ describe("Snowed Under", () => {
   });
 });
 
+/** The rounds before Seconded starts, with no dart on the board. */
+const UNSECONDED: readonly string[] = ["miss miss miss", REST, "miss miss miss", REST];
+
 describe("Seconded", () => {
   const id = "seconded";
+  /** The leg after `visits` once the rule has started. */
+  const inForce = (...visits: string[]) => legAfter(id, ...UNSECONDED, ...visits);
+
+  it("lets every treble count until the rival has thrown twice", () => {
+    for (let n = 0; n < UNSECONDED.length; n++) {
+      const leg = legAfter(id, ...UNSECONDED.slice(0, n));
+      if (n % 2 === 0) expect(scoreOf(leg, 0, "T20"), `${n}`).toBe(60);
+      expect(marksOf(id, leg), `${n}`).toEqual(NO_MARKS);
+      expect(statusOf(id, leg), `${n}`).toEqual(["Every treble still counts"]);
+    }
+    expect(scoreOf(inForce(), 0, "T20")).toBe(20);
+  });
 
   it("counts a treble as the single, until a single of the number is in this visit", () => {
-    const fresh = legAfter(id);
+    const fresh = inForce();
     expect([scoreOf(fresh, 0, "T20"), scoreOf(fresh, 0, "S20"), scoreOf(fresh, 0, "D20")]).toEqual([
       20, 20, 40,
     ]);
-    const after = legAfter(id, "S20");
+    const after = inForce("S20");
     expect([scoreOf(after, 0, "T20"), scoreOf(after, 0, "T19")]).toEqual([60, 19]);
     // A treble seconds nothing, nor does a double, and it is all over with the visit.
     for (const first of ["T20", "D20", "T20 T20"]) {
-      expect(scoreOf(legAfter(id, first), 0, "T20"), first).toBe(20);
+      expect(scoreOf(inForce(first), 0, "T20"), first).toBe(20);
     }
-    expect(scoreOf(legAfter(id, "S20 S20 S20", REST), 0, "T20")).toBe(20);
+    expect(scoreOf(inForce("S20 S20 S20", REST), 0, "T20")).toBe(20);
     // It is the player's rule alone.
-    expect(scoreOf(legAfter(id, "S20 S20 S20"), 1, "T20")).toBe(60);
+    expect(scoreOf(inForce("S20 S20 S20"), 1, "T20")).toBe(60);
   });
 
   it("scores a treble with whatever the player's upgrades make of the single, and not of a treble", () => {
+    const both = (upgrade: string) =>
+      play(start([upgrade, id].map((e) => GAME_CONTENT.createEffect(e))), ...UNSECONDED);
     for (const upgrade of UPGRADE_CONTENT.map((d) => d.id)) {
-      const leg = start([upgrade, id].map((e) => GAME_CONTENT.createEffect(e)));
+      const leg = both(upgrade);
       for (const n of STANDARD_ORDER) {
         const treble = leg.pipeline.score(bed(`T${n}`), leg.states, dart(0, n));
         const single = leg.pipeline.score(bed(`S${n}`), leg.states, dart(0, n));
@@ -327,7 +345,6 @@ describe("Seconded", () => {
       }
     }
     // With both of these a single counts for more, and the treble for no more than that.
-    const both = (upgrade: string) => start([upgrade, id].map((e) => GAME_CONTENT.createEffect(e)));
     expect(scoreOf(both("needle-point"), 0, "T20")).toBe(20);
     expect(scoreOf(both("day-shift"), 0, "T20")).toBe(25);
   });
@@ -336,8 +353,8 @@ describe("Seconded", () => {
     const effects = [...UPGRADE_CONTENT.map((d) => d.id), id].map((e) =>
       GAME_CONTENT.createEffect(e),
     );
-    const leg = start(effects);
-    const plain = start(effects.slice(0, -1));
+    const leg = play(start(effects), ...UNSECONDED);
+    const plain = play(start(effects.slice(0, -1)), ...UNSECONDED);
     for (const n of STANDARD_ORDER) {
       const score = scoreOf(leg, 0, `T${n}`);
       expect(Number.isInteger(score)).toBe(true);
@@ -347,9 +364,9 @@ describe("Seconded", () => {
   });
 
   it("darkens every treble but the seconded ones, and names those", () => {
-    expect(marksOf(id, legAfter(id)).noTreble).toHaveLength(20);
-    expect(statusOf(id, legAfter(id))).toEqual(["No treble seconded yet"]);
-    const two = legAfter(id, "S20 S5");
+    expect(marksOf(id, inForce()).noTreble).toHaveLength(20);
+    expect(statusOf(id, inForce())).toEqual(["No treble seconded yet"]);
+    const two = inForce("S20 S5");
     expect(marksOf(id, two).noTreble).toHaveLength(18);
     expect(marksOf(id, two).noTreble).not.toContain(20);
     expect(statusOf(id, two)).toEqual(["Seconded: 20, 5"]);
@@ -380,7 +397,8 @@ describe("the checkout hint under a rule that goes by the darts of the visit", (
     let shown = 0;
     const legs = [
       ...LYING.map((visits) => legAfter("snowed-under", ...visits)),
-      ...[[], ["S20"], ["T20"]].map((visits) => legAfter("seconded", ...visits)),
+      ...[[], ["S20"], ["T20"]].map((v) => legAfter("seconded", ...UNSECONDED, ...v)),
+      legAfter("seconded"),
     ];
     for (const leg of legs) {
       for (let left = 2; left <= 170; left++) {
@@ -405,7 +423,8 @@ describe("the checkout hint under a rule that goes by the darts of the visit", (
   });
 
   it("has a treble seconded first, and never goes for one that is worth no more than the single", () => {
-    const leg = legAfter("seconded");
+    expect(routeOf(legAfter("seconded"), 120)).toEqual(["T20", "S20", "D20"]);
+    const leg = legAfter("seconded", ...UNSECONDED);
     expect(routeOf(leg, 120)).toEqual(["S20", "T20", "D20"]);
     for (let left = 2; left <= 170; left++) {
       const route = routeOf(leg, left) ?? [];
@@ -420,12 +439,15 @@ describe("the checkout hint under a rule that goes by the darts of the visit", (
   it("is what the game shows", () => {
     for (const [left, route] of [
       [120, ["S20", "T20", "D20"]],
-      [100, routeOf(legAfter("seconded"), 100)],
+      [100, routeOf(legAfter("seconded", ...UNSECONDED), 100)],
     ] as const) {
       const config: PlayConfig = {
         board: NO_MODIFIERS,
         throw: DEFAULT_THROW_PARAMS,
-        effects: createPipeline([GAME_CONTENT.createEffect("seconded")]),
+        // In force from the leg's first dart.
+        effects: createPipeline([
+          seconded.create({ id: "seconded", priority: 0, scope: "player", numbers: { from: 1 } }),
+        ]),
         seats: [HUMAN_SEAT, DEFAULT_OPPONENT],
         match: { startScore: left },
         ...DEFAULT_PLAY_TIMING,
@@ -531,7 +553,8 @@ describe("every one of these rules", () => {
       ["S20"],
       /the snow must be/,
     );
-    refuse("seconded", { seconded: [5] }, ["S20"], /seconded must be \[20\]: \[5\]/);
+    refuse("seconded", { seconded: [5], waits: 2 }, ["S20"], /seconded must be \[20\]: \[5\]/);
+    refuse("seconded", { seconded: [], waits: 0 }, [REST], /waits must be/);
     refuse("seconded", null, [], /must be an object/);
   });
 });

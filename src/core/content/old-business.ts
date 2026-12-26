@@ -32,7 +32,7 @@ interface Return {
 /** The rules that can come back, each with the round it does. */
 const COMES_BACK: Readonly<Record<string, Return>> = {
   "closed-for-inspection": { from: 1, piece: "shutFrom" },
-  "tide-table": { from: 1, numbers: { rival: 0.9 } },
+  "tide-table": { from: 1, numbers: { rival: 0.93 } },
   "second-helpings": { from: 2, piece: "feedFrom" },
   "snowed-under": { from: 2, numbers: { from: 2, rival: 1 } },
   "last-orders": { from: 3, piece: "clockFrom" },

@@ -140,7 +140,9 @@ describe("boardWires", () => {
         const own = circles.filter((c) => c.radius === inner || c.radius === outer);
         expect(own).toHaveLength(2);
         const covered = own.reduce((sum, c) => sum + c.thickness / 2, 0);
-        expect(covered / (outer - inner), `${ring}, ×${style}`).toBeLessThan(0.25);
+        // In millimetres: a regulation ring shows 6.6 of its 8.
+        expect(outer - inner - covered, `${ring}, ×${style}`).toBeGreaterThan(1.5);
+        expect(covered / (outer - inner), `${ring}, ×${style}`).toBeLessThan(1 / 3);
         // The others keep theirs.
         const others = circles.filter((c) => !own.includes(c));
         expect(others.map((c) => c.thickness)).toEqual(others.map(() => WIRE_DIAMETER));
