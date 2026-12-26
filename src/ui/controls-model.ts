@@ -51,6 +51,11 @@ export function hintOf({ device, pad, scheme, said }: ControlsView): HudHint {
   return { text: parts.join("  ·  "), about: null };
 }
 
+/** The line under the board while the player only looks on: what throws a dart skips it. */
+export function skipHintOf({ device, pad }: Pick<ControlsView, "device" | "pad">): string {
+  return `${device === "gamepad" ? padLabel("throw", pad) : pressName("throw")} to skip`;
+}
+
 /** What the player does to aim, to throw and to steady their breath, each as the start of a sentence. */
 export function doingOf({ device, pad, scheme }: ControlsView): Doing {
   if (device === "gamepad") {

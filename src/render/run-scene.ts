@@ -33,6 +33,7 @@ import {
   sharedHaste,
   waitBudget,
 } from "../platform/storage";
+import type { CareerTile } from "../ui/career/title-entry";
 import type {
   HudCardInput,
   HudChoiceInput,
@@ -52,8 +53,8 @@ import type { RunView, SceneFactory } from "./view";
 export interface RunSceneOptions {
   /** Goes to the career from the title. The title only has the way there when it is given. */
   readonly onCareer?: () => void;
-  /** What the way there says of the career: at first, and once its save has been read. */
-  readonly careerLine?: { readonly plain: string; read(): string };
+  /** What the way there says of the career, and its code where that is loaded on demand. */
+  readonly careerTile?: CareerTile;
   /**
    * How many of the game's seeds for new runs the page has used, for a title that is made more than once in
    * a page: it goes on from there, and doesn't deal the same run again.
@@ -323,7 +324,7 @@ export function createRunScene(options: RunSceneOptions = {}): SceneFactory {
     const guided = options.guide ?? options.start === undefined;
     return ocheScene(ctx, guided ? withGuide(game, { settings: ctx.settings, page }) : game, {
       onCareer: options.onCareer,
-      careerLine: options.careerLine,
+      careerTile: options.careerTile,
     });
   };
 }
