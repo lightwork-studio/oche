@@ -122,7 +122,7 @@ describe("the faces of the tour", () => {
     }
   });
 
-  it("are no two alike in any draw of 128, in any world", () => {
+  it("are no two alike in any draw of 128, in any of four worlds", () => {
     for (const seed of ["one", "two", "three", "eight"]) {
       const { people: all } = emptyWorld(seed);
       expect(all).toHaveLength(400);

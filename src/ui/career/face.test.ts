@@ -36,7 +36,7 @@ describe("the faces of a career", () => {
     }
   });
 
-  it("have no wide eyes, bared teeth or red lips on dark skin, unless the player picks them", () => {
+  it("have no wide eyes, wide grin, gapped teeth or red lips on dark skin, unless the player picks them", () => {
     const dark = faces(30).filter(({ skin }) => ["bronze", "brown", "deep"].includes(skin));
     expect(dark.length).toBeGreaterThan(60);
     for (const { eyes, mouth } of dark) {

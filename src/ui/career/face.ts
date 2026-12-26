@@ -166,8 +166,9 @@ export type Skin = keyof typeof SKINS;
 export const DARK_SKINS: readonly Skin[] = ["bronze", "brown", "deep"];
 
 /**
- * What isn't dealt to dark skin, and what is instead: staring white eyes, bared teeth and red lips on it are
- * how faces were drawn to make fun of people. Whoever makes their own player still has every part.
+ * What isn't dealt to dark skin, and what is instead: staring white eyes, a wide grin, gapped teeth and red
+ * lips on it are how faces were drawn to make fun of people. An ordinary friendly smile with white teeth
+ * stays. Whoever makes their own player still has every part.
  */
 export function withoutCaricature<T extends Pick<Face, "eyes" | "nose" | "mouth">>(
   face: T,
