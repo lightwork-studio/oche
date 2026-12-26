@@ -142,7 +142,9 @@ export function careerSaves(storage: SaveStorage | null): CareerSaves {
   const load = (haste?: Haste): LoadResult<Career> => {
     written = null;
     proven = null;
-    // The slot trusts what it wrote itself. A new one reads it, and puts it beside the backup.
+    // The slot takes the backup for what it last wrote there, and another window may have written there since.
+    // With that same career back in the save, the next save would leave the other's in the backup. A new slot
+    // knows nothing of it.
     if (doubtful) slot = open();
     return slot.load(haste);
   };

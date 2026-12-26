@@ -294,6 +294,22 @@ describe("one window", () => {
 });
 
 describe("two windows", () => {
+  it("makes the save before the backup, when it is one it has backed up before another window did", () => {
+    const [a, b, c, d] = moments;
+    const storage = memorySaveStorage();
+    const [one, two] = [careerSaves(storage), careerSaves(storage)];
+    one.save(a);
+    expect(one.save({ ...b, freshness: 500 })).toEqual({ ok: true });
+    expect(two.save(c)).toMatchObject({ reason: "elsewhere" });
+    expect(two.save(c, { over: true })).toEqual({ ok: true });
+    expect(two.save(a)).toEqual({ ok: true });
+    expect(storage.files.get(FILES.backup)).toBe(encodeCareer(c));
+    expect(one.prove()).toBe(false);
+    expect(given(one.save(d))).toMatchObject(a);
+    expect(one.save(d, { over: true })).toEqual({ ok: true });
+    expect(storage.files.get(FILES.backup)).toBe(encodeCareer(a));
+  });
+
   it("never lose what the other has played", () => {
     const [a, b, c, d] = moments;
     const storage = memorySaveStorage();
