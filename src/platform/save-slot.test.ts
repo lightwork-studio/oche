@@ -906,6 +906,38 @@ describe("the run save slot", () => {
     expect(slot.peekOthers()).toBe("theirs");
   });
 
+  it.each([
+    { was: "held", isOwn: true, foreign: false },
+    { was: "held", isOwn: false, foreign: true },
+    { was: "missing", isOwn: true, foreign: true },
+    { was: "different", isOwn: true, foreign: true },
+  ])(
+    "takes a backup that was $was for its own only if it never could read it: $isOwn",
+    ({ was, isOwn, foreign }) => {
+      const storage = memorySaveStorage({ x: "1" });
+      if (was === "different") storage.files.set("x.backup", "0");
+      const { read } = storage;
+      const slot = createSaveSlot(storage, "x", {
+        decode: (text) => {
+          if (text === "bad") throw new Error(text);
+          return text;
+        },
+      });
+      slot.load();
+      storage.read = (name) => {
+        if (was === "held" && name === "x.backup") throw new Error("EBUSY");
+        return read(name);
+      };
+      slot.peekBackup();
+      slot.claimBackup(() => true);
+      storage.read = read;
+      storage.files.set("x", "bad");
+      storage.files.set("x.backup", "2");
+      slot.claimBackup((value) => value === "2" && isOwn);
+      expect(slot.load()).toMatchObject({ from: "backup", value: "2", foreign });
+    },
+  );
+
   it("says whether someone else saved since a save that failed, too", () => {
     const storage = memorySaveStorage({ x: "1" });
     const { read, write } = storage;

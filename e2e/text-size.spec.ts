@@ -30,6 +30,8 @@ const WINDOWS = [
   [600, 900],
   [600, 901],
   [600, 1000],
+  // Between a ratio of 749/1000 and 3/4.
+  [768, 1025],
   [768, 1366],
 ] as const;
 
@@ -47,6 +49,8 @@ interface Screen {
   readonly prompts?: { readonly back: boolean; readonly pages: boolean };
   /** What must not lie over the board. It is all the screen is here for, so one full HUD beside it will do. */
   readonly clear?: string;
+  /** Whether it also has to have room for a notice. */
+  readonly withNotice?: boolean;
 }
 
 /** The screens with the most to say. Every other screen has the same parts with less in them. */
@@ -91,11 +95,13 @@ const SCREENS: readonly Screen[] = [
     scenario: "run-summary-earned",
     shows: [".hud-summary-earned", 1],
     prompts: { back: false, pages: false },
+    withNotice: true,
   },
   {
     scenario: "daily-summary",
     shows: [".hud-summary-earned", 1],
     prompts: { back: false, pages: false },
+    withNotice: true,
   },
   {
     scenario: "daily-question",
@@ -124,6 +130,7 @@ const SCREENS: readonly Screen[] = [
       "settings-tab-controls",
     ],
     prompts: { back: true, pages: true },
+    withNotice: true,
   },
 ];
 
@@ -220,6 +227,12 @@ async function write(page: Page, testId: string, text: string): Promise<void> {
   }, text);
 }
 
+async function setHidden(page: Page, testId: string, hidden: boolean): Promise<void> {
+  await page.getByTestId(testId).evaluate((e: HTMLElement, hidden) => {
+    e.hidden = hidden;
+  }, hidden);
+}
+
 /**
  * Lays the page out as ever but paints none of it, since only where things are counts here. A software GPU
  * takes seconds over the HUD's shadows in every size and window, and the next page to load waits for them.
@@ -251,7 +264,16 @@ async function showPrompts(page: Page, on: NonNullable<Screen["prompts"]>): Prom
   );
 }
 
-for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of SCREENS) {
+for (const {
+  scenario,
+  seed = "1",
+  atMs,
+  shows,
+  tabs = [""],
+  prompts,
+  clear,
+  withNotice = false,
+} of SCREENS) {
   test(`${scenario} fits its writing in every size and window`, async ({ page }) => {
     test.setTimeout(180_000);
     // Only the writing over the picture counts here.
@@ -303,6 +325,16 @@ for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of
         }
         await showPrompts(page, prompts);
         expect.soft(await textFaults(page), `${tab} at ${where}`).toEqual([]);
+        if (tab === "" && withNotice) {
+          await write(page, "save-notice-text", NOTICE);
+          await setHidden(page, "save-notice", false);
+          expect.soft(await textFaults(page), `with a notice at ${where}`).toEqual([]);
+          await setHidden(page, "pad-prompts", true);
+          expect
+            .soft(await textFaults(page), `with a notice and the mouse at ${where}`)
+            .toEqual([]);
+          await setHidden(page, "save-notice", true);
+        }
       }
       // The title is the next window's first look again.
       if (scenario === "menu-title") await page.keyboard.press("Escape");

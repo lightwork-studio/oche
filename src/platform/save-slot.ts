@@ -120,6 +120,11 @@ export interface SaveSlot<T> {
    * it is also the same when it is what the last save that failed was to go over.
    */
   look(haste?: Haste, since?: "tried"): "same" | "changed" | "held";
+  /**
+   * Looks at a backup that this slot has never been able to read, which needn't be someone else's. If `isOwn`
+   * says so of what is in it, it counts as read from the start.
+   */
+  claimBackup(isOwn: (value: T) => boolean, haste?: Haste): void;
   /** The owner has looked at the backup of a damaged save (`peekOthers`), and may go over it. */
   passBackup(): void;
   /** Saves `text`. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
@@ -173,8 +178,8 @@ export function createSaveSlot<T>(
   let tried: string | null = null;
   /** What this slot last wrote to the backup. */
   let backedUp: string | null = null;
-  /** What the backup had when this slot last read or wrote it. */
-  let seenBackup: string | null = null;
+  /** What the backup had when this slot last read or wrote it, or undefined while it never could. */
+  let seenBackup: string | null | undefined;
   /** Whether the save was damaged when the backup couldn't be read, so nobody knows whose that is. */
   let backupUnread = false;
   let readOnly = false;
@@ -316,9 +321,10 @@ export function createSaveSlot<T>(
     },
     peekBackup(hurry) {
       haste = sharedHaste(hurry);
-      const text = read(files.backup, []);
+      const problems: string[] = [];
+      const text = read(files.backup, problems);
+      if (problems.length === 0) seenBackup = text;
       if (text === null) return null;
-      seenBackup = text;
       const decoded = tryDecode(text);
       return decoded.ok ? decoded.value : null;
     },
@@ -343,6 +349,13 @@ export function createSaveSlot<T>(
       if (problems.length > 0) return "held";
       if (text === null || text === seen) return "same";
       return since === "tried" && text === tried ? "same" : "changed";
+    },
+    claimBackup(isOwn, hurry) {
+      if (seenBackup !== undefined) return;
+      haste = sharedHaste(hurry);
+      const text = read(files.backup, []);
+      const decoded = text === null ? null : tryDecode(text);
+      if (decoded?.ok && isOwn(decoded.value)) seenBackup = text;
     },
     passBackup() {
       backupUnread = false;
