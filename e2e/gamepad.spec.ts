@@ -230,6 +230,52 @@ test.describe("with a gamepad only", () => {
     expect((await readState(page)).run?.screen).toBe("title");
   });
 
+  for (const scenario of ["run-summary-earned", "run-first-shop", "boss-league-final"]) {
+    test(`a notice over ${scenario} is reached and put away, by gamepad and by arrow keys`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() =>
+        localStorage.setItem("oche.settings", JSON.stringify({ version: 99 })),
+      );
+      const presses = {
+        gamepad: {
+          ways: [PAD.down, PAD.left].map((to) => () => tap(page, to)),
+          use: () => tap(page, PAD.a),
+        },
+        keys: {
+          ways: ["ArrowDown", "ArrowLeft"].map((to) => () => page.keyboard.press(to)),
+          use: () => page.keyboard.press("Enter"),
+        },
+      };
+      const notice = page.getByTestId("save-notice");
+      const screen = page.getByTestId(scenario === "run-first-shop" ? "shop" : "run-screen");
+      for (const [by, { ways, use }] of Object.entries(presses)) {
+        await open(page, scenarioUrl(scenario, "1"));
+        await advance(page, GUARD_MS);
+        for (const [width, height] of SIZES) {
+          await resizeTo(page, { width, height });
+          await look(page);
+          await expect(notice).toBeVisible();
+          // Up and down, or along the row: it stands under some screens and beside others.
+          for (const go of ways) {
+            for (let i = 0; i < 9; i++) {
+              if ((await focused(page)) === "save-notice-dismiss") break;
+              await go();
+            }
+          }
+          const where = `${by}, ${width}×${height}`;
+          expect(await focused(page), where).toBe("save-notice-dismiss");
+          expect(await focusShows(page), where).toBe(true);
+        }
+        await use();
+        await look(page);
+        await expect(notice).toBeHidden();
+        // It pressed nothing else.
+        await expect(screen).toBeVisible();
+      }
+    });
+  }
+
   test("the prompts go by what was used last, and by whose gamepad it is", async ({ page }) => {
     await plugIn(page, "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)");
     await page.goto(scenarioUrl("run-no-hints", "1"));

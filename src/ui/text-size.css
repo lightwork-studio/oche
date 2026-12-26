@@ -245,11 +245,14 @@
 
 /*
  * On the title a notice stands beside the card, in a column at the left, whatever the size of the writing: the
- * card is as high as the window where it has two runs to go on with. The card moves over where it has to. A
- * higher window has room for the notice under it.
+ * card is as high as the window where it has two runs to go on with. The run's summary is as high in the normal
+ * size. The card moves over where it has to. A higher window has room for the notice under it.
  */
 @media (min-aspect-ratio: 3 / 4) {
-  .hud:has(> :not([hidden]) > .hud-title-card) > .hud-notice.hud-notice {
+  .hud:has(> :not([hidden]) > .hud-title-card) > .hud-notice.hud-notice,
+  [data-text-size="normal"]
+    .hud:has(> .hud-screen[data-kind="summary"]:not([hidden]))
+    > .hud-notice.hud-notice {
     left: calc(16 * var(--u));
     bottom: calc(29 * var(--u));
     flex-direction: column;
@@ -264,11 +267,29 @@
   .hud:has(> .hud-notice:not([hidden])) > :has(> .hud-title-card) {
     padding-left: max(0px, calc(1092 * var(--u) - 100vw));
   }
+
+  [data-text-size="normal"]
+    .hud:has(> .hud-notice:not([hidden]))
+    > .hud-screen[data-kind="summary"] {
+    padding-left: max(0px, calc(1012 * var(--u) - 100vw));
+  }
+
+  /* The summary's card is wider than the title's, so the column beside it is narrower. */
+  [data-text-size="normal"]
+    .hud:has(> .hud-screen[data-kind="summary"]:not([hidden]))
+    > .hud-notice.hud-notice.hud-notice {
+    left: calc(8 * var(--u));
+    width: calc(244 * var(--u));
+  }
 }
 
-@media (max-aspect-ratio: 749 / 1000) {
+@media (aspect-ratio < 3 / 4) {
   .hud:has(> :not([hidden]) > .hud-title-card) > .hud-notice.hud-notice.hud-notice {
     bottom: calc(56 * var(--u));
+  }
+
+  .hud:has(> .hud-notice:not([hidden])) > .hud-screen[data-kind="summary"] {
+    padding-bottom: calc(132 * var(--u));
   }
 }
 
@@ -322,6 +343,45 @@
   td:last-child {
   flex: 1;
   padding-left: var(--kit-space-4);
+}
+
+/* The summary is wide and low in larger writing, so a notice stays under it. In a squarer window the seed
+   and the line under the title make way for as long as the notice is up. */
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud:has(> .hud-screen[data-kind="summary"]:not([hidden]))
+  > .hud-notice.hud-notice {
+  bottom: calc(32 * var(--u));
+  box-sizing: border-box;
+  max-width: calc(100% - 136 * var(--u));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud:has(> .hud-notice:not([hidden]))
+  > .hud-screen[data-kind="summary"] {
+  padding-bottom: calc(108 * var(--u));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud:has(> .hud-notice:not([hidden]))
+  > .hud-screen[data-kind="summary"]
+  .hud-screen-card {
+  padding-top: calc(14 * var(--u));
+  padding-bottom: calc(14 * var(--u));
+}
+
+@media (max-aspect-ratio: 7 / 5) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    > .hud-screen[data-kind="summary"]
+    :is(.hud-seed, .hud-result-line) {
+    display: none;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    > .hud-screen[data-kind="summary"] {
+    padding-bottom: calc(132 * var(--u));
+  }
 }
 
 /* The styles' card is as wide as the window lets it. With the largest writing the picked night leaves out its

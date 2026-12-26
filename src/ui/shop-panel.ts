@@ -174,9 +174,10 @@ export function createShopPanel(
       return;
     }
     if (isKey(e, "onward")) {
-      // A focused button takes Enter as its own click. The sets and the free slot have nothing to press, and it
-      // isn't the way on from there either: the player is reading.
-      if (box.contains(win.document.activeElement)) return;
+      // A focused button takes Enter as its own click, also the one of a notice over the shop. The sets and the
+      // free slot have nothing to press, and it isn't the way on from there either: the player is reading.
+      const { activeElement } = win.document;
+      if (activeElement instanceof HTMLButtonElement || box.contains(activeElement)) return;
       e.preventDefault();
       leaveShop();
       return;
