@@ -47,9 +47,10 @@ when the wind is up. Under the rules of the venues' second bosses (`boss-answers
 board asks for, for the bull while the trebles are narrow, round the board while numbers are buried, and for the
 single before the treble that needs one. It leaves alone a rival the HUD calls wise to it or braced. It knows
 nothing the screen doesn't say. Neither bot aims for points at a number that is shut. The quick bot does nothing
-else about them. The `quirk-answers*.test.ts` hold each answer to at least 5 more legs in 100 than the same bot
-wins without it, but for the copycat's at skill 3. _Last Orders_ needs none: it asks for trebles, and the bot
-feels its clock.
+else about them. The `quirk-answers*.test.ts` hold each answer to a habit to at least 5 more legs in 100 than the
+same bot wins without it, at skills 3 to 5, but for the copycat's at skill 3. The answers to house rules are held
+to that at skill 4 only, and _Tide Table_'s is worth about 1 at skill 3. _Last Orders_ needs none: it asks for
+trebles, and the bot feels its clock.
 
 ## The human bot's throw
 

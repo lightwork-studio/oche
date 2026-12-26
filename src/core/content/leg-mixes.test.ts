@@ -208,6 +208,25 @@ describe("what the ladder keeps apart", () => {
     for (const id of [...TWISTS, ...HAZARDS]) expect(dealt, id).toContain(id);
   });
 
+  // By what a leg is dealt and not by the list, so that a pair missing from it is noticed. It is the only pair
+  // with a rule of the newer bosses, whose legs have no twists.
+  it("never brings High Tide to a leg that can have the Tide Table", () => {
+    const osric = BOSS_LEGS.find(({ waiting }) => waiting.includes("tide-caller"))?.leg ?? -1;
+    let [waits, floods] = [0, 0];
+    for (let n = 0; n < 200; n++) {
+      const seed = `tides-${n}`;
+      for (const leg of [osric, LAST]) {
+        const hazards = drawHazards(LADDER, seed, leg);
+        expect(hazards, `${seed}, leg ${leg + 1}`).not.toContain("high-tide");
+      }
+      if (drawFoe(LADDER, seed, osric)?.quirk === "tide-table") waits++;
+      if (drawHazards(LADDER, seed, osric - 1).includes("high-tide")) floods++;
+    }
+    // Both turn up at the venue.
+    expect(waits).toBeGreaterThan(0);
+    expect(floods).toBeGreaterThan(0);
+  });
+
   it("is refused when it makes no sense or leaves a draw nothing", () => {
     const apart = (...pairs: [string, string][]): Ladder => ({ ...LADDER, apart: pairs });
     expect(() => assertLadder(apart())).not.toThrow();

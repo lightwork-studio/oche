@@ -300,7 +300,7 @@ from `feature/bug-fixes` and goes to `main` after it. They add no new save versi
 - [ ] **M7.T1** Four more habits and five strengths.
   - Every regular has a habit or a strength, and the card says which.
   - The simulator shows at skills 3 to 5 that answering a new habit pays.
-- [ ] **M7.T2** Four more bosses.
+- [x] **M7.T2** Four more bosses. #66
   - Each venue has two, and the run's seed decides who waits. Each has a house rule of their own.
   - A saved leg against somebody who became a boss goes on as it was.
 - [ ] **M7.T3** Ten new regulars.
