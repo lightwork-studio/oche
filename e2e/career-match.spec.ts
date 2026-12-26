@@ -230,18 +230,18 @@ test("the opponent's visit goes at the player's pace, and a click skips it", asy
 test("a set ends with a break that Enter ends", async ({ page }) => {
   test.setTimeout(180_000);
   await open(page, "career-sets");
-  await page.keyboard.down("Enter");
+  await page.keyboard.down("Space");
   await play(page, "card");
   await expect(page.getByTestId("career-board-card")).toHaveAttribute("data-kind", "set");
   await expect(page.getByTestId("career-board-on")).toHaveText("Back to the board");
   await expect(page.getByTestId("career-board-on")).toBeFocused();
   await advance(page, 6000);
   await drawFrame(page);
-  // Held since before the card, the key repeats and doesn't press its button.
-  await page.keyboard.down("Enter");
+  // Held since before the card, for a calm breath, the key repeats. Let go, it presses no button.
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
   await settle(page);
   await expect(page.getByTestId("career-board-card")).toBeVisible();
-  await page.keyboard.up("Enter");
   await page.keyboard.press("Enter");
   await advance(page, 50);
   await drawFrame(page);

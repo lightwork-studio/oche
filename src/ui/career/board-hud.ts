@@ -61,7 +61,8 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   const cardBox = el("div", "hud-screen hud-menu career-board-break", "career-board-card");
   cardBox.hidden = true;
   cardBox.addEventListener("pointerdown", (e) => e.stopPropagation());
-  // Its button has the focus as it comes up. A key still held from the last dart doesn't press it.
+  // Its button has the focus as it comes up. A key still held from the last dart, for a calm breath, doesn't
+  // press it as it is let go.
   cardBox.addEventListener("keydown", (e) => {
     if (e.repeat) e.preventDefault();
   });

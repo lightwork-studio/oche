@@ -364,6 +364,7 @@ test("a new career doesn't take the place of another window's without asking", a
   await other.getByTestId("career-answer-rest").click();
   await page.evaluate(() => window.dispatchEvent(new Event("room")));
   await page.getByTestId("career-leave").click();
+  await advance(page, 20);
   await expect(page.getByTestId("career-note")).toContainText("another window");
   await expect(question).toContainText("not all of that is saved");
   await page.getByTestId("career-ask-close").click();
