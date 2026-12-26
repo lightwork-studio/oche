@@ -191,6 +191,11 @@
   display: none;
 }
 
+/* The large one keeps it, with the rows a little closer together. */
+[data-text-size="large"] .hud-title-card .hud-menu-button {
+  margin-top: calc(6 * var(--u));
+}
+
 /* The run's summary has its rows two to a line. */
 :is([data-text-size="large"], [data-text-size="largest"])
   .hud-screen[data-kind="summary"]

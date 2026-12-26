@@ -647,6 +647,57 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./store/art")).storeArt(),
   },
   {
+    name: "career-tournament",
+    description:
+      "A whole Floor Event of a real career, from the page before its first match: played, joined or simulated, and kept in the page's storage.",
+    load: async () => (await import("./career/board")).tournament(),
+  },
+  {
+    name: "career-bull",
+    description: "A career's match about to begin: one dart each at the bull for the first throw.",
+    load: async () => (await import("./career/board")).boardAt({}),
+  },
+  {
+    name: "career-board",
+    description:
+      "A career's match two legs in, with the score of a broadcast in the corner and a few visits thrown.",
+    load: async () => (await import("./career/board")).boardAt({ legs: 2, on: 21_000 }),
+  },
+  {
+    name: "career-short",
+    description:
+      "A career's match of a few darts, against somebody who rarely finishes: from the throw at the bull to the result.",
+    load: async () =>
+      (await import("./career/board")).boardAt({
+        setup: { length: { legs: 2 }, startScore: 40 },
+        rival: 25,
+      }),
+  },
+  {
+    name: "career-decider",
+    description:
+      "The deciding leg of a career's match with everything hanging on it, one double from the end, with the heart at the edge of the picture.",
+    load: async () =>
+      (await import("./career/board")).boardAt({
+        setup: {
+          stage: { crowd: 1, television: true, stake: 1 },
+          startScore: 40,
+          firstStarter: 0,
+        },
+        hand: 60,
+        legs: "decider",
+      }),
+  },
+  {
+    name: "career-sets",
+    description: "A career's match in sets, a few legs in, with the sets in a column of their own.",
+    load: async () =>
+      (await import("./career/board")).boardAt({
+        setup: { length: { legs: 2, sets: 2 }, startScore: 40 },
+        legs: 1,
+      }),
+  },
+  {
     name: "career-title",
     description:
       "The title with the way to the career on it, and the career behind it, from its office to back here.",

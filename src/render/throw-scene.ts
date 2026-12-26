@@ -30,7 +30,7 @@ import type { ShopAction, ShopResult } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
 import { createControls } from "../platform/controls";
 import { SWAY_LEFT } from "../platform/settings";
-import { createHud } from "../ui/hud";
+import { createHud, type Hud, type HudOptions } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
 import { type HudGuideInput, withGuideOn } from "../ui/lesson-model";
 import type { ResetRuns } from "../ui/progress-model";
@@ -68,6 +68,7 @@ import { iceOnShow } from "./hazards/ice";
 import {
   applyCues,
   type CalloutTone,
+  type Cues,
   calledInVisit,
   calloutView,
   cuesFor,
@@ -110,6 +111,12 @@ export interface ThrowSceneOptions {
   readonly venue?: VenueId;
 }
 
+/** What the player does at the oche in one step. */
+export interface OcheInput extends Omit<PlayInput, "rematch"> {
+  /** Whether a throwing button went down at all, also where that throws nothing. */
+  readonly pressed?: boolean;
+}
+
 /** The player against the default opponent, the player starting. */
 export const DEFAULT_SEATS: readonly Seat[] = Object.freeze([HUMAN_SEAT, DEFAULT_OPPONENT]);
 
@@ -141,10 +148,14 @@ export interface OcheGame {
   readonly boss?: boolean;
   /** The numbers that score nothing in the visit on show. The board has them shaded. */
   readonly shut?: readonly number[];
+  /** How full and lively the house is, from 0 to 1. The league's crowd meter when left out. */
+  readonly crowd?: number;
+  /** Turns what a step is called out and sounds like into the game's own way of it. */
+  cues?(cues: Cues, events: readonly PlayEvent[], reducedMotion: boolean): Cues;
   /** Whether the game is paused: the frame loop then takes no steps at all. */
   readonly paused?: boolean;
   /** Moves play on by one step, and returns what happened. */
-  step(input: Omit<PlayInput, "rematch">, dtMs: number): readonly PlayEvent[];
+  step(input: OcheInput, dtMs: number): readonly PlayEvent[];
   /** Moves time on by `dtMs` while a screen waits, in place of `step`: nothing plays. */
   idle?(dtMs: number): void;
   /** The result card's button: a rematch, the next leg or the run's summary. */
@@ -310,7 +321,16 @@ function singleLeg(ctx: SceneContext, options: ThrowSceneOptions): OcheGame {
 export function ocheScene(
   ctx: SceneContext,
   game: OcheGame,
-  { onCareer }: { readonly onCareer?: (() => void) | undefined } = {},
+  {
+    onCareer,
+    careerLine,
+    hud: makeHud = createHud,
+  }: {
+    readonly onCareer?: (() => void) | undefined;
+    readonly careerLine?: HudOptions["careerLine"];
+    /** Draws the leg in place of the league's HUD. */
+    readonly hud?: ((root: HTMLElement, options: HudOptions) => Hud) | undefined;
+  } = {},
 ): SceneView {
   const { root, input, pads, settings, audio } = ctx;
   const stage = createStage(root, game.state.board, game.venue, widestRadius(game.state));
@@ -364,7 +384,7 @@ export function ocheScene(
     const aimPoints = createAimPointsOverlay(root);
     cleanups.push(() => aimPoints.dispose());
     const pointsNow = createAimedPoints();
-    const hud = createHud(root, {
+    const hud = makeHud(root, {
       onResultAction: () => {
         // Too soon, the press was meant for the leg, or for what lay over the card.
         if (resultMs >= SCREEN_GUARD_MS) game.resultAction();
@@ -380,6 +400,7 @@ export function ocheScene(
       onBack: () => game.back?.(),
       onOpenBook: () => game.openBook?.(),
       ...(onCareer === undefined ? {} : { onCareer }),
+      ...(careerLine === undefined ? {} : { careerLine }),
       onStartLesson: () => game.startLesson?.(),
       onStartDaily: (day) => game.startDaily?.(day),
       onContinueDaily: () => game.continueDaily?.(),
@@ -551,7 +572,14 @@ export function ocheScene(
         const yours = yourVisit();
         const aiming = yours && game.state.phase === "aiming" && game.state.guardMs <= dtMs;
         const events = game.step(
-          { aim: hands.aim, breathe, throw: hands.throw, push: hands.push, swayLeft: swayLeft() },
+          {
+            aim: hands.aim,
+            breathe,
+            throw: hands.throw,
+            push: hands.push,
+            swayLeft: swayLeft(),
+            pressed: hands.pressed,
+          },
           dtMs,
         );
         const thrown = yours && events.some((e) => e.type === "released");
@@ -570,7 +598,8 @@ export function ocheScene(
           game.boss === true &&
           events.some((e) => e.type === "legOver") &&
           config.seats[state.match.winner ?? -1]?.kind === "human";
-        const cues = runWon ? withRunWon(landed) : bossBeaten ? withBossBeaten(landed) : landed;
+        const league = runWon ? withRunWon(landed) : bossBeaten ? withBossBeaten(landed) : landed;
+        const cues = game.cues?.(league, events, reducedMotion) ?? league;
         const { aspect } = stage.camera;
         moments.watch({
           state,
@@ -581,6 +610,7 @@ export function ocheScene(
           runWon,
           bossBeaten,
           aspect,
+          ...(game.crowd === undefined ? {} : { energy: game.crowd }),
         });
         show.step(
           { yours: yourVisit(), phase: state.phase, dartsLeft: dartsLeft(state.match) },
@@ -620,7 +650,7 @@ export function ocheScene(
         audio.setScene({
           venue: game.venue,
           mood: game.paused === true ? "paused" : game.waiting ? "calm" : "play",
-          crowd: crowdLevel(state, config),
+          crowd: game.crowd ?? crowdLevel(state, config),
         });
         const play = summarize();
         const reducedMotion = settings.reducedMotion();

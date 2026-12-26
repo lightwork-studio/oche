@@ -10,8 +10,9 @@ import {
   startCareerMatch,
 } from "../match/match";
 import { type MatchSnapshot, readMatchSnapshot, restoreMatch, snapshotMatch } from "../match/save";
+import { OPPONENT } from "../match/score";
 import type { MatchSetup } from "../match/setup";
-import { fromTheDecider, simulateLegs, simulateRest } from "../match/simulate";
+import { concede, fromTheDecider, simulateLegs, simulateRest } from "../match/simulate";
 import { statsOf } from "../match/tally";
 import { trimPlayedLegs } from "../player/form";
 import type { TourApi } from "../tour/api";
@@ -116,8 +117,13 @@ export function keepMatch(tour: TourApi, career: Career, given: MatchSnapshot): 
   const now = career.match?.snapshot;
   if (now === undefined) throw new CareerError("no match is at the board");
   const snapshot = allowed(() => readMatchSnapshot(given, "snapshot"));
+  // Who throws first is settled at the board, by a throw at the bull, before the first dart of the match.
+  const settled = now.settled === true;
+  const begun = settled || now.legs.length > 0 || now.play.timeMs > 0;
+  const setup = begun ? now.setup : { ...now.setup, firstStarter: snapshot.setup.firstStarter };
   const goesOn =
-    same(snapshot.setup, now.setup) &&
+    same(snapshot.setup, setup) &&
+    (!settled || snapshot.settled === true) &&
     snapshot.rng.seed === now.rng.seed &&
     snapshot.rng.draws >= now.rng.draws &&
     same(snapshot.legs.slice(0, now.legs.length), now.legs);
@@ -128,12 +134,25 @@ export function keepMatch(tour: TourApi, career: Career, given: MatchSnapshot): 
     : finish(tour, career, match.setup, match.legs);
 }
 
+/**
+ * Gives up the match at the board: every leg still needed goes to the opponent without another dart. It
+ * counts as any lost match does, with what both threw up to there.
+ */
+export function giveUp(tour: TourApi, career: Career): Career {
+  if (career.match === null) throw new CareerError("no match is at the board");
+  const { match, rng } = restoreMatch(career.match.snapshot);
+  return finish(tour, career, match.setup, concede(match, rng));
+}
+
 function atBoard(career: Career, snapshot: MatchSnapshot): Career {
   const { due } = career.world;
   if (due === null) throw new CareerError("no match is due");
   const { event, round, opponent } = due;
   return { ...career, match: { event, round, opponent, snapshot } };
 }
+
+/** Fewer darts than this, about a leg's, say nothing about anybody's form. */
+const FORM_DARTS = 15;
 
 /** Counts a match that is over, and gives its result to the tour. */
 function finish(
@@ -152,7 +171,11 @@ function finish(
   const stats = statsOf(own);
   const lesson = lessonOf(own, wentToTheEnd(setup, legs) ? 1 : 0, setup.stage.crowd);
   // Form is what surprises: better or worse than somebody in this form throws.
-  const surprise = clamp((stats.average - strengthNow(career).average) / 12);
+  const surprise =
+    stats.darts < FORM_DARTS ? 0 : clamp((stats.average - strengthNow(career).average) / 12);
+  const theirs = statsOf(legs.map((l) => l.tallies[OPPONENT]));
+  // The tour reads the opponent's form from their average. One of 0 it leaves out.
+  const averages = [result.averages[0], theirs.darts < FORM_DARTS ? 0 : theirs.average] as const;
   const reached = resultIn(plan, due.round, won);
   const line: MatchLine = {
     season: world.season,
@@ -197,7 +220,7 @@ function finish(
   };
   const first180 = (career.bests.most180s ?? 0) === 0 && (next.bests.most180s ?? 0) > 0;
   const told = first180 ? tell(next, { type: "first-180", event: due.event }) : next;
-  return settled(tour, told, tour.takeResult(world, result));
+  return settled(tour, told, tour.takeResult(world, { ...result, averages }));
 }
 
 /** Playing a quarter-final is reaching it, in events that have a round before the last 16. */

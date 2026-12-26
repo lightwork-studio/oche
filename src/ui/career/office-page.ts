@@ -172,8 +172,7 @@ export function askOpen(hands: Hands, playOn: () => void): boolean {
         name: "Play on without one",
         text: "Nobody asks again before the league is back.",
         pick() {
-          hands.change((c) => api.turnDownOpens(c));
-          playOn();
+          if (hands.change((c) => api.turnDownOpens(c))) playOn();
         },
       },
     ],

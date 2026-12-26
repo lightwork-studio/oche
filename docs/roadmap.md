@@ -308,7 +308,7 @@ nothing in the league run, its saves or the profile.
   - Plan, training, freshness and money, and a save of its own that loses nothing wherever the game stops.
 - [x] **M8.T4** The office. _after: M8.T3_ #69
   - Making a player, the calendar, rankings, draws and results, with mouse, keyboard and gamepad.
-- [ ] **M8.T5** Playing a match. _after: M8.T2, M8.T3_
+- [x] **M8.T5** Playing a match. _after: M8.T2, M8.T3_ #68
   - A whole tournament can be played, joined near the end or simulated, in three lengths.
 - [ ] **M8.T6** Training drills. _after: M8.T5_
 - [ ] **M8.T7** Faces and halls. _after: M8.T4_

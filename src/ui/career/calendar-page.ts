@@ -88,8 +88,9 @@ function askAutomatic(hands: Hands, at?: string): void {
       on: row.on,
       picked: row.id === at,
       pick() {
-        hands.change((c) => hands.source().api.setPlan(c, { enter: row.next }));
-        askAutomatic(hands, row.id);
+        const change = hands.change((c) => hands.source().api.setPlan(c, { enter: row.next }));
+        // With another window's career there may be another question now.
+        if (change) askAutomatic(hands, row.id);
       },
     })),
   });

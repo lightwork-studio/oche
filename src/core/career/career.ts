@@ -31,7 +31,7 @@ import {
 import { TOUR_KINDS } from "./week/events";
 import { choicesOf, openQuestion, tell, viewMessage, withoutJob } from "./week/messages";
 import { DAY_WAGE, FIRST_MONEY, NO_MONEY, pay } from "./week/money";
-import { keepMatch, setupFor, takeOn } from "./week/oche";
+import { giveUp, keepMatch, setupFor, takeOn } from "./week/oche";
 import { placeOf, playerOf, playingAttributes, shapeOf, strengthNow } from "./week/self";
 import { FIRST_BELONGINGS, kindOf, previewOf, stock, withPurchase } from "./week/shop";
 import { drillFactor } from "./week/training";
@@ -141,6 +141,7 @@ export function careerApi(tour: TourApi): CareerApi {
     },
     takeOn: step((career, mode, size = career.options.size) => takeOn(tour, career, mode, size)),
     keepMatch: step((career, snapshot) => keepMatch(tour, career, snapshot)),
+    giveUp: step((career) => giveUp(tour, career)),
 
     startDrill: step((career, slot) => startDrill(tour, career, slot)),
     keepDrill: step((career, notes) => {

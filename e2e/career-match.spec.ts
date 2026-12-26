@@ -1,0 +1,590 @@
+import type { Page } from "@playwright/test";
+import type { DisplayState } from "../src/platform/desktop";
+import { dailyLine, keepNumbers } from "../src/ui/daily-model";
+import { focused, PAD, plugIn, tap } from "./gamepad";
+import {
+  advance,
+  drawFrame,
+  expect,
+  pickStyle,
+  readState,
+  scenarioUrl,
+  test,
+  waitForReady,
+} from "./support";
+import { textFaults } from "./text-fit";
+
+/** A career's matches at the board, on the real tour (`src/scenarios/career/board.ts`). */
+
+async function open(page: Page, scenario: string, seed = "career"): Promise<void> {
+  await page.goto(scenarioUrl(scenario, seed));
+  await waitForReady(page);
+  await drawFrame(page);
+}
+
+/** Has the page show what a click or a key on it has done. Time stands still, so it draws only for a step. */
+async function settle(page: Page): Promise<void> {
+  await advance(page, 20);
+  await drawFrame(page);
+}
+
+type Until = "bull-over" | "card" | "dart";
+
+/**
+ * Throws for the player, as they would with a steady hand: at the way out, at the bull for the start, and
+ * at the treble twenty otherwise. It stops once the throw at the bull is over, at a card, or after a dart.
+ * What stands on the page changes with the frames, so it draws one wherever it has to look at it.
+ */
+async function play(page: Page, until: Until): Promise<void> {
+  await drawFrame(page);
+  await page.evaluate(async (stop) => {
+    const hook = window.__oche;
+    if (!hook) throw new Error("no test hook on this page");
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const shown = (id: string): boolean => {
+      const element = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      return element !== null && !element.hidden;
+    };
+    // The visit is only written down once the match is on.
+    let bull = !shown("visit");
+    for (let i = 0; i < 1500; i++) {
+      const { game } = hook.state();
+      if (game === null) return;
+      if (bull) {
+        await frame();
+        bull = !shown("visit");
+      }
+      if (stop === "bull-over" && !bull) return;
+      if (stop === "card" && game.phase === "leg-over") {
+        await frame();
+        if (shown("career-board-card")) return;
+      }
+      if (game.phase !== "aiming" || game.turn !== 0) {
+        hook.advance(250);
+        continue;
+      }
+      const at = bull ? { x: 0, y: 0 } : (game.checkout?.[0]?.aim ?? { x: 0, y: 103 });
+      const p = hook.boardToViewport(at);
+      hook.input({ type: "pointer-move", ...p });
+      hook.input({ type: "key-down", code: "Space", key: " " });
+      hook.advance(700);
+      hook.input({ type: "pointer-down", ...p, button: 0 });
+      hook.input({ type: "pointer-up", ...p, button: 0 });
+      hook.input({ type: "key-up", code: "Space", key: " " });
+      hook.advance(400);
+      if (stop === "dart" && !bull) return;
+    }
+    throw new Error("the match never gets there");
+  }, until);
+  await drawFrame(page);
+}
+
+/** The tournament, on the page before the player's match, which the office leads to. */
+async function openMatch(page: Page, seed?: string): Promise<void> {
+  await open(page, "career-tournament", seed);
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+}
+
+const left = (page: Page) => page.getByTestId("score-you-left");
+
+test("a short match, from the throw at the bull to the result and on in the tournament", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await open(page, "career-short");
+  // Read out by a screen reader, like the caller.
+  await expect(page.getByRole("status").and(page.getByTestId("career-board-line"))).toHaveText(
+    "One dart at the bull. The nearer one starts.",
+  );
+  await expect(page.getByTestId("callout")).toHaveAttribute("role", "status");
+  await expect(page.getByTestId("visit")).toBeHidden();
+  await play(page, "bull-over");
+  await expect(page.getByTestId("scoreboard")).toContainText("Best of 3 legs");
+  await play(page, "card");
+  const card = page.getByTestId("career-board-card");
+  await expect(card).toHaveAttribute("data-kind", "match");
+  const score = await page.getByTestId("career-board-final").textContent();
+  expect(score).toMatch(/^(2–[01]|[01]–2)$/);
+  await expect(page.getByTestId("career-board-on")).toBeFocused();
+  await advance(page, 500);
+  await page.getByTestId("career-board-on").click();
+  await settle(page);
+  await expect(page.getByTestId("career-match-result")).toBeVisible();
+  await expect(page.getByTestId("career-final-score")).toHaveText(score ?? "");
+  // From there the week goes on.
+  await page.getByRole("button", { name: "Go on" }).click();
+  await expect(page.getByTestId("career-office")).toBeVisible();
+});
+
+test("a match that is left goes on where it was, also after a reload", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openMatch(page);
+  const ways = page.getByTestId("career-match");
+  await expect(ways).toContainText("Every leg, from the first dart.");
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await play(page, "bull-over");
+  await play(page, "dart");
+  await advance(page, 600);
+  await drawFrame(page);
+  const stood = await left(page).textContent();
+  expect(Number(stood)).toBeLessThan(501);
+
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await expect(page.getByTestId("pause-menu")).toBeVisible();
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  const back = page.getByTestId("career-take-play");
+  await expect(back).toHaveText("Back to the board");
+  await expect(ways).toContainText("It goes on from where you left it.");
+  await expect(ways).not.toContainText("from the first dart");
+  await expect(page.getByTestId("career-take-join")).toBeDisabled();
+  await expect(ways).toContainText("Too late for that. The match has begun.");
+  await expect(page.getByTestId("career-take-simulate")).toBeDisabled();
+  await expect(ways).toContainText("The menu at the board can simulate the rest.");
+
+  await page.reload();
+  await waitForReady(page);
+  await drawFrame(page);
+  await expect(back).toHaveText("Back to the board");
+  await back.click();
+  await settle(page);
+  await expect(left(page)).toHaveText(stood ?? "");
+  await expect(page.getByTestId("visit")).toBeVisible();
+
+  // Closing the page in the middle of it keeps it too.
+  await play(page, "dart");
+  await advance(page, 600);
+  await drawFrame(page);
+  const later = await left(page).textContent();
+  await page.reload();
+  await waitForReady(page);
+  await drawFrame(page);
+  await back.click();
+  await settle(page);
+  await expect(left(page)).toHaveText(later ?? "");
+});
+
+test("a match can be joined at its deciding leg, given up, and simulated", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openMatch(page, "join-1");
+  await page.getByTestId("career-take-join").click();
+  await settle(page);
+  // Two legs each, and no throw at the bull any more.
+  await expect(page.getByTestId("score-you-legs")).toHaveText("2");
+  await expect(page.getByTestId("score-them-legs")).toHaveText("2");
+  await expect(page.getByTestId("visit")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("career-board-give-up").click();
+  await page.getByTestId("career-board-no").click();
+  await expect(page.getByTestId("career-board-question")).toBeHidden();
+  await expect(page.getByTestId("career-board-give-up")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByTestId("career-board-yes").click();
+  await settle(page);
+  await expect(page.getByTestId("career-final-score")).toHaveText("2–3");
+
+  // Another career, and nothing kept of the first.
+  await page.evaluate(() => localStorage.clear());
+  await openMatch(page, "join-2");
+  await page.getByTestId("career-take-simulate").click();
+  await settle(page);
+  await expect(page.getByTestId("career-match-result")).toBeVisible();
+});
+
+test("the opponent's visit goes at the player's pace, and a click skips it", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page, "career-board");
+  const turn = async (): Promise<number | null> => (await readState(page)).game?.turn ?? null;
+  const theirs = async (): Promise<void> => {
+    for (let i = 0; (await turn()) !== 1; i++) {
+      expect(i).toBeLessThan(12);
+      await play(page, "dart");
+      await advance(page, 1700);
+    }
+  };
+  await theirs();
+  await advance(page, 200);
+  await drawFrame(page);
+  await expect(page.getByTestId("help")).toHaveText("Click to skip");
+  await page.mouse.click(640, 200);
+  await advance(page, 50);
+  expect((await readState(page)).game?.phase).toBe("visit-over");
+  expect((await readState(page)).game?.turn).toBe(1);
+
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("opponent-pace").selectOption("instant");
+  await page.getByTestId("resume").click();
+  await advance(page, 2200);
+  expect(await turn()).toBe(0);
+  await theirs();
+  await advance(page, 50);
+  expect((await readState(page)).game?.phase).toBe("visit-over");
+});
+
+test("a set ends with a break that Enter ends", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page, "career-sets");
+  await page.keyboard.down("Space");
+  await play(page, "card");
+  await expect(page.getByTestId("career-board-card")).toHaveAttribute("data-kind", "set");
+  await expect(page.getByTestId("career-board-on")).toHaveText("Back to the board");
+  await expect(page.getByTestId("career-board-on")).toBeFocused();
+  await advance(page, 6000);
+  await drawFrame(page);
+  // Held since before the card, for a calm breath, the key repeats. Let go, it presses no button.
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await settle(page);
+  await expect(page.getByTestId("career-board-card")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await advance(page, 50);
+  await drawFrame(page);
+  await expect(page.getByTestId("career-board-card")).toBeHidden();
+});
+
+test("the heart shows at the edge and is heard, but not with reduced motion", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page, "career-decider");
+  const beats = async (): Promise<number> =>
+    (await readState(page)).sounds.filter((s) => s.name === "heartbeat").length;
+  await advance(page, 4000);
+  await drawFrame(page);
+  await expect(page.getByTestId("heartbeat")).toBeVisible();
+  expect(await beats()).toBeGreaterThan(0);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "career-decider");
+  await advance(page, 4000);
+  await drawFrame(page);
+  await expect(page.getByTestId("heartbeat")).toBeHidden();
+  expect(await beats()).toBe(0);
+});
+
+test("the gamepad pauses, moves through the menu and goes back to the board", async ({ page }) => {
+  test.setTimeout(120_000);
+  await plugIn(page);
+  await open(page, "career-board");
+  await tap(page, PAD.menu);
+  await settle(page);
+  await expect(page.getByTestId("pause-menu")).toBeVisible();
+  await expect(page.getByTestId("pad-prompts")).toBeVisible();
+  expect(await focused(page)).toBe("resume");
+  await tap(page, PAD.a);
+  await settle(page);
+  await expect(page.getByTestId("pause-menu")).toBeHidden();
+});
+
+test("the gamepad leaves the match and comes back, and no press counts twice", async ({ page }) => {
+  test.setTimeout(180_000);
+  await plugIn(page);
+  await openMatch(page);
+  const press = async (button: number): Promise<void> => {
+    await tap(page, button);
+    await settle(page);
+  };
+  /** Moves down through the menu to one of its buttons and presses it. */
+  const choose = async (id: string): Promise<void> => {
+    for (let i = 0; (await focused(page)) !== id; i++) {
+      expect(i, `the way to ${id}`).toBeLessThan(8);
+      await press(PAD.down);
+    }
+    await press(PAD.a);
+  };
+  const menu = page.getByTestId("pause-menu");
+  await press(PAD.a);
+  await expect(page.getByTestId("scoreboard")).toBeVisible();
+  // Every button of the menu once: up it comes, and away again both ways.
+  await press(PAD.menu);
+  await press(PAD.a);
+  await press(PAD.menu);
+  await expect(menu).toBeVisible();
+  await press(PAD.b);
+  await expect(menu).toBeHidden();
+  await press(PAD.menu);
+  await choose("career-board-leave");
+  await expect(page.getByTestId("career-match")).toBeVisible();
+  await expect(page.getByTestId("career-take-play")).toHaveText("Back to the board");
+  expect(await focused(page)).toBe("career-take-play");
+  await press(PAD.a);
+  await expect(page.getByTestId("scoreboard")).toBeVisible();
+  await expect(menu).toBeHidden();
+
+  await press(PAD.menu);
+  await choose("career-board-simulate");
+  await expect(page.getByTestId("career-board-question")).toBeVisible();
+  await choose("career-board-yes");
+  await settle(page);
+  await expect(page.getByTestId("career-match-result")).toBeVisible();
+});
+
+test("a match that can't be saved says so, and isn't dropped on the way to the title", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const files = (now: "full" | "other" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  await open(page, "career-trouble");
+  await page.getByTestId("open-career").click();
+  await settle(page);
+  await files("");
+  await page.getByTestId("career-again").click();
+  // Through the week to its league night, and then to the match.
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await play(page, "dart");
+  const slot = page.locator(".career-board-slot").first();
+  await expect(slot).not.toHaveText("·");
+  const thrown = (await slot.textContent()) ?? "";
+  await files("full");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await expect(page.getByTestId("career-board-problem")).toContainText("couldn't be saved");
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
+  // Back at the board it still isn't, though nothing has happened there since.
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await expect(page.getByTestId("career-board-problem")).toContainText("couldn't be saved");
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  await page.getByTestId("career-leave").click();
+  await expect(page.getByTestId("career-question")).toBeVisible();
+  await files("");
+  await page.getByTestId("career-answer-again").click();
+  await settle(page);
+  await expect(page.getByTestId("title")).toBeVisible();
+  // It goes on after that dart.
+  await page.getByTestId("open-career").click();
+  await settle(page);
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await expect(slot).toHaveText(thrown);
+
+  // Another window ends the match while this one can't save it. The player says which one goes on.
+  await files("full");
+  await play(page, "dart");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await expect(page.getByTestId("career-board-problem")).toContainText("couldn't be saved");
+  await files("other");
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
+  await page.getByTestId("career-answer-replace").click();
+  await settle(page);
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await expect(page.getByTestId("career-take-play")).toHaveText("Back to the board");
+});
+
+test("the career behind the game's title leaves the run, its save and its seeds alone", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  /** The game itself, without a scenario, on the seed the address says. */
+  await page.goto("/?seed=typed");
+  await waitForReady(page);
+  const seedOfRun = async () => (await readState(page)).run?.seed;
+  await page.getByTestId("new-run").click();
+  await pickStyle(page);
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("quit-to-menu").click();
+  await advance(page, 400);
+
+  const filesOfRun = () =>
+    page.evaluate(() =>
+      Object.entries(localStorage)
+        .filter(([key]) => /^oche\.save\.(?!career)/.test(key))
+        .sort(),
+    );
+  const before = await filesOfRun();
+  expect(before.map(([key]) => key)).toContain("oche.save.run");
+  // Two tiles side by side, equally large, that the arrow keys go between.
+  const [daily, career] = [page.getByTestId("daily-run"), page.getByTestId("open-career")];
+  await expect(page.getByTestId("open-career-line")).toHaveText("Start a new one");
+  const [one, other] = [await daily.boundingBox(), await career.boundingBox()];
+  expect(other?.y).toBe(one?.y);
+  expect(other?.height).toBe(one?.height);
+  expect(other?.width).toBeCloseTo(one?.width ?? 0, 0);
+  await daily.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(career).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("start-lesson")).toBeFocused();
+  await career.click();
+  await settle(page);
+  await page.getByTestId("career-start").click();
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  // Whatever the title kept writing with would write as the page goes or is hidden. It is gone.
+  const kept = await page.evaluate(() => {
+    const key = "oche.save.run";
+    const own = localStorage.getItem(key) ?? "";
+    localStorage.setItem(key, "somebody else's");
+    window.dispatchEvent(new Event("blur"));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    window.dispatchEvent(new Event("pagehide"));
+    const now = localStorage.getItem(key);
+    localStorage.setItem(key, own);
+    return now;
+  });
+  expect(kept).toBe("somebody else's");
+  await page.getByTestId("career-leave").click();
+  await settle(page);
+  expect(await filesOfRun()).toEqual(before);
+  await expect(page.getByTestId("open-career-line")).toHaveText("Season 1, week 1");
+
+  // The title is as full as it gets now.
+  const day = "2026-09-30";
+  const best = { won: false, legs: 12, points: 123456, eased: true };
+  const longest = keepNumbers(dailyLine(day, { day, leg: 11, legs: 13 }, best));
+  const faultsOfTitle = async () => {
+    const faults: string[] = [];
+    await page.getByTestId("daily-line").evaluate((line, text) => {
+      line.textContent = text;
+    }, longest);
+    for (const [width, height] of WINDOWS) {
+      await page.setViewportSize({ width, height });
+      await drawFrame(page);
+      faults.push(...(await textFaults(page)).map((fault) => `${width}x${height}, ${fault}`));
+    }
+    return faults;
+  };
+  await expect(page.getByTestId("start-lesson")).toBeVisible();
+  expect(await faultsOfTitle()).toEqual([]);
+
+  await page.getByTestId("continue-run").click();
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("quit-to-menu").click();
+  await advance(page, 400);
+  await page.getByTestId("new-run").click();
+  await advance(page, 400);
+  await page.getByTestId("confirm-new-run").click();
+  await pickStyle(page);
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed-1");
+  // The title is made anew after the career, and still doesn't deal the first seed again.
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("quit-to-menu").click();
+  await advance(page, 400);
+  await page.getByTestId("open-career").click();
+  await settle(page);
+  await page.getByTestId("career-leave").click();
+  await settle(page);
+  await advance(page, 400);
+  await page.getByTestId("new-run").click();
+  await advance(page, 400);
+  await page.getByTestId("confirm-new-run").click();
+  await pickStyle(page);
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed-2");
+
+  // The desktop game's title has a way out of the game as well.
+  await page.addInitScript(() => {
+    const size = { width: 1280, height: 720 };
+    const state: DisplayState = {
+      ...{ mode: "windowed", resolution: size, resolutions: [size] },
+      ...{ vsync: true, vsyncNow: true, kept: true },
+    };
+    const key = (area: string, name: string): string =>
+      area === "saves" ? `oche.save.${name}` : `oche.${name}`;
+    Object.assign(window, {
+      ocheDesktop: {
+        storage: {
+          read: (area: string, name: string) => localStorage.getItem(key(area, name)),
+          write: (area: string, name: string, text: string) =>
+            localStorage.setItem(key(area, name), text),
+        },
+        display: { get: () => state, set: () => state, onChange: () => () => {} },
+        quit: () => {},
+      },
+    });
+  });
+  await page.reload();
+  await waitForReady(page);
+  for (const id of ["continue-run", "start-lesson", "open-career", "quit-game"]) {
+    await expect(page.getByTestId(id)).toBeVisible();
+  }
+  expect(await faultsOfTitle()).toEqual([]);
+});
+
+test("the line at the throw for the start leaves the scoreboard free in every size", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await open(page, "career-bull");
+  for (const size of ["normal", "large", "largest"]) {
+    await page.evaluate((now) => {
+      const root = document.querySelector(".hud")?.parentElement;
+      if (root) root.dataset.textSize = now;
+    }, size);
+    for (const [width, height] of [...WINDOWS, [720, 1280]] as const) {
+      await page.setViewportSize({ width, height });
+      await drawFrame(page);
+      const line = await page.getByTestId("career-board-line").boundingBox();
+      const score = await page.getByTestId("scoreboard").boundingBox();
+      if (line === null || score === null) throw new Error("one of them isn't there");
+      const beside = line.x >= score.x + score.width;
+      expect(beside || line.y + line.height <= score.y, `${size}, ${width}x${height}`).toBe(true);
+    }
+  }
+});
+
+const WINDOWS = [
+  [800, 600],
+  [1024, 768],
+  [1280, 720],
+  [1920, 1080],
+  [3440, 1440],
+  [900, 900],
+] as const;
+
+for (const scenario of ["career-bull", "career-board", "career-sets", "career-decider"]) {
+  test(`${scenario} has room for its writing in every size and window`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page, scenario);
+    const faults: string[] = [];
+    const look = async (what: string): Promise<void> => {
+      for (const [width, height] of WINDOWS) {
+        await page.setViewportSize({ width, height });
+        await drawFrame(page);
+        const found = await textFaults(page);
+        faults.push(...found.map((fault) => `${what}, ${width}x${height}, ${fault}`));
+      }
+    };
+    await look("the oche");
+    if (scenario === "career-board") {
+      await page.keyboard.press("Escape");
+      await settle(page);
+      await expect(page.getByTestId("pause-menu")).toBeVisible();
+      await look("the menu");
+    }
+    if (scenario === "career-sets") {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await play(page, "card");
+      await look("the break");
+    }
+    expect(faults).toEqual([]);
+  });
+}

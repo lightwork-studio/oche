@@ -4,7 +4,7 @@ import { askOpen } from "./office-page";
 import type { Hands, Question } from "./page";
 
 /** What the player is asked before they play on, and what an answer makes of the career. */
-function asked(name: "break" | "pub") {
+function asked(name: "break" | "pub", elsewhere = false) {
   const source = sampleSource(name);
   let { career } = source;
   let question = null as Question | null;
@@ -12,7 +12,8 @@ function asked(name: "break" | "pub") {
   const hands = {
     source: () => ({ ...source, career }),
     change(to) {
-      career = to(career);
+      if (!elsewhere) career = to(career);
+      return !elsewhere;
     },
     ask(q) {
       question = q;
@@ -54,5 +55,9 @@ describe("the question before playing on through the pub league's break", () => 
     const { tip, playedOn } = asked("break").answer("no");
     expect(tip).toMatchObject({ pubRests: true, asks: false });
     expect(playedOn).toBe(1);
+  });
+
+  it("doesn't play on with a career that another window has gone on with", () => {
+    expect(asked("break", true).answer("no").playedOn).toBe(0);
   });
 });

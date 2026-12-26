@@ -39,8 +39,11 @@ export interface PageView {
 /** What a page can do. */
 export interface Hands {
   source(): CareerSource;
-  /** Changes the career, keeps it and draws everything that shows it. */
-  change(to: (career: Career) => Career): void;
+  /**
+   * Changes the career, keeps it and draws everything that shows it. False if another window has gone on with
+   * it: then that one is on show, without the change, and nothing goes on from here.
+   */
+  change(to: (career: Career) => Career): boolean;
   go(page: Page): void;
   back(): void;
   /** The way on, from wherever the career waits. */

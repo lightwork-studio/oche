@@ -384,7 +384,7 @@ function goOnOf(source: CareerSource, rows: readonly WeekRow[]): GoOn {
       const due = api.due(career);
       return {
         to: "match",
-        label: waiting.atBoard ? "Back to the oche" : "To the oche",
+        label: waiting.atBoard ? "Back to the board" : "To the oche",
         detail:
           due === null
             ? "Your match"

@@ -1,7 +1,7 @@
 import { parseSeedInput } from "../core/run/seed";
 import { isKey } from "../platform/bindings";
 import { desktopBridge } from "../platform/desktop";
-import { createDailyEntry } from "./daily-panel";
+import { createDailyEntry, titleTile } from "./daily-panel";
 import type { FocusLayer } from "./focus";
 import { GAME_NAME } from "./game-name";
 import type { HudPause, HudScreen, HudTitle } from "./hud-model";
@@ -13,8 +13,8 @@ import { button, el, overlay, text } from "./menu-parts";
  * - **The title**: the game's name, Continue when there is a saved run to go on with (with where
  *   it stands), New run with a field for a seed (left empty, the game picks one), the Record book
  *   (`progress-panel.ts`) and Settings.
- *   The daily run is one quiet button, with the date and the day's best on it (`daily-panel.ts`).
- *   The career has a quiet button as well, where there is one to go to.
+ *   The daily run and the career are two tiles side by side: one with the date and the day's best on it
+ *   (`daily-panel.ts`), the other with where the career stands, once that has been read.
  *   While runs aren't saved, because the save is from a newer version, it says so. The desktop
  *   build adds Quit game, since a fullscreen window has no close button. Somebody new is offered the
  *   lesson first, with New run right under it. Later the lesson is a quiet button further down.
@@ -50,6 +50,8 @@ export interface MenuPanelOptions {
   readonly onOpenBook: () => void;
   /** The way to the career, or nothing for a title without one. */
   readonly onCareer?: (() => void) | undefined;
+  /** What the career's tile says until it is read, and how to read it. That may take a moment. */
+  readonly careerLine?: { readonly plain: string; read(): string } | undefined;
   readonly onStartLesson: () => void;
   /** The daily run, with the day its button said. */
   readonly onStartDaily: (day: string) => void;
@@ -104,6 +106,8 @@ export function createMenuPanel(
     options.onStartLesson(),
   );
   const daily = createDailyEntry((day) => options.onStartDaily(day));
+  const modes = el("div", "hud-title-modes");
+  modes.append(daily.button);
   const titlePair = el("div", "hud-menu-pair");
   titlePair.append(openBook, titleSettings);
   const titleNote = el("div", "hud-menu-note", "title-note");
@@ -118,19 +122,32 @@ export function createMenuPanel(
     seedLabel,
     seedHint,
     seedError,
-    daily.button,
+    modes,
     daily.safe,
     titlePair,
     titleNote,
   );
-  const { onCareer } = options;
+  const { onCareer, careerLine } = options;
+  /** The career's line, until it has been read. */
+  let unread: HTMLElement | null = null;
   if (onCareer !== undefined) {
-    const pair = el("div", "hud-menu-pair");
-    pair.append(
-      button("hud-action hud-action-quiet hud-menu-button", "open-career", "Career", onCareer),
-    );
-    titlePair.before(pair);
+    const career = titleTile("open-career", onCareer);
+    career.name.textContent = "Career";
+    career.line.textContent = careerLine?.plain ?? "";
+    if (careerLine !== undefined) unread = career.line;
+    modes.append(career.tile);
   }
+  /** Reads it once the title has been drawn, since the file is a big one and nobody should wait for it. */
+  const readCareer = (): void => {
+    if (unread === null) return;
+    const line = unread;
+    unread = null;
+    win.requestAnimationFrame(() =>
+      win.setTimeout(() => {
+        if (line.isConnected) line.textContent = careerLine?.read() ?? "";
+      }),
+    );
+  };
   const desktop = desktopBridge(win);
   const quitGame =
     desktop === null
@@ -257,7 +274,10 @@ export function createMenuPanel(
       const key = JSON.stringify([next, screen, paused]);
       if (key !== last) {
         last = key;
-        if (next === "title" && screen?.kind === "title") drawTitle(screen);
+        if (next === "title" && screen?.kind === "title") {
+          drawTitle(screen);
+          readCareer();
+        }
         if (next === "confirm" && screen?.kind === "confirm") {
           confirmTitle.textContent = screen.title;
           confirmLine.textContent = screen.line;
@@ -356,7 +376,7 @@ export function createMenuPanel(
     learn.classList.toggle("hud-action-quiet", !learnFirst);
     learn.textContent = lesson?.label ?? "";
     // Moved only when its place changes, since moving it takes the focus off it.
-    const next = learnFirst ? newRun : (quitGame ?? daily.button);
+    const next = learnFirst ? newRun : (quitGame ?? titlePair);
     if (learn.nextElementSibling !== next) next.before(learn);
   }
 
