@@ -695,8 +695,10 @@ test("a gamepad answers the question about the open, and enters it", async ({ pa
   await tap(page, PAD.a);
   await expect(page.getByTestId("career-question")).toBeHidden();
   await expect(page.getByTestId("career-tip")).toHaveCount(0);
-  await expect(page.locator(".career-skip")).toContainText(" Open, in ");
-  expect(await focused(page)).toBe("career-skip");
+  // It is in this very week, so there is nothing to play on to, and the way on has the focus.
+  await expect(page.getByTestId("career-week")).toContainText(/Play.* Open/);
+  await expect(page.locator(".career-skip")).toHaveCount(0);
+  expect(await focused(page)).toBe("career-go-on");
 });
 
 test("the open is turned down in the office for the whole break", async ({ page }) => {
