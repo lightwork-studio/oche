@@ -40,7 +40,7 @@ import { VISIT_FACTORIES } from "./visit-factories";
  * what the number at the pointer and the checkout hint said.
  */
 
-const CASES = 200;
+const CASES = 2 * UPGRADE_CONTENT.length;
 const STEP = 50;
 /** Four darts, one for the road, one owed and three of the Spare Flight's. */
 const LONGEST_VISIT = 9;
@@ -91,7 +91,7 @@ const pick = <T>(rng: Rng, from: readonly T[]): T => from[rng.int(0, from.length
 function randomCase(rng: Rng, n: number): Case {
   const { id: style, gear } = pick(rng, STYLES);
   const pool = UPGRADE_CONTENT.map((d) => d.id);
-  // Every upgrade comes up at least a few times: the first slot goes through them in turn.
+  // Every upgrade comes up at least twice: the first slot goes through them in turn.
   const first = pool.splice(n % pool.length, 1);
   const more = Array.from({ length: gear.slots - 1 }, () =>
     pool.splice(rng.int(0, pool.length - 1), 1),

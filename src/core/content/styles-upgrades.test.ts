@@ -102,16 +102,16 @@ const SCRIPTS: readonly (readonly (readonly Vec2[])[])[] = [
 ];
 
 /**
- * Plays legs of the player's alone, then the scripted ones, with the effects of `pipeline`, and tells everything a player
- * could notice, dart by dart: the hand, the clock and the board's motion, the bed, what it scored,
- * what the rules made of it and what it paid. Not where in its bed a dart is, nor what an effect
+ * Plays the scripted legs, then 60 of the player's alone, with the effects of `pipeline`, and tells everything
+ * a player could notice, dart by dart: the hand, the clock and the board's motion, the bed, what it
+ * scored, what the rules made of it and what it paid. Not where in its bed a dart is, nor what an effect
  * keeps in its state.
  */
 function* legsWith(pipeline: EffectPipeline): Generator<string> {
   const rough = { ...calmConditions(15_000), spinDegPerS: 14, aimLagMs: 200 };
   const env = { rng: createRng("upgrades"), owner: 0 };
-  for (let leg = 0; leg < 60 + SCRIPTS.length; leg++) {
-    const script = SCRIPTS[leg - 60];
+  for (let leg = -SCRIPTS.length; leg < 60; leg++) {
+    const script = SCRIPTS[leg + SCRIPTS.length];
     // From the start, from the middle of a leg, and with one bed left to finish on.
     const startScore = script
       ? 501

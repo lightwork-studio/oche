@@ -7,7 +7,7 @@ import { buildReport, type SkillReport } from "./report";
  * The balance's targets on league night, over a sample small enough for the test suite. The large
  * reports are in `docs/balance/`; this fails when a change to the game takes a target well away. So the
  * limits leave `ROOM` for what a sample of this size can be off by: a rate of 0.2 over 400 runs has a
- * standard error of 2 points, and one of a half over 300 runs 2.9.
+ * standard error of 2 points, and one of a half over 200 runs 3.5.
  */
 export const ROOM = 0.07;
 

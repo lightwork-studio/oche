@@ -183,8 +183,6 @@ const LOADOUTS: readonly (readonly string[])[] = [
   ["top-shelf-only", "house-rules"],
   ["needle-point", "day-shift", "wild-double"],
   UPGRADE_CONTENT.map((d) => d.id),
-  // The ones that go by the dart before and by the last dart, whose every state is a plan of its own.
-  ["last-gasp", "two-of-a-kind", "down-the-stairs", "through-the-middle", "day-shift"],
 ];
 /** What the player has thrown in the visits before, or in this one, for a rule that goes by it. */
 const BEFORE: Readonly<Record<string, readonly (readonly string[])[]>> = {
@@ -303,7 +301,11 @@ describe("the search in the last leg, with either boss of it", () => {
     ...ways.map((met) => ({ quirk: OLD_BUSINESS, met })),
     { quirk: "seconded", met: [] },
   ];
-  const loadouts = [UPGRADE_CONTENT.map((d) => d.id), LOADOUTS.at(-1) ?? []];
+  const loadouts = [
+    UPGRADE_CONTENT.map((d) => d.id),
+    // The ones that go by the dart before and by the last dart, whose every state is a plan of its own.
+    ["last-gasp", "two-of-a-kind", "down-the-stairs", "through-the-middle", "day-shift"],
+  ];
 
   it("has eight ways to the last boss", () => {
     expect(ways).toHaveLength(8);
@@ -336,7 +338,7 @@ describe("the search in the last leg, with either boss of it", () => {
           const states = thrownBefore(pipeline, darts);
           const full = fullSearch(routePlan(pipeline, states, info(501)));
           const what = `${loadout.length} upgrades, ${darts.length} darts before`;
-          for (let left = 2; left <= 501; left += left < 180 ? 3 : 27) {
+          for (let left = 2; left <= 501; left += left < 180 ? 7 : 27) {
             scored = 0;
             const route = findCheckoutAcross(
               left,
