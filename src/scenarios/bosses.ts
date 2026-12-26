@@ -1,5 +1,11 @@
+import {
+  FIRST_QUESTION,
+  type QuizState,
+  type SecondedState,
+  type SnowState,
+} from "../core/content/boss-rules";
 import { GAME_CONTENT } from "../core/content/game";
-import { type Ladder, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { drawPeople, type Ladder, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { LEVEL_TIER } from "../core/content/tiers";
 import { NO_EFFECTS } from "../core/effects/pipeline";
 import { currentLeg } from "../core/match/match";
@@ -10,6 +16,7 @@ import { dealLeg } from "../core/run/deal";
 import { chooseOpponent, PLAYER, type RunState, startRun } from "../core/run/run";
 import { encodeRunSave } from "../core/run/save";
 import { type RunSession, resumeRunSession, startRunSession } from "../core/run/session";
+import type { LegTally } from "../core/run/tally";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage } from "../platform/save-slot";
 import { createRunScene } from "../render/run-scene";
@@ -23,13 +30,24 @@ import { scripted } from "./scripted-input";
  * does: a leg played on by the test player until then, which the game loads as it would any save.
  */
 
-/** A run on leg `leg` (from 0) of the ladder, with the legs before it won. */
-function runAt(seed: string, leg: number): RunState {
-  const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
+/** What a run of the scenes keeps of a leg won against `opponent`. */
+const tallyOf = (opponent: string, leg: number): LegTally => ({
+  ...{ venue: PLACEHOLDER_LADDER.legs[leg]?.venue ?? "", opponent, risk: null },
+  ...{ bestVisit: 140, tons: 1, maximums: 0, trebles: 5, doubles: 1, bulls: 0, misses: 0 },
+  ...{ busts: 0, finish: "D20", gold: 0, basePay: 0 },
+});
+
+/** A run on leg `leg` (from 0) of the ladder, with the legs before it won, those of bosses against `met`. */
+function runAt(seed: string, leg: number, met: readonly string[] = []): RunState {
+  const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 };
+  const bossOf = (i: number) => PLACEHOLDER_LADDER.legs[i]?.waiting?.find((id) => met.includes(id));
   return {
     ...startRun(seed, PLACEHOLDER_LADDER, NO_EFFECTS, GAME_CONTENT, { tier: LEVEL_TIER }),
     leg,
-    results: Array.from({ length: leg }, (_, i) => ({ leg: i, ...won })),
+    results: Array.from({ length: leg }, (_, i) => {
+      const boss = bossOf(i);
+      return { leg: i, ...won, tally: boss === undefined ? null : tallyOf(boss, i) };
+    }),
     gold: 40 * leg,
     score: 1200 * leg,
     ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, seed, leg),
@@ -38,14 +56,27 @@ function runAt(seed: string, leg: number): RunState {
 
 /** The place in the ladder, from 0, of the leg `id` waits at. */
 function legOfBoss(id: string): number {
-  const leg = PLACEHOLDER_LADDER.legs.findIndex((l) => l.opponent === id);
+  const leg = PLACEHOLDER_LADDER.legs.findIndex((l) => l.waiting?.includes(id));
   if (leg < 0) throw new Error(`${id} is no boss`);
   return leg;
 }
 
+/** Whether a run with `seed` meets the boss `id`. */
+export const meets = (seed: string, id: string): boolean =>
+  drawPeople(PLACEHOLDER_LADDER, seed)[legOfBoss(id)]?.own === id;
+
+/** The first of `boss-<id>`, `boss-<id>-1`, `boss-<id>-2` and so on whose run meets the boss `id`. */
+function meetingSeed(id: string): string {
+  for (let i = 0; i < 1000; i++) {
+    const seed = i === 0 ? `boss-${id}` : `boss-${id}-${i}`;
+    if (meets(seed, id)) return seed;
+  }
+  throw new Error(`no seed of 1000 meets ${id}`);
+}
+
 /** The boss `id` announced before their leg. */
 export function announced(id: string): SceneFactory {
-  const run = runAt(`boss-${id}`, legOfBoss(id));
+  const run = runAt(meetingSeed(id), legOfBoss(id));
   const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave({ run, leg: null }) });
   return createRunScene({ storage, start: "play", profile: false });
 }
@@ -59,6 +90,9 @@ function rule({ state, quirk }: RunSession) {
   return state.inForce[quirk?.id ?? ""] as { rounds: number; taken: number; fed: boolean };
 }
 
+/** The state of a house rule with the darts of the visit in play counted. */
+const now = <T>({ state, quirk }: RunSession) => state.effects[quirk?.id ?? ""] as T;
+
 const MOMENTS = {
   /** Peg's trebles have cost the player some of the clock. */
   landlady: (s) => midVisit(s) && rule(s).taken >= 2,
@@ -70,6 +104,20 @@ const MOMENTS = {
   /** All three of Hortense's rules at once: the most the panel says. */
   chairwoman: (s) =>
     s.state.phase === "aiming" && s.state.turn !== PLAYER && rule(s).fed && rule(s).taken > 0,
+  /** Dot's second question, not answered yet. */
+  "quiz-host": (s) => {
+    const { asks, answer } = now<QuizState>(s);
+    return midVisit(s) && asks !== FIRST_QUESTION && answer === "open";
+  },
+  /** Low water for Osric: the doubles are wide. */
+  "tide-caller": (s) => midVisit(s) && rule(s).rounds === 1,
+  /** Odile has the snow on two numbers. */
+  "avalanche-warden": (s) => midVisit(s) && now<SnowState>(s).buried.length === 2,
+  /** Enid has a seconder, so one treble counts. */
+  "rule-keeper": (s) => {
+    const { seconded, waits } = now<SecondedState>(s);
+    return midVisit(s) && waits === 0 && seconded.length > 0;
+  },
 } as const satisfies Record<string, (session: RunSession) => boolean>;
 
 export type BossScenario = keyof typeof MOMENTS;
@@ -104,8 +152,12 @@ function playedTo(
 const SEEDS: Readonly<Record<BossScenario, string>> = {
   landlady: "rule-8",
   harbourmaster: "rule-7",
-  "lodge-keeper": "rule-4",
-  chairwoman: "rule-3",
+  "lodge-keeper": "rule-5",
+  chairwoman: "rule-12",
+  "quiz-host": "rule-3",
+  "tide-caller": "rule-1",
+  "avalanche-warden": "rule-34",
+  "rule-keeper": "rule-2",
 };
 
 /** The run of the boss `id`, played to the moment that shows their rule. */
@@ -117,6 +169,21 @@ export function bossSession(id: BossScenario, seed = SEEDS[id]): RunSession {
 /** A leg under the house rule of the boss `id`. */
 export function houseRule(id: BossScenario): SceneFactory {
   const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave(bossSession(id).save()) });
+  return createRunScene({ storage, start: "play", profile: false });
+}
+
+/** The bosses met before Hortense whose rules came later than hers. */
+const MET_NEW = ["quiz-host", "tide-caller", "avalanche-warden"];
+
+/** Hortense's leg of a run that met those, with the trebles wide, a number buried and a question asked. */
+export function newBusinessSession(seed = "rule-1"): RunSession {
+  const all = (s: RunSession) =>
+    midVisit(s) && s.marks.asked !== null && s.marks.buried.length > 0 && s.quirkNow.length > 2;
+  return playedTo("all three rules", runAt(seed, legOfBoss("chairwoman"), MET_NEW), all);
+}
+
+export function newBusiness(): SceneFactory {
+  const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave(newBusinessSession().save()) });
   return createRunScene({ storage, start: "play", profile: false });
 }
 
@@ -177,13 +244,13 @@ const BOSS_FIRST: Ladder = {
     {
       venue: "back-room",
       strength: { average: 50, checkoutRate: 0.21 },
-      opponent: "landlady",
+      waiting: ["landlady"],
       purse: 50,
     },
     {
       venue: "harbour-bar",
       strength: { average: 56, checkoutRate: 0.24 },
-      opponent: "deckhand",
+      waiting: ["deckhand"],
     },
   ],
 };

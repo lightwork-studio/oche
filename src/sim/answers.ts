@@ -2,18 +2,13 @@ import { boardTargets, type Target } from "../core/ai/targets";
 import type { BoardGeometry } from "../core/board/geometry";
 import { GAME_CONTENT } from "../core/content/game";
 import type { WindState } from "../core/content/habits";
-import {
-  BRACED,
-  type CopycatState,
-  type PutOffState,
-  shutNumbers,
-  WISE,
-} from "../core/content/quirks";
+import { BRACED, type CopycatState, type PutOffState, WISE } from "../core/content/quirks";
 import { currentLeg } from "../core/match/match";
 import type { HitScorer } from "../core/match/rules";
 import type { PlayConfig, PlayState } from "../core/play/play";
 import { PLAYER } from "../core/run/run";
-import { chooseTarget, dartInHand, type InHand, targetNow } from "./bot";
+import { BOSS_ANSWERS } from "./boss-answers";
+import { bestPaying, chooseTarget, dartInHand, type InHand, targetNow } from "./bot";
 import type { SkillPolicy } from "./policy";
 
 /**
@@ -27,13 +22,14 @@ import type { SkillPolicy } from "./policy";
  * - **Same Old Double**: the same with their double, once they are close to a finish (`CLOSE`), but
  *   not while the HUD says they are braced.
  * - **Second Helpings**: no second dart at a number this visit has hit already. Under **Any Other
- *   Business** the same from the moment a part of the board shuts, since feeding comes after that.
+ *   Business** the same from the start, whichever rules come back, and the question first when that does.
  * - **Quiet, Please**: the last dart of a visit goes at the bull.
  * - **Ill Wind**: darts at the bull until one is in, once the HUD says the wind is worth it (`WINDY`).
  * - **Seen It Before**: no second dart at a number this visit has hit already.
  * - **Shuts Up Shop**, **Closed for Inspection**: nothing here. No bot aims for points at a number that
  *   is shut (`chooseTarget`), and the shut ones are dark on the board.
  * - **Double Booked**: nothing here. The bot plans its finish with the doubles that do finish.
+ * - **The other bosses' rules**: in `boss-answers.ts`.
  * - **Last Orders**: nothing here either. The bot feels the shorter clock (`human.ts`), and goes for
  *   trebles as it is.
  *
@@ -60,7 +56,7 @@ const SOON = 90;
 /** The level of the wind from which it costs more than a dart at the bull. */
 const WINDY = 1;
 
-interface Situation extends InHand {
+export interface Situation extends InHand {
   readonly state: PlayState;
   /** What the opponent has left. */
   readonly theirs: number;
@@ -69,10 +65,12 @@ interface Situation extends InHand {
   readonly bed: (label: string) => Target | null;
   /** The bot's best bed for points among the numbers this visit hasn't hit. */
   readonly spread: () => Target;
+  /** The treble or bull that pays most on average, for somebody who looks at the board as it is. */
+  readonly richest: () => Target;
 }
 
 /** Where to aim against a quirk, or null to play on as ever. */
-type Answer = (at: Situation) => Target | null;
+export type Answer = (at: Situation) => Target | null;
 
 /** The number a habit is about, as its card says it. */
 const segmentOf = (id: string): number => GAME_CONTENT.get(id).effect.numbers.segment ?? 0;
@@ -103,11 +101,11 @@ export const ANSWERS: Readonly<Record<string, Answer>> = Object.freeze({
   },
   "seen-it-before": ({ remaining, spread }) => (remaining > FINISH ? spread() : null),
   "second-helpings": ({ remaining, spread }) => (remaining > FINISH ? spread() : null),
-  "any-other-business": ({ state, remaining, spread }) => {
-    const id = "any-other-business";
-    const shut = shutNumbers(GAME_CONTENT.get(id), state.inForce[id] ?? null);
-    return remaining > FINISH && shut.length > 0 ? spread() : null;
-  },
+  // Whichever rules come back, darts in three numbers neither feed anyone, bury anything nor go to waste.
+  "any-other-business": (at) =>
+    (at.state.effects["quiz-night"] === undefined ? null : BOSS_ANSWERS["quiz-night"]?.(at)) ??
+    (at.remaining > FINISH ? at.spread() : null),
+  ...BOSS_ANSWERS,
 });
 
 /** Where a bot that has read the card aims the dart in its hand. The player's visit must be in play. */
@@ -132,6 +130,7 @@ export const answering: AimChoice = (policy, state, config) => {
     theirs: leg.scores[1 - PLAYER] ?? 0,
     hit,
     bed: (label) => openBed(geometry, label, hand.scorer),
+    richest: () => bestPaying(geometry, policy.aimSigmaMm, hand.scorer, hand.house),
     spread: () =>
       chooseTarget(
         policy,

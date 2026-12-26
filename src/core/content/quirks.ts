@@ -402,7 +402,7 @@ export function shutOut(scored: ScoredHit): ScoredHit {
   };
 }
 
-function assertWhole(value: unknown, most: number, name: string): void {
+export function assertWhole(value: unknown, most: number, name: string): void {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > most) {
     throw new RangeError(`${name} must be a whole number from 0 to ${most}: ${String(value)}`);
   }

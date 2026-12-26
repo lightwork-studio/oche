@@ -14,6 +14,8 @@ import type { RunSession } from "../../core/run/session";
 export interface StoreMoment {
   /** The legs of the ladder it can be in, from 1. */
   readonly legs: readonly number[];
+  /** Who the leg is against, by ID, where that matters. */
+  readonly opponent?: string;
   /** A hazard that has built up at least so far. */
   readonly hazard?: { readonly id: string; readonly level: number };
   /** How long the player aims before the visit's first dart, and before each other one, in milliseconds. */
@@ -101,9 +103,10 @@ export const STORE_MOMENTS = {
     nextMs: 600,
     shows: fair,
   },
-  /** The dart that wins the run, against the last boss. */
+  /** The dart that wins the run, against Hortense, whom the trailer announces. */
   "last-leg": {
     legs: [PLACEHOLDER_LADDER.legs.length],
+    opponent: "chairwoman",
     firstMs: 1200,
     nextMs: 700,
     shows: wins,
@@ -114,9 +117,10 @@ export type StoreMomentName = keyof typeof STORE_MOMENTS;
 
 /** Whether `session` is right before a visit of the player's in which the moment `name` could come. */
 export function couldShow(name: StoreMomentName, session: RunSession): boolean {
-  const { legs, hazard }: StoreMoment = STORE_MOMENTS[name];
+  const { legs, hazard, opponent }: StoreMoment = STORE_MOMENTS[name];
   const { state } = session;
   if (!legs.includes(session.leg + 1) || !startsVisit(session)) return false;
+  if (opponent !== undefined && session.foe.opponent !== opponent) return false;
   return hazard === undefined || hazardLevel(state.inForce[hazard.id]) >= hazard.level;
 }
 

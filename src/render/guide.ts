@@ -1,3 +1,4 @@
+import { NO_MARKS } from "../core/content/boss-rules";
 import { createLesson, LESSON_STEPS, type Lesson } from "../core/lesson/lesson";
 import {
   DEFAULT_PLAY_TIMING,
@@ -158,6 +159,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     | "waiting"
     | "boss"
     | "shut"
+    | "marks"
     | "shutDoubles"
     | "paused"
     | "held"
@@ -201,6 +203,9 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     },
     get shut() {
       return lesson === null ? (game.shut ?? []) : [];
+    },
+    get marks() {
+      return lesson === null ? (game.marks ?? NO_MARKS) : NO_MARKS;
     },
     get shutDoubles() {
       return lesson === null ? (game.shutDoubles ?? []) : [];

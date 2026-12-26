@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import { CAST } from "../src/core/content/cast";
+import { GAME_CONTENT } from "../src/core/content/game";
 import { HAZARD_CONTENT } from "../src/core/content/hazards";
+import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import { OLD_BUSINESS, oldBusinessDetail } from "../src/core/content/old-business";
 import { BINDINGS, useBindings } from "../src/platform/bindings";
 import type { ControlsView } from "../src/platform/controls";
 import { tableOf } from "../src/platform/remap";
@@ -46,6 +49,8 @@ interface Screen {
   readonly prompts?: { readonly back: boolean; readonly pages: boolean };
   /** What must not lie over the board. It is all the screen is here for, so one full HUD beside it will do. */
   readonly clear?: string;
+  /** Has the last boss at the oche, whose rule has more to say than any habit. A boss brings no twist. */
+  readonly lastBoss?: boolean;
 }
 
 /** The screens with the most to say. Every other screen has the same parts with less in them. */
@@ -57,6 +62,9 @@ const SCREENS: readonly Screen[] = [
   { scenario: "twist-stay-on", shows: [".hud-hazard-about", 2] },
   { scenario: "twist-head-start", shows: [".hud-hazard-about", 2] },
   { scenario: "habit-shuts-up-shop", shows: [".hud-hazard-about", 2] },
+  { scenario: "habit-shuts-up-shop", shows: [".hud-hazard-about", 2], lastBoss: true },
+  // The last boss's three rules at once: the most the panel has to say.
+  { scenario: "rule-any-other-business-new", shows: ['[data-testid="quirk-status"] > div', 3] },
   {
     scenario: "leg-lost",
     seed: "16",
@@ -182,6 +190,21 @@ const GOAL = "19,999 of 20,000";
 const BANTER = longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat()));
 const NOTICE = longest(Object.values(NOTICES));
 
+/** The longest the last boss's announcement says of the rules she brings back, by whom the run has met. */
+const RULES_BACK = longest(
+  PLACEHOLDER_LADDER.legs
+    .flatMap(({ waiting }) => (waiting ? [waiting] : []))
+    .slice(0, -1)
+    .reduce<readonly string[][]>(
+      (all, waiting) => all.flatMap((met) => waiting.map((id) => [...met, id])),
+      [[]],
+    )
+    .map((met) => oldBusinessDetail(GAME_CONTENT.get(OLD_BUSINESS), met) ?? ""),
+);
+
+/** What her rule can be doing in the leg's first visit. */
+const TIDE_NOW = "High water: wide trebles, thin doubles";
+
 /** The two hazards with the most to say. */
 const WORDIEST = HAZARD_CONTENT.map(({ name, description }) => ({ name, description }))
   .sort((a, b) => b.description.length - a.description.length)
@@ -218,6 +241,21 @@ async function fillLeg(page: Page, hint: string, notice: string | null): Promise
     },
     { hint, banter: BANTER, notice, wordiest: WORDIEST },
   );
+}
+
+/** Has the last boss at the oche as her leg begins, with the longest there is to say of her rule. */
+async function meetLastBoss(page: Page): Promise<void> {
+  const { name, description } = GAME_CONTENT.get(OLD_BUSINESS);
+  await page.getByTestId("twist").evaluate((e: HTMLElement) => {
+    e.hidden = true;
+  });
+  await page.getByTestId("quirk").evaluate((e: HTMLElement) => {
+    e.dataset.rule = "true";
+  });
+  await write(page, "quirk-name", name);
+  await write(page, "quirk-about", description);
+  await write(page, "quirk-detail", RULES_BACK);
+  await write(page, "quirk-status", TIDE_NOW);
 }
 
 /** Puts `text` where the HUD has something shorter, or nothing. */
@@ -282,8 +320,11 @@ async function showPrompts(page: Page, on: NonNullable<Screen["prompts"]>): Prom
   );
 }
 
-for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of SCREENS) {
-  test(`${scenario} fits its writing in every size and window`, async ({ page }) => {
+for (const screen of SCREENS) {
+  const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear, lastBoss } = screen;
+  test(`${scenario}${lastBoss ? " with the last boss" : ""} fits its writing in every size and window`, async ({
+    page,
+  }) => {
     test.setTimeout(180_000);
     // Only the writing over the picture counts here.
     await drawNothing(page);
@@ -293,6 +334,7 @@ for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of
     if (atMs !== undefined) await advance(page, atMs);
     const [selector, count] = shows;
     await expect(page.locator(selector).filter({ visible: true })).toHaveCount(count);
+    if (lastBoss) await meetLastBoss(page);
     for (const [width, height] of WINDOWS) {
       const where = `${width}x${height}`;
       await resizeTo(page, { width, height });
@@ -319,6 +361,7 @@ for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of
           await write(page, "start-lesson", LEARN);
           await write(page, "daily-line", DAILY_LINE);
         }
+        if (scenario === "boss-league-final") await write(page, "boss-rule-detail", RULES_BACK);
         if (scenario === "daily-summary") await write(page, "summary-earned", EARNED);
         for (const [of, id] of Object.entries(UNCOUNTED)) {
           if (scenario !== of) continue;

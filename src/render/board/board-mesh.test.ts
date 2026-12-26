@@ -263,6 +263,22 @@ describe("createBoardMesh", () => {
     board.dispose();
   });
 
+  it("draws the thin wires of a narrow ring", () => {
+    const board = build(createBoardGeometry(scaleRing(NO_MODIFIERS, "treble", 0.2)));
+    const at = named(board, "wires").geometry.getAttribute("position");
+    // Between two spokes there is nothing but the round wires: the highest point of those at the treble.
+    let top = 0;
+    for (let i = 0; i < at.count; i++) {
+      const [x, y] = [at.getX(i), at.getY(i)];
+      const radius = Math.hypot(x, y);
+      const fromSpoke = Math.abs((((Math.atan2(x, y) * 180) / Math.PI + 360) % 18) - 9);
+      if (radius > 101 && radius < 105 && fromSpoke > 2) top = Math.max(top, at.getZ(i));
+    }
+    expect(top).toBeGreaterThan(0.2);
+    expect(top).toBeLessThan(0.35);
+    board.dispose();
+  });
+
   it("draws no mesh for an empty ring", () => {
     const board = build(createBoardGeometry(scaleRing(NO_MODIFIERS, "bull", 0)));
     expect(radii(named(board, "face-ringRed"))).toEqual([99, 107, 162, 170]);

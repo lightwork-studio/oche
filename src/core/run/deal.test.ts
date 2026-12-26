@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { BOSS_RULE_FACTORIES } from "../content/boss-rules";
 import { type Character, characterOf } from "../content/cast";
 import { GAME_CONTENT } from "../content/game";
 import { HAZARD_FACTORIES } from "../content/hazards";
@@ -42,6 +43,7 @@ function contentOf(defs: readonly ContentDef[]): ContentRegistry {
     ...HAZARD_FACTORIES,
     ...TWIST_FACTORIES,
     ...QUIRK_FACTORIES,
+    ...BOSS_RULE_FACTORIES,
     ...UPGRADE_FACTORIES,
   ]);
 }
@@ -54,7 +56,7 @@ const LATER: { ladder: Ladder; content: ContentRegistry } = {
       v.id === "harbour-bar"
         ? {
             ...v,
-            regulars: ["lamp-keeper", "tide-caller", "ferry-captain", "net-mender"],
+            regulars: ["lamp-keeper", "deckhand", "ferry-captain", "net-mender"],
             hazards: {
               pool: ["last-call", "power-cut", "shuffled-numbers"],
               perLeg: 1,
@@ -167,7 +169,7 @@ describe("the deal", () => {
         {
           venue: "hall",
           strength: { average: 55, checkoutRate: 0.25 },
-          opponent: "landlady",
+          waiting: ["landlady"],
           purse: 30,
           hazards: ["sticky-floor"],
         },
@@ -287,20 +289,34 @@ describe("the deal", () => {
     ]);
   });
 
-  it("deals a boss's leg its one opponent, always with their rule and the hazards it always has", () => {
+  it("deals a boss's leg one of its two bosses, always with their rule and the hazards it always has", () => {
     const last = LADDER.legs.length - 1;
-    const legs = Array.from({ length: 10 }, (_, n) =>
+    const legs = Array.from({ length: 20 }, (_, n) =>
       dealLeg(LADDER, GAME_CONTENT, `boss-${n}`, last),
     );
+    const rules: Record<string, string> = {
+      chairwoman: "any-other-business",
+      "rule-keeper": "seconded",
+    };
     for (const { foe, choice, hazards } of legs) {
       expect(choice).toBeNull();
       expect(foe).toEqual({
-        opponent: "chairwoman",
+        opponent: foe?.opponent,
         ...LADDER.legs[last]?.strength,
-        quirk: "any-other-business",
+        quirk: rules[foe?.opponent ?? ""],
         gold: LADDER.legs[last]?.purse,
       });
       expect(hazards).toContain("spotlight");
+    }
+    expect(new Set(legs.map((l) => l.foe?.opponent))).toEqual(new Set(Object.keys(rules)));
+  });
+
+  it("puts nobody at a venue's end whom the run met there as a regular, before they were a boss", () => {
+    // The Harbour Bar's last leg, with Osric met on the way to it.
+    const met = [legWon({ leg: 3 }, { opponent: "tide-caller" })];
+    for (let n = 0; n < 20; n++) {
+      const { foe } = dealLeg(LADDER, GAME_CONTENT, `met-${n}`, 5, met);
+      expect(foe).toMatchObject({ opponent: "harbourmaster", quirk: "closed-for-inspection" });
     }
   });
 
@@ -441,10 +457,10 @@ describe("a run won before the ladder grew", () => {
     ],
     legs: [
       ...LADDER.legs,
-      ...NEW.map((opponent) => ({
+      ...NEW.map((id) => ({
         venue: "town-hall",
         strength: { average: 90, checkoutRate: 0.45 },
-        opponent,
+        waiting: [id],
       })),
     ],
   };
@@ -523,6 +539,34 @@ describe("a leg saved before the tables changed", () => {
     expect(JSON.parse(again).data).toEqual({ ...saved, run: { ...saved.run, deal: null } });
     expect(decodeRunSave(again, LATER.ladder, { content: LATER.content })).toEqual(read);
     expect(landings(later)).toEqual(next);
+  });
+
+  it.each([
+    ["tide-caller", "unlucky-number"],
+    ["avalanche-warden", null],
+  ] as const)("goes on as it was against a boss of today as a regular: %s", (opponent, quirk) => {
+    // They sat on the riskier card, with the habit they had then or none.
+    const { seed } = seedWith("bounty-segment");
+    const run = atCards(seed);
+    if (run.choice === null) throw new Error("the fourth leg has no cards");
+    const riskier = { ...run.choice.riskier, opponent, quirk };
+    const old = { ...run, choice: { ...run.choice, riskier }, deal: "00000000" };
+    const waiting = decodeRunSave(encodeRunSave({ run: old, leg: null }), LADDER);
+    const session = resumeRunSession(waiting, { ladder: LADDER });
+    session.choose("riskier");
+    session.nextLeg();
+    for (let i = 0; i < 900; i++) session.step(autoplayInput(session), STEP);
+    expect(session.card).toMatchObject({ opponent, quirk });
+    expect(session.quirk?.id ?? null).toBe(quirk);
+    expect(session.quirk?.rule ?? false).toBe(false);
+
+    const loaded = resumeRunSession(decodeRunSave(encodeRunSave(session.save()), LADDER), {
+      ladder: LADDER,
+    });
+    expect(loaded.save()).toEqual(session.save());
+    const next = landings(session);
+    expect(next.length).toBeGreaterThan(5);
+    expect(landings(loaded)).toEqual(next);
   });
 
   it("pays the gold on its card, and deals the leg after it from the new tables", () => {

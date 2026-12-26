@@ -284,6 +284,11 @@ export interface VisitContext<S> extends EventContext<S> {
    */
   readonly followedAim?: () => boolean;
   /**
+   * Whether a dart of the run's player in the number `segment` counts for it now that the visit is over, and
+   * isn't shut out by an effect. The effects that ran before this one have taken the visit in already. Left out, every number counts.
+   */
+  readonly counts?: (segment: number) => boolean;
+  /**
    * The beds the visit's darts stuck in, as the board has them, in order: also those the rules counted as
    * a miss, because an effect had shut them. Left out where there was no board, only the match.
    */
