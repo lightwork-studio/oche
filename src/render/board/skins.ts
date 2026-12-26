@@ -75,6 +75,16 @@ export const FINAL_SKIN = skin({
   numbers: 0xf6d68a,
 });
 
+/** The tour's board, the same in every hall a career plays in: black and cream, red and green, new. */
+export const TOUR_SKIN = skin({
+  singles: { dark: 0x151413, light: 0xeadcb8 },
+  rings: { a: 0xc23a2e, b: 0x14745a },
+  safeRings: { a: 0xdb7020, b: 0x2c5cad },
+  wire: 0xb4b8be,
+  body: 0x111111,
+  numbers: 0xf1ebdd,
+});
+
 /** `skin` as it is painted with the colour-blind safe palette on. The singles and the numbers stay. */
 export function safeSkin(skin: BoardSkin): BoardSkin {
   return skin.safeRings === undefined ? skin : { ...skin, rings: skin.safeRings };

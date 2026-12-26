@@ -198,7 +198,7 @@ function withQualifier(world: World, plan: EventPlan): Field {
   return { players: seededByRanking(world, field.players, seeds), seeds };
 }
 
-/** Those without a card, the best of the Challenge Series first. */
+/** Those without a card, the best of the Chalkboard Series first. */
 function outsiders(world: World, luck: number, rng: Rng): PersonId[] {
   const without = everybody(world).filter((p) => p.card === null);
   const series = new Set(without.map((p) => p.id));

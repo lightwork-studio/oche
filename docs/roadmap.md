@@ -298,20 +298,20 @@ A second way to play, next to the league run: from a shaky pub player to the top
 the other work. The tour, its events and its people are invented. The career has a save of its own, and changes
 nothing in the league run, its saves or the profile.
 
-- [ ] **M8.T1** The tour.
+- [x] **M8.T1** The tour. #62
   - Some 400 people play a year of events, with draws, prize money, rankings over two years and tour cards.
   - Ten seasons repeat exactly from their seed, and the money by place stays near a real tour's.
-- [ ] **M8.T2** Match and hand.
+- [x] **M8.T2** Match and hand. #61
   - Legs, sets, starting on a double and two clear legs. Six attributes set the sway, the scatter and the breath.
   - Test players average like a pub player with the first hand, and like a professional with the best.
-- [ ] **M8.T3** The week. _after: M8.T1, M8.T2_
+- [x] **M8.T3** The week. _after: M8.T1, M8.T2_ #67
   - Plan, training, freshness and money, and a save of its own that loses nothing wherever the game stops.
-- [ ] **M8.T4** The office. _after: M8.T3_
+- [x] **M8.T4** The office. _after: M8.T3_ #69
   - Making a player, the calendar, rankings, draws and results, with mouse, keyboard and gamepad.
-- [ ] **M8.T5** Playing a match. _after: M8.T2, M8.T3_
+- [x] **M8.T5** Playing a match. _after: M8.T2, M8.T3_ #68
   - A whole tournament can be played, joined near the end or simulated, in three lengths.
 - [ ] **M8.T6** Training drills. _after: M8.T5_
-- [ ] **M8.T7** Faces and halls. _after: M8.T4_
+- [x] **M8.T7** Faces and halls. _after: M8.T4_ #71
 - [ ] **M8.T8** Life around the board: messages, sponsors, a coach, darts, rivals. _after: M8.T5_
 - [ ] **M8.T9** Balance over whole careers. _after: M8.T6, M8.T8_
 - [ ] **M8.T10** Names of one's own for people and events. _after: M8.T4_

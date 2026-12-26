@@ -1,4 +1,5 @@
 import type { RankingLine, RankingName } from "../../core/career/ranking/types";
+import { calendar } from "../../core/career/tour/calendar";
 import type { EventKind } from "../../core/career/tour/types";
 import type { PersonId } from "../../core/career/world/types";
 
@@ -10,7 +11,7 @@ import type { PersonId } from "../../core/career/world/types";
 export interface Cut {
   /** The last place that is still in. */
   readonly after: number;
-  /** What it gives, short enough for a line in the table: "Seaside Matchplay". */
+  /** What it gives, short enough for a line in the table: "Winter Masters". */
   readonly name: string;
   /** What it means, in a sentence. */
   readonly text: string;
@@ -20,41 +21,53 @@ export interface Cut {
 
 const SUMMER: readonly EventKind[] = ["seaside", "double-in"];
 
+/** What the calendar calls an event, or a series without the number of the night: "The Thursday Eight". */
+export function eventName(kind: EventKind): string {
+  const name = calendar(1).find((p) => p.kind === kind)?.name ?? "";
+  return name.replace(/(:.*| \d+)$/, "");
+}
+
+/** The same without the article, as it stands in a line or after "the". */
+function short(kind: EventKind): string {
+  return eventName(kind).replace(/^The /, "");
+}
+
 export function cutsOf(
   list: RankingName,
   ranking: (name: RankingName) => readonly RankingLine[],
 ): readonly Cut[] {
+  const summer = SUMMER.map(short);
   switch (list) {
     case "world":
       return [
         {
           after: 4,
-          name: "Thursday Eight",
-          text: "The top 4 are invited to the Thursday Eight.",
+          name: short("thursday"),
+          text: `The top 4 are invited to the ${short("thursday")}.`,
           events: ["thursday"],
         },
         {
           after: 16,
-          name: "Seaside Matchplay, Double-In",
-          text: "The top 16 are in the Seaside Matchplay and the Double-In.",
+          name: summer.join(", "),
+          text: `The top 16 are in the ${summer.join(" and the ")}.`,
           events: SUMMER,
         },
         {
           after: 24,
-          name: "Winter Masters",
-          text: "The top 24 skip the qualifying of the Winter Masters.",
+          name: short("winter-masters"),
+          text: `The top 24 skip the qualifying of the ${short("winter-masters")}.`,
           events: ["winter-masters"],
         },
         {
           after: 40,
-          name: "World Championship",
-          text: "The top 40 are in the World Championship.",
+          name: short("world"),
+          text: `The top 40 are in the ${short("world")}.`,
           events: ["world"],
         },
         {
           after: 64,
           name: "Circuit Card",
-          text: "The top 64 after the World Championship keep their Circuit Card.",
+          text: `The top 64 after the ${short("world")} keep their Circuit Card.`,
           events: [],
         },
       ];
@@ -64,13 +77,13 @@ export function cutsOf(
       return [
         {
           after: placeOfNth(lines, topOf(world, 16), 16),
-          name: "Seaside Matchplay, Double-In",
+          name: summer.join(", "),
           text: "The best 16 here who aren't in the World Ranking's top 16 are in both.",
           events: SUMMER,
         },
         {
           after: placeOfNth(lines, topOf(world, 40), 40),
-          name: "World Championship",
+          name: short("world"),
           text: "The best 40 here who aren't in the World Ranking's top 40 are in.",
           events: ["world"],
         },
@@ -80,8 +93,8 @@ export function cutsOf(
       return [
         {
           after: 64,
-          name: "Floor Finals",
-          text: "The top 64 play the Floor Finals.",
+          name: short("floor-finals"),
+          text: `The top 64 play the ${short("floor-finals")}.`,
           events: ["floor-finals"],
         },
       ];
@@ -89,8 +102,8 @@ export function cutsOf(
       return [
         {
           after: 32,
-          name: "Continental Finals",
-          text: "The top 32 play the Continental Finals.",
+          name: short("continental-finals"),
+          text: `The top 32 play the ${short("continental-finals")}.`,
           events: ["continental-finals"],
         },
       ];
@@ -119,6 +132,11 @@ function placeOfNth(lines: readonly RankingLine[], but: ReadonlySet<PersonId>, n
   return (rest[n - 1] ?? rest.at(-1))?.place ?? n;
 }
 
+/** The first word of a series, for its tab. */
+function word(kind: EventKind): string {
+  return eventName(kind).replace(/ .*/, "");
+}
+
 export const LISTS: readonly {
   readonly id: RankingName;
   readonly name: string;
@@ -132,25 +150,25 @@ export const LISTS: readonly {
   {
     id: "tour",
     name: "Tour",
-    about: "Floor Events and the Continental Tour of the last twelve months.",
+    about: `Floor Events and the ${eventName("continental")} of the last twelve months.`,
   },
   { id: "floor", name: "Floor", about: "The Floor Events of the last twelve months." },
   {
     id: "continental",
-    name: "Continental",
-    about: "The Continental Tour of the last twelve months.",
+    name: word("continental"),
+    about: `The ${eventName("continental")} of the last twelve months.`,
   },
   {
     id: "challenge",
-    name: "Challenge",
-    about: "The Challenge Series, for everybody without a Circuit Card.",
+    name: word("challenge"),
+    about: `The ${eventName("challenge")}, for everybody without a Circuit Card.`,
   },
-  { id: "next", name: "Next", about: "The Next Series, up to age 24." },
+  { id: "next", name: word("next"), about: `The ${eventName("next")}, up to age 24.` },
 ];
 
 export function listName(list: RankingName): string {
-  const name = LISTS.find(({ id }) => id === list)?.name ?? "";
-  return list === "challenge" || list === "next" ? `${name} Series` : `${name} Ranking`;
+  if (list === "challenge" || list === "next") return eventName(list);
+  return `${LISTS.find(({ id }) => id === list)?.name ?? ""} Ranking`;
 }
 
 /** What a list counts, in a sentence. */

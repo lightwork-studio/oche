@@ -1,6 +1,7 @@
 import { parseSeedInput } from "../core/run/seed";
 import { isKey } from "../platform/bindings";
 import { desktopBridge } from "../platform/desktop";
+import { type CareerEntry, type CareerTile, createCareerEntry } from "./career/title-entry";
 import { createDailyEntry } from "./daily-panel";
 import type { FocusLayer } from "./focus";
 import { GAME_NAME } from "./game-name";
@@ -13,8 +14,9 @@ import { button, el, overlay, text } from "./menu-parts";
  * - **The title**: the game's name, Continue when there is a saved run to go on with (with where
  *   it stands), New run with a field for a seed (left empty, the game picks one), the Record book
  *   (`progress-panel.ts`) and Settings.
- *   The daily run is one quiet button, with the date and the day's best on it (`daily-panel.ts`).
- *   The career has a quiet button as well, where there is one to go to.
+ *   The daily run and the career are two tiles side by side: one with the date and the day's best on it
+ *   (`daily-panel.ts`), the other with where the career stands, once that has been read
+ *   (`career/title-entry.ts`).
  *   While runs aren't saved, because the save is from a newer version, it says so. The desktop
  *   build adds Quit game, since a fullscreen window has no close button. Somebody new is offered the
  *   lesson first, with New run right under it. Later the lesson is a quiet button further down.
@@ -35,6 +37,10 @@ export interface MenuPanel {
   update(screen: HudScreen | null, pause: HudPause | null): void;
   /** The menus, for the focus: the title and the question, and the pause menu, which lies over it all. */
   readonly layers: { readonly under: readonly FocusLayer[]; readonly over: FocusLayer };
+  /** Ends the wait for the career, or what the title says after one. Says whether there was either. */
+  leaveCareer(): boolean;
+  /** Whether the title says that the career couldn't be loaded, which there is a way back from. */
+  careerFailed(): boolean;
   dispose(): void;
 }
 
@@ -50,6 +56,8 @@ export interface MenuPanelOptions {
   readonly onOpenBook: () => void;
   /** The way to the career, or nothing for a title without one. */
   readonly onCareer?: (() => void) | undefined;
+  /** What the career's tile says, and what is behind it. */
+  readonly careerTile?: CareerTile | undefined;
   readonly onStartLesson: () => void;
   /** The daily run, with the day its button said. */
   readonly onStartDaily: (day: string) => void;
@@ -104,6 +112,8 @@ export function createMenuPanel(
     options.onStartLesson(),
   );
   const daily = createDailyEntry((day) => options.onStartDaily(day));
+  const modes = el("div", "hud-title-modes");
+  modes.append(daily.button);
   const titlePair = el("div", "hud-menu-pair");
   titlePair.append(openBook, titleSettings);
   const titleNote = el("div", "hud-menu-note", "title-note");
@@ -118,21 +128,11 @@ export function createMenuPanel(
     seedLabel,
     seedHint,
     seedError,
-    daily.button,
+    modes,
     daily.safe,
     titlePair,
     titleNote,
   );
-  const { onCareer } = options;
-  const career =
-    onCareer === undefined
-      ? null
-      : button("hud-action hud-action-quiet hud-menu-button", "open-career", "Career", onCareer);
-  if (career !== null) {
-    const pair = el("div", "hud-menu-pair");
-    pair.append(career);
-    titlePair.before(pair);
-  }
   const desktop = desktopBridge(win);
   const quitGame =
     desktop === null
@@ -204,6 +204,12 @@ export function createMenuPanel(
   );
 
   parent.append(title.box, confirm.box, pause.box);
+  /** Its message lies over the title. */
+  let career: CareerEntry | null = null;
+  if (options.onCareer !== undefined) {
+    career = createCareerEntry(parent, title.box, options.onCareer, options.careerTile, win);
+    modes.append(career.tile);
+  }
 
   /** The seed field read, with the reason under it when it isn't valid. */
   const checkSeed = (): boolean => {
@@ -259,7 +265,10 @@ export function createMenuPanel(
       const key = JSON.stringify([next, screen, paused]);
       if (key !== last) {
         last = key;
-        if (next === "title" && screen?.kind === "title") drawTitle(screen);
+        if (next === "title" && screen?.kind === "title") {
+          drawTitle(screen);
+          career?.shown();
+        }
         if (next === "confirm" && screen?.kind === "confirm") {
           confirmTitle.textContent = screen.title;
           confirmLine.textContent = screen.line;
@@ -290,6 +299,7 @@ export function createMenuPanel(
       inStyles = screen?.kind === "style";
       const fromDaily = inDaily;
       inDaily = screen?.kind === "daily";
+      if (next !== "title") career?.leave();
       if (next === shown && !fromStyles && !fromDaily) return;
       const from = shown;
       const fromBook = inBook;
@@ -318,11 +328,15 @@ export function createMenuPanel(
           shown: () => shown === "title",
           first: () => titleFirst(),
         },
+        ...(career === null ? [] : [career.layer]),
         { element: confirm.box, shown: () => shown === "confirm", first: () => keep },
       ],
       over: { element: pause.box, shown: () => shown === "pause", first: () => resumeButton },
     },
+    leaveCareer: () => career?.leave() ?? false,
+    careerFailed: () => career?.layer.shown() ?? false,
     dispose() {
+      career?.dispose();
       title.box.remove();
       confirm.box.remove();
       pause.box.remove();
@@ -350,7 +364,7 @@ export function createMenuPanel(
 
   /**
    * The lesson's button: first of all for somebody new, and a quiet one below the others after that. There it
-   * shares a line with Quit game or the career, where the title has them.
+   * shares a line with Quit game, where the title has that.
    */
   function drawLesson({ lesson }: HudTitle): void {
     learn.hidden = lesson === null;
@@ -358,7 +372,7 @@ export function createMenuPanel(
     learn.classList.toggle("hud-action-quiet", !learnFirst);
     learn.textContent = lesson?.label ?? "";
     // Moved only when its place changes, since moving it takes the focus off it.
-    const next = learnFirst ? newRun : (quitGame ?? career ?? daily.button);
+    const next = learnFirst ? newRun : (quitGame ?? titlePair);
     if (learn.nextElementSibling !== next) next.before(learn);
   }
 

@@ -1,6 +1,7 @@
 import type { Career, MatchMode } from "../../core/career/types";
 import { bindingsRevision, type Control, isKey, keyLabel, padLabel } from "../../platform/bindings";
 import type { ControlsView, MenuPress } from "../../platform/controls";
+import { onLeave } from "../../platform/leaving";
 import type { SettingsStore } from "../../platform/settings";
 import type { ListenPad } from "../binding-rows";
 import { promptsOf } from "../controls-model";
@@ -13,12 +14,12 @@ import { createPage } from "./create-page";
 import { drawPage } from "./draw-page";
 import { drillPage } from "./drill-page";
 import { createFades } from "./fades";
-import type { Kept, Trouble } from "./keeper";
+import { isSameCareer, type Kept, leftBehind, type Trouble } from "./keeper";
 import { matchPage } from "./match-page";
 import { messagesPage } from "./messages-page";
 import { moneyPage } from "./money-page";
 import { stripOf } from "./office-model";
-import { officePage } from "./office-page";
+import { askOpen, officePage } from "./office-page";
 import type { Hands, Page, PageView, Question } from "./page";
 import { box, face, line } from "./parts";
 import { historyPage, playerPage } from "./player-page";
@@ -64,12 +65,17 @@ export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
   readonly seed: string;
   /** Where it opens. The office by default. */
   readonly page?: Page;
-  /** Keeps the career, after every change. `fresh` is a new one, in the place of whatever was there. */
-  readonly keep?: (career: Career, fresh: boolean) => Kept;
+  /**
+   * Keeps the career, after every change. `fresh` is a new one, in the place of the one that was there. As the
+   * page is left, `leftMs` says how long it may still wait for held files.
+   */
+  readonly keep?: (career: Career, fresh: boolean, leftMs?: () => number) => Kept;
   /** Said over the page from the start: what is wrong with the save. */
   readonly note?: string | null;
   /** What is saved instead of `career`, where that couldn't be saved before the player came here. */
   readonly saved?: Career | null;
+  /** A career that found another one in its place, which `career` is: the player says which one goes on. */
+  readonly refused?: Career | null;
   /** Why the career that is there can't be opened. Then nobody new is made before the player says so. */
   readonly trouble?: Trouble | null;
   /** Tries again to open it. */
@@ -94,16 +100,22 @@ const NAV: readonly { readonly page: Page; readonly name: string }[] = [
   { page: { kind: "history" }, name: "You" },
 ];
 
+/** What can have the focus on a page. */
+const CONTROLS = 'button, input, select, [tabindex="0"]';
+/** How far a press scrolls a page, as a share of what is in view. */
+const PAGE_SCROLL = 0.4;
+
 export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const { api, tour, settings } = options;
   let career = options.career;
   let trouble = options.trouble ?? null;
   let seed = options.seed;
-  /** What couldn't be saved, whether it is a new career, and what is saved instead. */
+  /** What couldn't be saved, whether it is a new career, what is saved instead, and whether that is a newer game's. */
   let unsaved: {
     readonly career: Career;
     readonly fresh: boolean;
     readonly from: Career | null;
+    readonly ahead?: boolean;
   } | null =
     options.saved === undefined || options.career === null
       ? null
@@ -168,27 +180,69 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     text(note, words ?? "");
   };
   say(options.note ?? null);
-  /** Takes over a career that has changed, and keeps it. */
-  const take = (next: Career, fresh: boolean): void => {
+  /** Takes over a career that has changed, and keeps it. Says whether it still is the one to go on with. */
+  const take = (next: Career, fresh: boolean, leftMs?: () => number): boolean => {
     const over = fresh || unsaved?.fresh === true;
-    const kept = options.keep?.(next, over);
+    const kept = options.keep?.(next, over, leftMs);
     career = kept?.career ?? next;
-    if (kept === undefined) return;
+    if (kept === undefined) return true;
     say(kept.note);
     if (kept.saved) [unsaved, saved] = [null, career];
-    else unsaved = { career, fresh: over, from: over ? null : saved };
+    else {
+      const from = leftBehind(career, over, saved);
+      unsaved = { career, fresh: over, from, ahead: kept.ahead === true };
+    }
+    if (kept.career === undefined) return true;
+    // Another window has the career. The player sees where it stands, and may have to choose.
+    enter();
+    if (kept.asks === true) askWhich(next);
+    return false;
+  };
+  /** Another window's career is there, and `mine` is new or has more to it that is saved nowhere. */
+  const askWhich = (mine: Career): void => {
+    const you = (of: Career): string => stripOf({ career: of, api, tour }).name;
+    if (career === null) return;
+    const when = ({ world }: Career): string => `season ${world.season}, week ${world.week}`;
+    if (isSameCareer(career, mine)) {
+      openQuestion({
+        title: "Which one goes on?",
+        text: `Your career went on in another window, to ${when(career)}. Here it is ${when(mine)}, and not all of that is saved. Only one of them can stay.`,
+        close: "Go on with the other window's",
+        answers: [
+          {
+            id: "replace",
+            name: "Go on with this window's",
+            text: "What was played in the other one is gone then.",
+            pick() {
+              if (take(mine, true)) enter();
+            },
+          },
+        ],
+      });
+      return;
+    }
+    openQuestion({
+      title: "There is a career already",
+      text: `Another window has one: ${you(career)}, ${when(career)}. It stays unless ${you(mine)} takes its place.`,
+      close: `Go on with ${you(career)}`,
+      answers: [
+        {
+          id: "replace",
+          name: `Go on with ${you(mine)}`,
+          text: "The other career is gone then.",
+          pick() {
+            if (take(mine, true)) enter();
+          },
+        },
+      ],
+    });
   };
   /** Leaves for the title. What isn't saved is tried once more, and nothing is dropped without asking. */
   const quit = (): void => {
     if (options.onQuit === undefined) return;
     if (unsaved !== null) {
-      const mine = unsaved.career;
-      take(mine, false);
-      if (career !== mine) {
-        // Another window has the career. The player sees that before they go.
-        enter();
-        return;
-      }
+      // If another window has the career, the player sees that before they go.
+      if (!take(unsaved.career, false)) return;
       // From the page that makes somebody new, back to who is still there.
       if (nav.hidden) enter();
       else showPage(false);
@@ -197,13 +251,16 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       options.onQuit();
       return;
     }
-    const { from } = unsaved;
+    const { from, ahead = false } = unsaved;
+    const saves =
+      from === null
+        ? "Nothing of it is. If you go now, it's gone."
+        : `What is saved is at season ${from.world.season}, week ${from.world.week}. If you go now, you come back to that, and the rest is gone.`;
     openQuestion({
       title: "Your career isn't saved",
-      text:
-        from === null
-          ? "Nothing of it is. If you go now, it's gone."
-          : `If you go now, you come back to season ${from.world.season}, week ${from.world.week}, and what you did since is gone.`,
+      text: ahead
+        ? "A newer version of the game has a career here now, and only that version can open it. If you go now, you can't come back to this one."
+        : saves,
       close: "Stay here",
       answers: [
         { id: "again", name: "Try to save it again", pick: quit },
@@ -220,6 +277,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (now.step !== step) {
       now.step = step;
       view.draw();
+      // It may have changed the career, and found another window's: then that one is on show already.
+      if (trail.at(-1) !== now) return;
     }
     hud.dataset.page = page.kind;
     drawTop(view.title);
@@ -229,13 +288,15 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (focus) view.first?.()?.focus();
   };
 
-  const change = (to: (career: Career) => Career): void => {
-    if (career === null) return;
+  /** Says whether it still is the career it was, which another window may have gone on with. */
+  const change = (to: (career: Career) => Career): boolean => {
+    if (career === null) return false;
     const next = to(career);
-    if (next === career) return;
-    take(next, false);
+    if (next === career) return true;
+    if (!take(next, false)) return false;
     // Every page of the trail is drawn anew as it is shown again (`step`).
     showPage(false);
+    return true;
   };
   const go = (page: Page): void => {
     if (page.kind === "office") trail = trail.slice(0, 1);
@@ -264,6 +325,14 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (events.length > 0) go({ kind: "event-result", events });
     else showPage(true);
   };
+  /** On to the next tournament. A stop in the pub league's break says why, and what there is to do. */
+  const playOn = (): void => {
+    if (career === null) return;
+    const before = career;
+    if (!change((c) => api.goToNextEvent(c))) return;
+    arrive(before);
+    if (trail.length === 1 && api.waiting(career).kind === "week") askOpen(hands, playOn);
+  };
   const hands: Hands = {
     source,
     change,
@@ -278,27 +347,25 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       else if (waiting.kind === "drill") go({ kind: "drill" });
       else if (waiting.kind === "message") go({ kind: "messages", message: waiting.message.id });
       else if (waiting.kind === "week") {
-        change((c) => api.goOn(c));
-        arrive(before);
+        if (change((c) => api.goOn(c))) arrive(before);
       }
     },
     skip() {
       if (career === null) return;
-      const before = career;
-      change((c) => api.goToNextEvent(c));
-      arrive(before);
+      if (!askOpen(hands, playOn)) playOn();
     },
     takeOn(mode: MatchMode) {
       if (career === null) return;
       const before = career;
       // A match at the board already goes on there. It isn't taken on again.
-      if (mode === "simulate" || career.match === null) change((c) => api.takeOn(c, mode));
+      const taken = mode !== "simulate" && career.match !== null;
+      if (!taken && !change((c) => api.takeOn(c, mode))) return;
       if (career.match !== null) options.onMatch?.(career);
       else arrive(before, true);
     },
     practise(slot, partner) {
       if (career === null) return;
-      if (career.drill === null) change((c) => api.startDrill(c, slot, partner));
+      if (career.drill === null && !change((c) => api.startDrill(c, slot, partner))) return;
       if (career.drill !== null) options.onDrill?.(career);
     },
     startAnew() {
@@ -431,6 +498,32 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (e.target === ask) closeQuestion();
   });
 
+  /**
+   * Scrolls the page where up or down would leave it, or go round to its other end, with more of it that
+   * way: there is something to read above its first button and under its last one, too. One without any
+   * scrolls from wherever the focus is.
+   */
+  const scrollPage = (press: MenuPress): boolean => {
+    const page = here()?.element;
+    if ((press !== "up" && press !== "down") || page?.matches(".hud-scrolls") !== true)
+      return false;
+    const own = [...page.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+      (e) => !e.hasAttribute("disabled") && e.getClientRects().length > 0,
+    );
+    const from = document.activeElement;
+    if (own.length > 0 && (from === null || !page.contains(from))) return false;
+    const at = from?.getBoundingClientRect();
+    const further = own.some((e) => {
+      const box = e.getBoundingClientRect();
+      if (at === undefined || box.left >= at.right || box.right <= at.left) return false;
+      return press === "down" ? box.top >= at.bottom - 1 : box.bottom <= at.top + 1;
+    });
+    if (further) return false;
+    const before = page.scrollTop;
+    page.scrollTop += (press === "down" ? PAGE_SCROLL : -PAGE_SCROLL) * page.clientHeight;
+    return Math.abs(page.scrollTop - before) >= 1;
+  };
+
   const panel = createSettingsPanel(hud, settings, window, { listenPad: options.listenPad });
   const focus = createFocusSystem(
     options.onFocusMove === undefined ? {} : { onMove: options.onFocusMove },
@@ -440,7 +533,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     element: hud,
     shown: () => true,
     first: () => here()?.first?.() ?? null,
-    press: (press) => here()?.press?.(press) ?? false,
+    press: (press) => here()?.press?.(press) === true || scrollPage(press),
   });
   focus.add({ element: ask, shown: () => !ask.hidden });
   focus.add(panel.layer);
@@ -489,8 +582,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     } else if (career === null) {
       const view = createPage(seed, {
         onStart(player) {
-          take(api.create(player), true);
-          enter();
+          if (take(api.create(player), true)) enter();
         },
       });
       trail = [{ page: { kind: "office" }, view, step: -1 }];
@@ -543,6 +635,12 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
+  if (options.refused != null) askWhich(options.refused);
+  // What isn't saved yet gets its last chance as the page is left.
+  const stayed = onLeave(window, "run", (leftMs) => {
+    if (unsaved !== null) take(unsaved.career, false, leftMs);
+  });
+
   let lastControls = "";
   return {
     controls(view) {
@@ -582,6 +680,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     career: () => career,
     dispose() {
       window.removeEventListener("keydown", onKey);
+      stayed();
       unsubscribe();
       fades.dispose();
       focus.dispose();

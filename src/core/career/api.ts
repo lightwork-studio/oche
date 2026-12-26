@@ -1,3 +1,4 @@
+import { SaveError } from "../save-file";
 import type { DrillKept } from "./drills/drill";
 import type { Partner } from "./drills/partners";
 import type { CareerMatch } from "./match/match";
@@ -45,7 +46,10 @@ export interface CareerApi {
   goOn(career: Career): Career;
   /**
    * "On to the next tournament": plays weeks with the standing plan until a match is due or a message
-   * asks something, a year at most.
+   * asks something, a year at most. One of the messages comes once for the opens of a season, when the
+   * player is ready for one and in none (`opens-ready`). It also stops where there is an open to ask about
+   * in an empty break of the pub league (`OpenTip.asks`), unless that was so before. `waiting` says which
+   * it was.
    */
   goToNextEvent(career: Career): Career;
 
@@ -72,6 +76,16 @@ export interface CareerApi {
    * when another event of the same trip still needs it. The standing plan stays away from it.
    */
   leave(career: Career, event: EventId): Career;
+  /**
+   * The next open to point the player to, or null. A career begins with the pub league alone, so somebody
+   * has to: there is one for as long as the standing plan enters no opens, none is entered, there is no
+   * card, and the player could go and pay. `setPlan` with "open" added to `plan.enter` enters them all.
+   */
+  openTip(career: Career): OpenTip | null;
+  /** The pub league's break while the player has nothing to play until it is over, or null. */
+  emptyBreak(career: Career): EmptyBreak | null;
+  /** No opens until the pub league is back: `OpenTip.asks` is false for the rest of its break. */
+  turnDownOpens(career: Career): Career;
 
   // The match that is due
   /** Everything about the match that is due, or null. */
@@ -175,6 +189,34 @@ export interface EventPreview {
   readonly why: "entry" | "money" | "slots" | null;
 }
 
+export interface OpenTip {
+  /** The soonest they can enter, and what it takes. */
+  readonly event: EventPreview;
+  /**
+   * Whether they have a chance there. Where this turns true, a player as good as that wins the first match
+   * about one time in three, on every difficulty and in an open of any size. The bigger ones need more, so
+   * it can be true for one open and false for the next. It goes by today's shape: rest can bring it back.
+   */
+  readonly ready: boolean;
+  /** Whether the pub league has a break: no night of it in this week and the three after it. */
+  readonly pubRests: boolean;
+  /** Whether the message `opens-ready` came this week, so that nobody asks about the opens twice. */
+  readonly justTold: boolean;
+  /**
+   * Whether to ask the player about it now: the league rests, they have nothing to play until it is back
+   * (`emptyBreak`), they haven't turned the opens down in this break, and no message has just asked them.
+   */
+  readonly asks: boolean;
+}
+
+/** No night of the pub league in the coming four weeks, and nothing entered or planned before the next. */
+export interface EmptyBreak {
+  /** The night the league is back with. */
+  readonly back: EventPlan;
+  /** The next open, when it and all others of the coming weeks cost more than there is. Null otherwise. */
+  readonly tooDear: EventPreview | null;
+}
+
 export interface DueMatch {
   readonly event: EventPlan;
   readonly round: RoundPlan;
@@ -190,6 +232,18 @@ export class CareerError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "CareerError";
+  }
+}
+
+/** What `read` gives. What a save couldn't hold can't be done either, so it is a `CareerError`. */
+export function allowed<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof RangeError || error instanceof SaveError) {
+      throw new CareerError(error.message);
+    }
+    throw error;
   }
 }
 

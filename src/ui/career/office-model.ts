@@ -14,7 +14,9 @@ import type {
 } from "../../core/career/types";
 import { DRILLS } from "../../core/career/types";
 import { FRESHNESS } from "../../core/career/week/training";
+import type { Person } from "../../core/career/world/types";
 import { countryName } from "./countries";
+import { eventName, listName } from "./cuts";
 import {
   average,
   dates,
@@ -33,7 +35,15 @@ import {
   weekDates,
 } from "./format";
 import { type RaceView, raceOf } from "./race-model";
-import { type CareerSource, calendarIn, drawIn, placeIn, planIn, playerIn } from "./source";
+import {
+  type CareerSource,
+  calendarIn,
+  drawIn,
+  isDoneWith,
+  placeIn,
+  planIn,
+  playerIn,
+} from "./source";
 
 /** The office: the week, the race, the messages and the season so far, as plain data. */
 export interface OfficeView {
@@ -50,10 +60,27 @@ export interface OfficeView {
   readonly goOn: GoOn;
   /** Where the button that plays on would stop, or null when there is nothing to play on to. */
   readonly skip: string | null;
+  /** The next open to enter, while nothing enters any for the player. */
+  readonly tip: TipView | null;
+  /** Why there is no open to enter while the pub league rests and there is nothing else to play. */
+  readonly tooDear: string | null;
   /** The way to the tour, until the player has had a card. */
   readonly way: WayView | null;
   /** How to change the week, for whoever is new. */
   readonly hint: string | null;
+}
+
+/** An open the player could enter, and what they should know before. */
+export interface TipView {
+  readonly event: EventId;
+  readonly name: string;
+  readonly price: string;
+  /** "In 3 weeks, on 17 March. £65 with the trip." */
+  readonly text: string;
+  /** How they would do there. */
+  readonly chance: string;
+  /** What to say over it when it is the next thing to do, or null while it only stands there. */
+  readonly asks: string | null;
 }
 
 /** The way from the pub to the tour, and how to get on with it. */
@@ -140,10 +167,46 @@ export function officeOf(source: CareerSource): OfficeView {
     best: bestOf(source),
     goOn: goOnOf(source, rows),
     skip: skipOf(source),
+    tip: tipOf(source),
+    tooDear: tooDearOf(source),
     way: wayOf(source),
     hint:
       season === 1 && rows.some(({ free }) => free) ? "Press a line to do something else." : null,
   };
+}
+
+export function tipOf({ career, api }: CareerSource): TipView | null {
+  const tip = api.openTip(career);
+  if (tip === null) return null;
+  const { plan, total } = tip.event;
+  const weeks =
+    weekIndex(plan.season, plan.week) - weekIndex(career.world.season, career.world.week);
+  const when = weeks === 0 ? "This week" : weeks === 1 ? "Next week" : `In ${weeks} weeks`;
+  const back = api.emptyBreak(career)?.back;
+  return {
+    event: plan.id,
+    name: plan.name,
+    price: money(total),
+    text: `${when}, ${dayDates(plan)}. ${money(total)} with the trip.`,
+    chance: tip.ready
+      ? "You could win a match there."
+      : "It will be hard: you'd lose your first match there more often than not.",
+    asks: tip.asks && back !== undefined ? `The pub league rests until ${dayDates(back)}` : null,
+  };
+}
+
+/** What the next open costs, in a break of the pub league with nothing to play and no money for one. */
+function tooDearOf({ career, api }: CareerSource): string | null {
+  const rests = api.emptyBreak(career);
+  if (rests === null || rests.tooDear === null) return null;
+  const { plan, total } = rests.tooDear;
+  return `The pub league rests until ${dayDates(rests.back)}. The next open is the ${plan.name}, but it costs ${money(total)} with the trip. That is more than you have.`;
+}
+
+/** The days an event is played on: "17 March", "16–17 March". */
+function dayDates({ rounds, week }: EventPlan): string {
+  const [first, last] = [rounds[0], rounds.at(-1)];
+  return dates(week, first?.day ?? 0, week + (last?.week ?? 0), last?.day ?? 6);
 }
 
 function wayOf(source: CareerSource): WayView | null {
@@ -166,14 +229,24 @@ function wayOf(source: CareerSource): WayView | null {
       now: i === (there ? 1 : 0),
     })),
     text: there
-      ? "Win a day of the final stage, or collect points on all of them."
-      : `The School is in January and costs ${money(cost)}. The best two of the Challenge Series, the tour without a card, don't need it.`,
+      ? "The first stage leads to the final one. There, both finalists of a day win a card, and the points over all its days give out the rest."
+      : `The School is in January and costs ${money(cost)}. The best two of the ${eventName("challenge")}, the tour without a card, don't need it.`,
   };
 }
 
 /** The average over everything thrown in a season, or null before the first dart. */
 export function seasonAverage({ stats }: Pick<SeasonSoFar, "stats">): number | null {
   return stats.darts === 0 ? null : (stats.points / stats.darts) * 3;
+}
+
+/**
+ * How somebody throws, as the tour knows them. Of a player who hasn't played a match yet that is a guess
+ * from their hand, and is said like one.
+ */
+export function averageText({ career }: CareerSource, person: Person): string {
+  const { world, matches, history } = career;
+  const isGuess = person.id === world.playerId && matches.length === 0 && history.length === 0;
+  return isGuess ? `about ${Math.round(person.average)}` : average(person.average);
 }
 
 export function figuresOf(season: SeasonSoFar): readonly Figure[] {
@@ -234,9 +307,7 @@ function eventDays(source: CareerSource): readonly EventId[] {
 
 function weekRows(source: CareerSource, planned: readonly WeekSlot[]): readonly WeekRow[] {
   const rows: WeekRow[] = [];
-  const still = new Set(planned.flatMap((s) => (s.kind === "event" ? [s.event] : [])));
-  const slots = playedSlots(source, planned);
-  for (const slot of slots) {
+  for (const slot of playedSlots(source, planned)) {
     const last = rows.at(-1);
     if (slot.kind === "event") {
       if (last !== undefined && last.event === slot.event) {
@@ -250,8 +321,7 @@ function weekRows(source: CareerSource, planned: readonly WeekSlot[]): readonly 
         kind: "event",
         what: plan?.name ?? "Tournament",
         detail: plan === null ? "" : dayText(plan),
-        done:
-          !still.has(slot.event) || source.career.world.results.some(({ id }) => id === slot.event),
+        done: plan !== null && isDoneWith(source, plan),
         free: false,
         drill: null,
         event: slot.event,
@@ -323,7 +393,7 @@ function goOnOf(source: CareerSource, rows: readonly WeekRow[]): GoOn {
       const due = api.due(career);
       return {
         to: "match",
-        label: waiting.atBoard ? "Back to the oche" : "To the oche",
+        label: waiting.atBoard ? "Back to the board" : "To the oche",
         detail:
           due === null
             ? "Your match"
@@ -369,9 +439,17 @@ function skipOf({ career, api, tour }: CareerSource): string | null {
   const now = weekIndex(career.world.season, career.world.week);
   let next = career;
   let waiting = api.waiting(next);
-  for (let i = 0; i < LOOK_AHEAD && waiting.kind === "week"; i++) {
+  // It stops for an open to ask about in the pub league's break, too (`goToNextEvent`).
+  const asked = api.openTip(career)?.asks === true;
+  let open: string | null = null;
+  for (let i = 0; i < LOOK_AHEAD && waiting.kind === "week" && open === null; i++) {
+    const before = next;
     next = api.goOn(next);
     waiting = api.waiting(next);
+    if (asked || waiting.kind !== "week" || api.openTip(next)?.asks !== true) continue;
+    // Where the break had begun already, there was no money for one until now.
+    open =
+      api.emptyBreak(before) === null ? "The pub league's break" : "The next open you can pay for";
   }
   const { season, week, due } = next.world;
   const weeks = weekIndex(season, week) - now;
@@ -380,7 +458,7 @@ function skipOf({ career, api, tour }: CareerSource): string | null {
       ? (tour.calendar(season).find(({ id }) => id === due.event)?.name ?? "Your match")
       : waiting.kind === "message"
         ? "Somebody wants an answer first"
-        : null;
+        : open;
   const says =
     weeks === 0
       ? null
@@ -522,7 +600,7 @@ export function stripOf(source: CareerSource): StripView {
     nickname: person.nickname,
     about: `${countryName(person.country)}, ${person.age}`,
     place: place === null ? "No place yet" : ordinal(place),
-    placeLabel: hasCard ? "World Ranking" : "Challenge Series",
+    placeLabel: listName(hasCard ? "world" : "challenge"),
     move: hasCard ? moveOf(before, after) : null,
     balance: money(career.money.debt > 0 ? career.money.debt : career.money.account),
     balanceLabel: career.money.debt > 0 ? "You owe" : "In the bank",

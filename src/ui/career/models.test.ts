@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
+import type { RankingName } from "../../core/career/ranking/types";
 import { sampleSource } from "../../scenarios/career/sample";
-import { calendarOf, eventOf } from "./calendar-model";
+import { automaticOf, calendarOf, eventOf } from "./calendar-model";
+import { startingPlayer } from "./create-model";
+import { cutsOf, LISTS, listName } from "./cuts";
 import { drawOf, feedersOf, nextOf, pathOf, startOf } from "./draw-model";
 import { matchPreviewOf } from "./match-model";
 import { messagesOf, officeOf, stripOf } from "./office-model";
 import { historyOf, playerOf } from "./player-model";
-import { raceOf } from "./race-model";
+import { raceList, raceOf } from "./race-model";
 import { pickOf, rankingOf } from "./rankings-model";
 import { eventResultOf, lastEvents, matchResultOf } from "./results-model";
-import { type CareerSource, drawsIn, planIn } from "./source";
+import { type CareerSource, calendarIn, drawsIn, planIn, rankingIn } from "./source";
 
 /** What the screens say about the careers the scenarios show, which are real ones. */
 const tour = sampleSource("tour");
@@ -63,6 +66,25 @@ describe("the office", () => {
     expect(league?.list).toBeNull();
     expect(league?.rows).toHaveLength(8);
     expect(league?.rows.filter((r) => r.you)).toHaveLength(1);
+  });
+
+  it("says which list's places the race counts, where it isn't the World Ranking's", () => {
+    // A world of its own, since a ranking is only added up once for each.
+    const only = (name: RankingName) =>
+      raceOf({
+        ...tour,
+        career: { ...tour.career, world: { ...tour.career.world } },
+        tour: {
+          ...tour.tour,
+          ranking: (world, list) => (list === name ? tour.tour.ranking(world, "world") : []),
+        },
+      });
+    expect(only("world")).toMatchObject({ list: "world", about: null });
+    for (const list of ["floor", "continental"] as const) {
+      const race = only(list);
+      expect(race?.list).toBe(list);
+      expect(race?.about).toContain(`Places in the ${race === null ? "" : raceList(race)}. `);
+    }
   });
 });
 
@@ -188,6 +210,66 @@ describe("the rankings", () => {
     expect(stripOf(tour).place).toContain(String(rows[you]?.place));
   });
 
+  it("call every event what the calendar calls it, in the lines and in their sentences", () => {
+    // "Seaside Classic": without the article, and without the night or the day of a series.
+    const names = calendarIn(tour).map(({ kind, name }) => ({
+      kind,
+      name: name.replace(/^The /, "").replace(/:.*/, ""),
+    }));
+    const lists: readonly RankingName[] = [
+      "world",
+      "tour",
+      "floor",
+      "continental",
+      "challenge",
+      "next",
+    ];
+    /** What a line can be for that isn't an event. The School goes by its short name. */
+    const others = ["Circuit Card", "School, final stage"];
+    const seen = new Set<string>();
+    for (const list of lists) {
+      for (const { name, text, events } of cutsOf(list, (id) => rankingIn(tour, id))) {
+        const own = events.map((kind) => names.find((n) => n.kind === kind)?.name);
+        if (own.length === 0) expect(others).toContain(name);
+        else expect(name.split(", ")).toEqual(own);
+        // Everything with a capital in the middle of a sentence is a name.
+        const rest = [...names.map((n) => n.name), "Circuit Card", "World Ranking"].reduce(
+          (left, known) => left.replaceAll(known, ""),
+          text.slice(1),
+        );
+        expect(rest, text).not.toMatch(/[A-Z]/);
+        for (const kind of events) seen.add(kind);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(6);
+    const text = cutsOf("world", (id) => rankingIn(tour, id)).find((c) => c.after === 16)?.text;
+    expect(text).toBe("The top 16 are in the Seaside Classic and the Double-In.");
+  });
+
+  it("call every series what the calendar calls its events, on the tabs and everywhere else", () => {
+    const rows = [...automaticOf(tour), ...automaticOf(pub)].map((r) => r.name);
+    for (const kind of ["challenge", "next", "continental"] as const) {
+      // "Fledgling Series 7"
+      const first = calendarIn(tour).find((p) => p.kind === kind)?.name ?? "";
+      const name = first.replace(/ \d+$/, "");
+      expect(name).toMatch(/^\w+ (Series|Tour)$/);
+      const list = LISTS.find(({ id }) => id === kind);
+      expect(name.startsWith(`${list?.name} `)).toBe(true);
+      expect(list?.about).toContain(`The ${name}`);
+      if (kind !== "continental") expect(listName(kind)).toBe(name);
+      expect(rows).toContain(name);
+      if (kind === "challenge") {
+        expect(stripOf(pub).placeLabel).toBe(name);
+        expect(officeOf(pub).way?.text).toContain(`the ${name}, the tour without a card`);
+      }
+    }
+    expect(LISTS.find(({ id }) => id === "tour")?.about).toContain(
+      calendarIn(tour)
+        .find((p) => p.kind === "continental")
+        ?.name.replace(/ \d+$/, "") ?? "-",
+    );
+  });
+
   it("say what drops out, and how far it is to a line", () => {
     const { rows } = rankingOf(tour, "world");
     const first = pickOf(tour, "world", rows[0]?.person ?? 0);
@@ -223,6 +305,35 @@ describe("a match and what comes after it", () => {
 });
 
 describe("the pages of players", () => {
+  it("say what a beginner throws as the guess it is, until there has been a match", () => {
+    const beginner = { ...pub, career: pub.api.create(startingPlayer("nobody")) };
+    const said = (source: CareerSource) =>
+      playerOf(source, source.career.world.playerId ?? 0).figures.find(({ label }) =>
+        label.startsWith("Average"),
+      )?.value;
+    expect(said(beginner)).toMatch(/^about \d+$/);
+    expect(said(pub)).toMatch(/^\d+\.\d$/);
+    // A new season begins without a match, but not with a new player.
+    const january = { ...tour, career: { ...tour.career, matches: [] } };
+    expect(tour.career.history.length).toBeGreaterThan(0);
+    expect(said(january)).toMatch(/^\d+\.\d$/);
+    // The others have been at it for years.
+    const { opponent } = match.api.due(match.career) ?? {};
+    expect(playerOf(beginner, opponent?.id ?? 1).figures[0]?.value).toMatch(/^\d+\.\d$/);
+  });
+
+  it("guess the same before the very first match", () => {
+    let career = pub.api.create(startingPlayer("nobody"));
+    for (let i = 0; i < 20 && career.world.due === null; i++) career = pub.api.goOn(career);
+    expect(career.matches).toEqual([]);
+    const view = matchPreviewOf({ ...pub, career });
+    const [you, them] = [view?.you, view?.them].map(
+      (side) => side?.figures.find((f) => f.label === "Average lately")?.value,
+    );
+    expect(you).toMatch(/^about \d+$/);
+    expect(them).toMatch(/^\d+\.\d$/);
+  });
+
   it("open for everybody who is in a draw or a ranking", () => {
     for (const { id, first } of tour.career.world.people) {
       expect(playerOf(tour, id).name).toContain(first);

@@ -30,12 +30,14 @@ const GOOD = [27, 31, 36, 42, 46, 64, 81, 90, 94, 99, 101] as const;
 
 /**
  * The career of somebody who has thrown their last 30 legs themselves, fresh and calm, and throws as well
- * as skill 4 on professional.
+ * as skill 4 on professional, or with that share of its average.
  */
-export function practised(career: Career): Career {
+export function practised(career: Career, share = 1): Career {
   const attributes = playingAttributes(career);
   const overall = overallOf(attributes);
-  const average = GOOD[Math.round(overall / 10)] ?? 27;
+  const at = Math.min(GOOD.length - 2, Math.floor(overall / 10));
+  const [below = 27, above = 27] = GOOD.slice(at, at + 2);
+  const average = share * (below + (above - below) * (overall / 10 - at));
   const darts = Math.max(9, Math.round(1503 / average));
   // From one in ten with a starting hand to nearly one in two.
   const doubles = Math.max(2, Math.round(1 / (0.03 + 0.0045 * overall)));

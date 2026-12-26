@@ -6,10 +6,10 @@ import type { Activity, Belongings, DrillKind, Gains, TrainingSpeed } from "../t
 /**
  * How a player gets better, tired and fresh again.
  *
- * A training slot is worth a number of points that shrinks the better the player already is: from 80 on
- * a single point takes weeks. It goes by age, by the options, by the room and the coach, by how fresh
- * the player is, and by how well a drill went if it was played. Matches teach by the same rule, in what
- * they asked for.
+ * A training slot is worth a number of points that shrinks the better the player already is: a point at
+ * 90 takes six to seven times what it takes at the start. It goes by age, by the options, by the room and
+ * the coach, by how fresh the player is, and by how well a drill went if it was played. Matches teach by
+ * the same rule, in what they asked for.
  */
 
 /** What each drill trains. The shares add up to 1, so no drill is better than another as such. */
@@ -63,10 +63,54 @@ export const DRILL_TEXTS: Readonly<
   },
 });
 
-/** Points for one slot at 0, before anything else counts. */
-const POINTS_PER_SLOT = 3.6;
-/** How fast that shrinks on the way to 100. */
-const STEEPNESS = 1.25;
+/**
+ * Points for one slot at 0, before anything else counts. The two numbers here set the pace of a career.
+ *
+ * This is what comes of them, and of `DIFFICULTY_TABLE`, from
+ * `pnpm sim:careers table 10 <difficulty> <seed>` with the seeds one to six: the first season that ended
+ * with the card, in the top 64, 32 and 8 and as number 1, and the first with a big title and the World
+ * Championship. Two numbers are the earliest and the latest of the six careers. Where not all six got
+ * there within ten seasons, the brackets say how many did, and a dash is none. "Plain" is skill 3 as
+ * well, but keeps the first plan, adds the weekend opens and the Card School when the game points to
+ * them, and gives every message its first answer. The others plan well.
+ *
+ *     skill       card    top 64    top 32     top 8  number 1 big title     world
+ *
+ * Amateur:
+ *
+ *     2            3-5       4-5       4-5       5-6  6-10 (5)       4-8  5-10 (3)
+ *     plain          4         4         4         4       4-5         4       4-5
+ *     3              2         3         3         3       3-4         3         3
+ *     4              2       2-3       2-3       2-3       2-3       2-3       2-3
+ *     5            1-2         2         2         2       2-3         2         2
+ *
+ * Semi-pro:
+ *
+ *     2        4-7 (4)         -         -         -         -         -         -
+ *     plain        4-7       4-7       5-8  6-10 (5)         -  5-10 (5)     6 (1)
+ *     3            3-4       4-5       4-6       5-9   6-9 (2)       6-9  6-10 (3)
+ *     4            2-3         3       3-4       3-4       4-8       3-4      4-10
+ *     5              2       2-3         3         3       3-4       3-4       3-5
+ *
+ * Professional:
+ *
+ *     2          6 (1)         -         -         -         -         -         -
+ *     plain        5-7       6-8  7-10 (5)         -         -         -         -
+ *     3            3-6       5-8   6-8 (4)         -         -         -         -
+ *     4            3-4       3-4       4-5       4-6  5-10 (4)      4-10  5-10 (3)
+ *     5            2-3       3-4       3-4       4-5       5-9       4-5      5-10
+ *
+ * World class:
+ *
+ *     2              -         -         -         -         -         -         -
+ *     plain    7-9 (5)         -         -         -         -         -         -
+ *     3       5-10 (4)         -         -         -         -         -         -
+ *     4            3-6       4-6       7-8    10 (2)         -  9-10 (2)         -
+ *     5            3-4       3-5       4-6      5-10         -   4-8 (4)         -
+ */
+const POINTS_PER_SLOT = 2.2;
+/** How fast the points shrink on the way to 100. */
+const STEEPNESS = 0.9;
 
 export const TRAINING_SPEED: Readonly<Record<TrainingSpeed, number>> = Object.freeze({
   slow: 0.6,

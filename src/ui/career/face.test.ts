@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "../../core/rng";
-import { anyFace, faceFrom, faceText, lookOfPerson } from "./face";
+import { anyFace, type Face, faceFrom, faceText } from "./face";
+import { lookOfPerson } from "./person-face";
 
 const faces = (age: number) =>
   Array.from({ length: 300 }, (_, i) => anyFace(createRng(`face ${i}`), age));
@@ -35,8 +36,19 @@ describe("the faces of a career", () => {
     }
   });
 
+  it("have no wide eyes, wide grin, gapped teeth or red lips on dark skin, unless the player picks them", () => {
+    const dark = faces(30).filter(({ skin }) => ["bronze", "brown", "deep"].includes(skin));
+    expect(dark.length).toBeGreaterThan(60);
+    for (const { eyes, mouth } of dark) {
+      expect(eyes).not.toBe("wide");
+      expect(["grin", "gap", "beam", "lips", "hush"]).not.toContain(mouth);
+    }
+    const picked = faceText({ ...(dark[0] as Face), eyes: "wide" });
+    expect(faceFrom(picked).eyes).toBe("wide");
+  });
+
   it("belong to a person, not to a place in a list", () => {
-    const person = { id: 12, last: "Oakes", country: "ENG", age: 31 } as const;
+    const person = { id: 12, first: "Tom", last: "Oakes", country: "ENG", age: 31 } as const;
     expect(lookOfPerson({ ...person })).toEqual(lookOfPerson(person));
     expect(lookOfPerson({ ...person, id: 13 })).not.toEqual(lookOfPerson(person));
   });

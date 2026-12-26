@@ -24,7 +24,9 @@ const sit = (career: Career): DrillGame =>
     career,
     api: CAREER,
     pace: () => "instant",
+    unsaved: false,
     keep: () => ({ note: null }),
+    prove: () => null,
     onLeave: () => {},
   });
 const modelOf = (game: DrillGame) =>

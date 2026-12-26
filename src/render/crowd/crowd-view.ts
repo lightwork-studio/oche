@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createRng } from "../../core/rng";
 import { EYE_HEIGHT } from "../camera";
-import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE, type VenueId } from "../venue";
+import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE, type RoomId } from "../venue";
 import {
   CROWD_START,
   type CrowdMood,
@@ -18,6 +18,8 @@ import {
   type Headwear,
   headGeometry,
   headwearGeometry,
+  LEGS,
+  legsGeometry,
   pintGeometry,
   torsoGeometry,
   upperArmGeometry,
@@ -59,6 +61,8 @@ interface Person {
   readonly wears: Headwear | "nothing";
   /** Their number among those who wear the same. */
   readonly place: number;
+  /** Their number among those with legs, or null without. */
+  readonly legs: number | null;
 }
 
 /**
@@ -67,7 +71,7 @@ interface Person {
  * figure from the two lights its venue names (`seats.ts`), and dims with the room. `boardRadius` is
  * the board's outer edge in metres, which their hands keep clear of.
  */
-export function createCrowdView(id: VenueId, boardRadius: number): CrowdView {
+export function createCrowdView(id: RoomId, boardRadius: number): CrowdView {
   const { places, wears, clothes, rims, fanfare: style } = CROWDS[id];
   // Its own stream: who the crowd are never depends on the game, nor the game on them.
   const rng = createRng(`crowd:${id}`);
@@ -97,6 +101,7 @@ export function createCrowdView(id: VenueId, boardRadius: number): CrowdView {
   };
 
   const worn = new Map<Headwear, number>();
+  let standing = 0;
   const people = places.map((p, i): Person => {
     const drawn = wears[rng.int(0, wears.length - 1)] ?? "nothing";
     const on = p.wears ?? drawn;
@@ -111,6 +116,7 @@ export function createCrowdView(id: VenueId, boardRadius: number): CrowdView {
       reach: reachOf(p.x, p.size, stand, boardRadius + HANDS_CLEAR),
       wears: on,
       place,
+      legs: p.whole === true ? standing++ : null,
     };
   });
   const torsos = part(torsoGeometry(), people.length);
@@ -118,6 +124,7 @@ export function createCrowdView(id: VenueId, boardRadius: number): CrowdView {
   const uppers = part(upperArmGeometry(), people.length * 2);
   const forearms = part(forearmGeometry(), people.length * 2);
   const pints = part(pintGeometry(), people.length);
+  const legs = standing === 0 ? null : part(legsGeometry(), standing);
   const hats = new Map([...worn].map(([kind, n]) => [kind, part(headwearGeometry(kind), n)]));
 
   const cloth = new THREE.Color();
@@ -129,7 +136,8 @@ export function createCrowdView(id: VenueId, boardRadius: number): CrowdView {
     mesh.geometry.getAttribute("skin").setXYZ(index, colour.r, colour.g, colour.b);
   };
   people.forEach((person, i) => {
-    cloth.setHex(clothes[rng.int(0, clothes.length - 1)] ?? 0x444444);
+    const dealt = clothes[rng.int(0, clothes.length - 1)] ?? 0x444444;
+    cloth.setHex(places[i]?.clothes ?? dealt);
     cloth.multiplyScalar(0.8 + 0.4 * rng.next());
     // Skin and hair of every shade, all of them dark against the light.
     skin.setHSL(0.06, 0.35, 0.1 + 0.2 * rng.next());
@@ -139,6 +147,10 @@ export function createCrowdView(id: VenueId, boardRadius: number): CrowdView {
       uppers.setColorAt(i * 2 + arm, cloth);
       forearms.setColorAt(i * 2 + arm, cloth);
       bare(forearms, i * 2 + arm, skin);
+    }
+    if (person.legs !== null) {
+      legs?.setColorAt(person.legs, TROUSERS);
+      legs?.setMatrixAt(person.legs, standingAt(person));
     }
     pints.setColorAt(i, beer);
     bare(pints, i, foam);
@@ -179,6 +191,20 @@ export function createCrowdView(id: VenueId, boardRadius: number): CrowdView {
   // They are in their places from the start, for whoever looks at the room before it is shown.
   view.show(CROWD_AT_REST, { timeMs: 0, level: 1, reducedMotion: false });
   return view;
+}
+
+const TROUSERS = new THREE.Color(0x2b3038);
+/** How far over the floor a sole is, so that it doesn't lie in it. */
+const SOLE = 0.012;
+
+/** Where the legs go: under the hips, as long as it takes to reach the floor. They stay there. */
+function standingAt({ stand: [x, y, z], size, facing }: Person): THREE.Matrix4 {
+  const long = (y - LEGS.hips * size - SOLE) / (LEGS.feet - LEGS.hips);
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3(x, SOLE + LEGS.feet * long, z),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -facing),
+    new THREE.Vector3(size, long, size),
+  );
 }
 
 const HAIR: readonly Headwear[] = ["long-hair", "bun", "curls"];

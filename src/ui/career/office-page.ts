@@ -1,8 +1,11 @@
+import type { Career } from "../../core/career/types";
 import { button, el, text } from "../menu-parts";
 import {
   type MessageRow,
   type OfficeView,
   officeOf,
+  type TipView,
+  tipOf,
   usesOf,
   type WayView,
   type WeekRow,
@@ -21,13 +24,33 @@ const MESSAGES = 3;
 export const officePage: PageMaker<"office"> = (hands) => {
   const element = el("div", "career-office hud-scrolls career-fades", "career-office");
   const goOn = button("hud-action career-go", "career-go-on", "", () => hands.goOn());
+  /** What came of the open that was pointed to. It stays until the page is drawn anew. */
+  const said = line("", "career-tip-said", "career-tip-said");
+  said.setAttribute("role", "status");
+  const decide = (words: string, to: (career: Career) => Career): void => {
+    hands.change(to);
+    text(said, words);
+    said.hidden = false;
+    // The button that was pressed is gone.
+    goOn.focus();
+  };
   const draw = (): void => {
     const view = officeOf(hands.source());
+    text(said, "");
+    said.hidden = true;
+    const { tip } = view;
+    const open = tip === null ? noOpen(view) : openTip(hands, tip, decide);
+    const on = onward(hands, view, goOn);
+    // While it only stands there it is under the way on, and over it as the next thing to do.
+    const asks = tip !== null && tip.asks !== null;
+    goOn.classList.toggle("hud-action-quiet", asks);
+    if (asks) goOn.setAttribute("aria-describedby", TIP_TEXT);
+    else goOn.removeAttribute("aria-describedby");
     element.replaceChildren(
       box(
         "career-office-week",
         weekSheet(hands, view),
-        onward(hands, view, goOn),
+        ...(asks ? [open, said, on] : [on, open, said]),
         view.way === null ? "" : wayTo(view.way),
       ),
       box(
@@ -66,6 +89,95 @@ function weekSheet(hands: Hands, view: OfficeView): HTMLElement {
     fresh,
   );
   return sheet;
+}
+
+/** The IDs of what the tip says, for the buttons that belong to it. */
+const [TIP_NAME, TIP_TEXT] = ["career-tip-name", "career-tip-text"];
+
+/** The next open, on a line. Once it is the next thing to do it has a frame, and can be turned down. */
+function openTip(
+  hands: Hands,
+  tip: TipView,
+  decide: (words: string, to: (career: Career) => Career) => void,
+): HTMLElement {
+  const { api } = hands.source();
+  const { asks } = tip;
+  const part = el("section", "career-tip", "career-tip");
+  part.setAttribute("aria-label", "An open for you");
+  part.dataset.asks = String(asks !== null);
+  const enter = button(
+    asks === null ? "career-link" : "hud-action",
+    "career-tip-enter",
+    "Enter it",
+    () => decide(entered(tip), (c) => api.enter(c, tip.event)),
+  );
+  enter.id = "career-tip-enter";
+  enter.setAttribute("aria-labelledby", `${enter.id} ${TIP_NAME}`);
+  enter.setAttribute("aria-describedby", TIP_TEXT);
+  const name = text(el("span", "career-tip-name"), tip.name);
+  name.id = TIP_NAME;
+  const words = line(`${tip.text} ${tip.chance}`, "career-tip-text");
+  words.id = TIP_TEXT;
+  const actions = box("career-tip-actions", enter);
+  if (asks !== null) {
+    part.append(heading(asks));
+    actions.append(
+      button("career-link", "career-tip-no", "Not in this break", () =>
+        decide(TURNED_DOWN, (c) => api.turnDownOpens(c)),
+      ),
+    );
+  }
+  part.append(name, words, actions);
+  return part;
+}
+
+/** In its place, why there is none to enter. */
+function noOpen({ tooDear }: OfficeView): HTMLElement | string {
+  if (tooDear === null) return "";
+  return box("career-tip", line(tooDear, "career-tip-text", "career-too-dear"));
+}
+
+const TURNED_DOWN = "Fine. Nobody asks again before the league is back.";
+
+function entered({ name, price }: TipView): string {
+  return `You're in the ${name}. ${price} paid.`;
+}
+
+/**
+ * Asks about the open before the player plays on through the pub league's break. `playOn` goes on without
+ * one, which is remembered. False where there is nothing to ask.
+ */
+export function askOpen(hands: Hands, playOn: () => void): boolean {
+  const { career, api } = hands.source();
+  const tip = tipOf(hands.source());
+  if (tip === null || tip.asks === null) return false;
+  hands.ask({
+    title: tip.asks,
+    text: `You aren't entered for anything before then. You could enter the ${tip.name}. ${tip.text} ${tip.chance}`,
+    answers: [
+      {
+        id: "enter",
+        name: `Enter the ${tip.name}`,
+        also: tip.price,
+        pick: () => hands.change((c) => api.enter(c, tip.event)),
+      },
+      {
+        id: "all",
+        name: "Enter every open from now on",
+        text: "By itself, while there is money for it. The calendar has the switch.",
+        pick: () => hands.change((c) => api.setPlan(c, { enter: [...career.plan.enter, "open"] })),
+      },
+      {
+        id: "no",
+        name: "Play on without one",
+        text: "Nobody asks again before the league is back.",
+        pick() {
+          if (hands.change((c) => api.turnDownOpens(c))) playOn();
+        },
+      },
+    ],
+  });
+  return true;
 }
 
 /** From the pub to the tour, with the step the player is on. */

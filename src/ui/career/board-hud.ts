@@ -1,8 +1,8 @@
-import { bindingsRevision, isKey, keyLabel, padLabel } from "../../platform/bindings";
+import { bindingsRevision, isKey } from "../../platform/bindings";
 import { OPPONENT_PACES, type OpponentPace } from "../../platform/settings";
-import type { CareerGame } from "../../render/career-game";
+import type { CareerGame, WalkOnNow } from "../../render/career-game";
 import type { CalloutView } from "../../render/juice";
-import { hintOf, promptsOf } from "../controls-model";
+import { hintOf, promptsOf, skipHintOf } from "../controls-model";
 import { createFocusSystem } from "../focus";
 import type { Hud, HudOptions } from "../hud";
 import type { HudModel } from "../hud-model";
@@ -51,14 +51,28 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   // Under the board
   const call = el("div", "career-board-call", "callout");
   call.hidden = true;
+  call.setAttribute("role", "status");
   const line = el("div", "career-board-line", "career-board-line");
   line.hidden = true;
+  line.setAttribute("role", "status");
   const help = el("div", "hud-help", "help");
+
+  // The player walking on
+  const walkOn = el("div", "career-board-walk-on", "walk-on");
+  walkOn.hidden = true;
+  const walkOnNickname = el("div", "career-board-walk-on-nickname", "walk-on-nickname");
+  const walkOnName = el("div", "career-board-walk-on-name", "walk-on-name");
+  walkOn.append(walkOnNickname, walkOnName);
 
   // A break, and the end
   const cardBox = el("div", "hud-screen hud-menu career-board-break", "career-board-card");
   cardBox.hidden = true;
   cardBox.addEventListener("pointerdown", (e) => e.stopPropagation());
+  // Its button has the focus as it comes up. A key still held from the last dart, for a calm breath, doesn't
+  // press it as it is let go.
+  cardBox.addEventListener("keydown", (e) => {
+    if (e.repeat) e.preventDefault();
+  });
 
   // The menu
   const menu = overlay("pause-menu", "Match paused");
@@ -72,7 +86,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     const picked = pace.picked();
     if (picked !== undefined) settings.update({ opponentPace: picked });
   });
-  const resume = menuButton("resume", "Back to the oche", () => options.onResume?.());
+  const resume = menuButton("resume", "Back to the board", () => options.onResume?.());
   const openSettings = menuButton("pause-settings", "Settings", () => panel.open(), true);
   const away = menuButton(
     "career-board-leave",
@@ -84,8 +98,12 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     "career-board-simulate",
     "Simulate the rest",
     () =>
-      ask("Simulate the rest?", "It goes on from this dart, thrown for you.", "Simulate", () =>
-        game.simulate(),
+      ask(
+        simulate,
+        "Simulate the rest?",
+        "It goes on from this dart, thrown for you.",
+        "Simulate",
+        () => game.simulate(),
       ),
     true,
   );
@@ -93,7 +111,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     "career-board-give-up",
     "Give the match up",
     () =>
-      ask("Give the match up?", "Every leg still to play goes to them.", "Give it up", () =>
+      ask(giveUp, "Give the match up?", "Every leg still to play goes to them.", "Give it up", () =>
         game.giveUp(),
       ),
     true,
@@ -114,7 +132,19 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   veil.hidden = true;
   const prompts = el("div", "hud-prompts", "pad-prompts");
   prompts.hidden = true;
-  hud.append(pulse, corner, call, line, help, cardBox, menu.box, question.box, veil, prompts);
+  hud.append(
+    pulse,
+    corner,
+    walkOn,
+    call,
+    line,
+    help,
+    cardBox,
+    menu.box,
+    question.box,
+    veil,
+    prompts,
+  );
   root.append(hud);
 
   const panel = createSettingsPanel(hud, settings, window, {
@@ -129,7 +159,17 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   focus.add({ element: question.box, shown: () => !question.box.hidden });
   focus.add(panel.layer);
 
-  function ask(title: string, says: string, yes: string, onYes: () => void): void {
+  /** The button that asked the question. It has the focus again after a no. */
+  let asker: HTMLElement | null = null;
+
+  function ask(
+    from: HTMLElement,
+    title: string,
+    says: string,
+    yes: string,
+    onYes: () => void,
+  ): void {
+    asker = from;
     const stay = menuButton("career-board-no", "No", closeQuestion, true);
     question.card.replaceChildren(
       text(el("h2", "hud-result-title"), title),
@@ -144,8 +184,10 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     stay.focus();
   }
   function closeQuestion(): void {
+    if (question.box.hidden) return;
     question.box.hidden = true;
     question.card.replaceChildren();
+    if (!menu.box.hidden) asker?.focus();
   }
 
   /** One step back, and whether there was one. */
@@ -188,6 +230,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   let lastControls = "";
   let lastPulse = "";
 
+  const focusCard = (): void => cardBox.querySelector("button")?.focus();
   const showCard = (card: BoardCard | null): void => {
     cardBox.hidden = card === null;
     cardBox.dataset.kind = card?.kind ?? "";
@@ -217,9 +260,28 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       text(el("h2", "hud-result-title", "career-board-title"), card.title),
       text(el("div", "career-board-final hud-chalk", "career-board-final"), card.score),
       stats,
+      ...(card.problem === null
+        ? []
+        : [text(el("p", "hud-result-line", "career-board-card-problem"), card.problem)]),
       button("hud-action", "career-board-on", card.action, () => options.onResultAction()),
     );
     cardBox.replaceChildren(panelCard);
+    if (menu.box.hidden) focusCard();
+  };
+
+  let lastWalkOn = "";
+  const showWalkOn = (now: WalkOnNow | null): void => {
+    const share = now?.share.toFixed(2) ?? "";
+    if (share === lastWalkOn) return;
+    lastWalkOn = share;
+    walkOn.hidden = now === null;
+    corner.hidden = now !== null;
+    if (now === null) return;
+    text(walkOnName, now.name);
+    text(walkOnNickname, now.nickname === "" ? "" : `“${now.nickname}”`);
+    walkOnNickname.hidden = now.nickname === "";
+    walkOn.style.setProperty("--in", share);
+    walkOn.style.setProperty("--colour", now.colour);
   };
 
   return {
@@ -233,8 +295,16 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
         pulse.hidden = strength === 0;
         pulse.style.setProperty("--pulse", beat);
       }
+      showWalkOn(now.walkOn);
       const paused = now.paused && !now.held;
-      const key = JSON.stringify([{ ...next, pulse: 0 }, paused, now.held, now.problem, now.lost]);
+      const key = JSON.stringify([
+        { ...next, pulse: 0 },
+        now.walkOn !== null,
+        paused,
+        now.held,
+        now.problem,
+        now.lost,
+      ]);
       if (key === last) return;
       last = key;
       if (JSON.stringify(next.card) !== JSON.stringify(shown?.card ?? null)) showCard(next.card);
@@ -260,10 +330,11 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       text(route, next.checkout?.join("  ") ?? "");
       seconds.hidden = next.seconds === null;
       text(seconds, next.seconds === null ? "" : `${next.seconds} s left`);
-      line.hidden = next.line === null || !call.hidden;
-      text(line, next.line ?? "");
+      line.hidden = next.line === null || !call.hidden || now.walkOn !== null;
+      if (line.textContent !== (next.line ?? "")) text(line, next.line ?? "");
       if (!paused) closeQuestion();
       const opened = paused && menu.box.hidden;
+      const closed = !paused && !menu.box.hidden;
       menu.box.hidden = !paused;
       text(
         problem,
@@ -272,6 +343,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
           : (now.problem ?? "The match is kept. You can leave and come back to it."),
       );
       if (opened) (document.activeElement as HTMLElement | null)?.blur?.();
+      if (closed && !cardBox.hidden) focusCard();
       veil.hidden = !now.held;
     },
     callout(view: CalloutView | null) {
@@ -284,8 +356,16 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       const card = shown?.card ?? null;
       call.hidden = view === null || card !== null;
       line.hidden = shown?.line == null || !call.hidden;
-      if (view === null) return;
-      text(call, view.text);
+      if (view === null) {
+        // So that the same score again is said again.
+        text(call, "");
+        return;
+      }
+      if (call.textContent !== view.text) {
+        // Read out: the player's own visits, and of the opponent's only what ends something.
+        call.setAttribute("aria-live", view.you || view.tone !== "treble" ? "polite" : "off");
+        text(call, view.text);
+      }
       call.dataset.tone = view.tone;
       call.dataset.you = String(view.you);
       call.style.setProperty("--in", (view.enter * (1 - view.leave)).toFixed(2));
@@ -303,13 +383,8 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
           ? promptsOf(view.pad, { back, pages: panel.isOpen() })
           : [];
       const hint = hintOf(view);
-      const press = gamepad
-        ? padLabel("throw", view.pad)
-        : view.scheme === "click"
-          ? "Click"
-          : keyLabel("throw");
       const skip = shown?.canSkip === true && hint.about === null;
-      const says = skip ? `${press} to skip` : waits ? "" : hint.text;
+      const says = skip ? skipHintOf(view) : waits ? "" : hint.text;
       const key = JSON.stringify([
         view.device,
         view.pad,

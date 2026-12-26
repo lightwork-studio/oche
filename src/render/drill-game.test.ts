@@ -1,11 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { countOf, resultOfDrill } from "../core/career/drills/drill";
 import { CAREER } from "../core/career/game";
+import { evenAttributes } from "../core/career/player/attributes";
 import { newPlayer } from "../core/career/testing/careers";
 import { pointAt } from "../core/career/testing/drilling";
 import { type Career, DRILLS, type DrillKind } from "../core/career/types";
 import type { PlayEvent } from "../core/play/play";
+import { LEAVE_WAIT_MS, onLeave } from "../platform/leaving";
 import type { OpponentPace } from "../platform/settings";
+import { PRESS_GUARD_MS } from "./career-game";
 import { createDrillGame, type DrillGame } from "./drill-game";
 import { cuesFor } from "./juice";
 
@@ -24,28 +27,45 @@ interface Table {
   readonly game: DrillGame;
   readonly kept: Career[];
   readonly page: EventTarget & { hidden: boolean };
+  /** How long each save as the page was left could still take. */
+  readonly haste: number[];
   left: Career | null;
+  /** What was said as it was left. */
+  note: string | null;
 }
 
 function sitDown(
   career: Career,
-  answer: { readonly note?: string | null; readonly career?: Career } = {},
+  answer: {
+    readonly note?: string | null;
+    readonly career?: Career;
+    /** What reading a save back says is wrong. */
+    readonly unproven?: string | null;
+  } = {},
   pace: OpponentPace = "normal",
+  unsaved = false,
+  page = Object.assign(new EventTarget(), { hidden: false }),
 ): Table {
-  const page = Object.assign(new EventTarget(), { hidden: false });
   const kept: Career[] = [];
-  const table = { kept, page, left: null } as unknown as { -readonly [K in keyof Table]: Table[K] };
+  const haste: number[] = [];
+  const table = { kept, page, haste, left: null, note: null } as unknown as {
+    -readonly [K in keyof Table]: Table[K];
+  };
   table.game = createDrillGame({
     career,
     api: CAREER,
     page: { events: page, hidden: () => page.hidden },
     pace: () => pace,
-    keep(next) {
+    unsaved,
+    keep(next, leftMs) {
       kept.push(next);
+      if (leftMs !== undefined) haste.push(leftMs());
       return { note: null, ...answer };
     },
-    onLeave: (next) => {
+    prove: () => answer.unproven ?? null,
+    onLeave: (next, note) => {
       table.left = next;
+      table.note = note;
     },
   });
   return table;
@@ -137,7 +157,9 @@ describe("stopping", () => {
   });
 
   it("never has more than three darts to throw again, also after a finish or a bust", () => {
-    const { game, kept } = sitDown(atBoard("one-two-one"));
+    // Somebody good enough to finish from 121 with the first or second dart of a visit now and then.
+    const good = { ...planned("one-two-one"), attributes: evenAttributes(70) };
+    const { game, kept } = sitDown(CAREER.startDrill(good, 0));
     let [saves, since, most] = [0, 0, 0];
     play(
       game,
@@ -186,6 +208,40 @@ describe("stopping", () => {
     expect(kept.at(-1)?.week.done).toHaveLength(1);
   });
 
+  it("saves a drill it was given unsaved, before the settings and within the time there is", () => {
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    const keptBefore: number[] = [];
+    // They ask first, and still come after it.
+    const stay = onLeave(page, "settings", () => keptBefore.push(table.kept.length));
+    const table = sitDown(atBoard("pressure"), {}, "normal", true, page);
+    page.dispatchEvent(new Event("pagehide"));
+    stay();
+    expect(keptBefore).toEqual([1]);
+    expect(table.haste).toHaveLength(1);
+    expect(table.haste[0]).toBeLessThanOrEqual(LEAVE_WAIT_MS);
+    table.game.dispose?.();
+    page.dispatchEvent(new Event("pagehide"));
+    expect(table.kept).toHaveLength(1);
+  });
+
+  it("tells of a save that can't be read back, and tries again", () => {
+    const answer: { unproven: string | null } = { unproven: null };
+    const table = sitDown(atBoard("pressure"), answer);
+    const { game, kept, page } = table;
+    answer.unproven = "it can't be read back";
+    game.pause?.();
+    expect(game.now().problem).toBe("it can't be read back");
+    const tried = kept.length;
+    answer.unproven = null;
+    page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(tried + 1);
+    expect(game.now().problem).toBeNull();
+    // Also of the last one before the office.
+    answer.unproven = "it can't be read back";
+    game.leave();
+    expect(table.note).toBe("it can't be read back");
+  });
+
   it("keeps the drill with the last dart of a visit, as it leaves the hand", () => {
     const { game, kept } = sitDown(atBoard("hundred-at-twenty"));
     play(game, (g) => g.state.darts.length === 3);
@@ -205,6 +261,21 @@ describe("stopping", () => {
     const back = sitDown(kept.at(-1) as Career).game;
     expect(countOf(back.now().drill)).toEqual(countOf(game.now().drill));
     expect(back.state).toEqual(game.state);
+  });
+
+  it("says that a press which brings the next darts is spent, and no other one is", () => {
+    const { game } = sitDown(atBoard("pressure"));
+    const press = { aim: null, breathe: false, throw: false, pressed: true };
+    game.step(press, DT);
+    expect(game.pressSpent).toBe(false);
+    play(game, (g) => g.now().canSkip);
+    for (let ms = 0; ms < PRESS_GUARD_MS; ms += DT) game.step({ ...press, pressed: false }, DT);
+    expect(game.now().canSkip).toBe(true);
+    game.step(press, DT);
+    expect(game.pressSpent).toBe(true);
+    expect(game.state.darts).toHaveLength(0);
+    game.step(press, DT);
+    expect(game.pressSpent).toBe(false);
   });
 
   it("goes on to the same end, however often it is left and come back to", () => {

@@ -24,17 +24,26 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
           "hud-action hud-action-quiet career-buy",
           `career-buy-${i}`,
           offer.button,
-          () => hands.change((c) => hands.source().api.buy(c, offer.purchase)),
+          () => {
+            if (offer.can) hands.change((c) => hands.source().api.buy(c, offer.purchase));
+          },
         );
-        b.disabled = !offer.can;
+        // It keeps the focus, so that all of the list can be read with the keys.
+        if (!offer.can) b.setAttribute("aria-disabled", "true");
+        // "Hire" alone says neither whom, nor for what, nor why not.
+        const id = (part: string): string => `career-offer-${i}-${part}`;
+        b.setAttribute("aria-label", offer.label);
+        b.setAttribute("aria-describedby", `${id("price")} ${id("text")}`);
         const item = el("div", "career-offer", `career-offer-${i}`);
+        const part = (name: string, words: string): HTMLElement => {
+          const span = text(el("span", `career-offer-${name}`), words);
+          span.id = id(name);
+          return span;
+        };
         item.append(
           text(el("span", "career-offer-name"), offer.name),
-          text(el("span", "career-offer-price"), offer.price),
-          text(
-            el("span", "career-offer-text"),
-            offer.why === "" ? offer.text : `${offer.text} ${offer.why}`,
-          ),
+          part("price", offer.price),
+          part("text", offer.why === "" ? offer.text : `${offer.text} ${offer.why}`),
           b,
         );
         offers.append(item);
@@ -47,7 +56,7 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
             heading("The account"),
             text(el("span", "career-big", "career-account"), view.balance),
           ),
-          ...(view.debt === null ? [] : [line(view.debt, "career-problem", "career-debt")]),
+          ...(view.debt === null ? [] : [line(view.debt, "career-debt", "career-debt")]),
           line(view.line),
           pages,
         ),

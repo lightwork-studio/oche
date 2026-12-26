@@ -76,6 +76,38 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./venues")).venueLeg("league-final"),
   },
   {
+    name: "venue-sports-hall",
+    description:
+      "A leg in the sports hall: the partition, the foam mats, the other boards and the referee's desk.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("sports-hall"),
+  },
+  {
+    name: "venue-stage-tour",
+    description:
+      "A leg on the big stage as most of the tour's events have it: royal blue and brass.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("stage-tour"),
+  },
+  {
+    name: "venue-stage-thursday",
+    description: "A leg on the big stage on a league night: violet, with neon chevrons.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("stage-thursday"),
+  },
+  {
+    name: "venue-stage-seaside",
+    description: "A leg on the big stage by the sea: a shell, the pier and the waves.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("stage-seaside"),
+  },
+  {
+    name: "venue-stage-world",
+    description: "A leg on the big stage at the World Championship: green and gold, with a laurel.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("stage-world"),
+  },
+  {
     name: "throw-aim",
     description: "Aiming at the treble 20, with the reticle swayed off the aim point.",
     shotAtMs: 1500,
@@ -647,6 +679,16 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./store/art")).storeArt(),
   },
   {
+    name: "career-faces",
+    description: "The 128 faces of a floor event's field. No game behind them.",
+    load: async () => (await import("./career/faces")).field(),
+  },
+  {
+    name: "career-faces-ageing",
+    description: "Five people of the tour from 18 to 74, a row for each. No game behind them.",
+    load: async () => (await import("./career/faces")).ageing(),
+  },
+  {
     name: "career-tournament",
     description:
       "A whole Floor Event of a real career, from the page before its first match: played, joined or simulated, and kept in the page's storage.",
@@ -687,6 +729,14 @@ export const scenarios: readonly Scenario[] = [
         hand: 60,
         legs: "decider",
       }),
+  },
+  {
+    name: "career-walk-on",
+    description:
+      "The player walks on to the big stage in their own colour, and the match begins. The seed names the event: world, seaside, tour or thursday.",
+    shotSeeds: ["world"],
+    shotAtMs: 2600,
+    load: async () => (await import("./career/walk-on")).walkOn(),
   },
   {
     name: "career-sets",
@@ -741,9 +791,37 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./career/scenes")).careerAt("pub"),
   },
   {
+    name: "career-last-night",
+    description:
+      "The office with the pub league's last match before its break due, and nothing entered after it.",
+    load: async () => (await import("./career/scenes")).careerAt("last-night"),
+  },
+  {
+    name: "career-break",
+    description:
+      "The office once the pub league rests, with nothing entered: the next open is the thing to do.",
+    load: async () => (await import("./career/scenes")).careerAt("break"),
+  },
+  {
+    name: "career-broke",
+    description:
+      "The office in the same break with a debt: it says what the next open costs, and offers none.",
+    load: async () => (await import("./career/scenes")).careerAt("broke"),
+  },
+  {
+    name: "career-opens",
+    description: "The messages, with the landlord asking whether to enter the weekend opens.",
+    load: async () => (await import("./career/scenes")).careerAt("opens", { kind: "messages" }),
+  },
+  {
     name: "career-asks",
     description: "The messages, with an offer that waits for an answer.",
     load: async () => (await import("./career/scenes")).careerAt("asks", { kind: "messages" }),
+  },
+  {
+    name: "career-card",
+    description: "The messages, with the letter about a card just won, which asks what to enter.",
+    load: async () => (await import("./career/scenes")).careerAt("card", { kind: "messages" }),
   },
   {
     name: "career-calendar",
@@ -762,6 +840,12 @@ export const scenarios: readonly Scenario[] = [
       "The draw of a Floor Event being played, as a tree of 128, at the player's section.",
     load: async () =>
       (await import("./career/scenes")).careerAt("match", { kind: "draw", event: "3:floor-07" }),
+  },
+  {
+    name: "career-draw-names",
+    description: "The same draw with the longest name there can be on every line of it.",
+    load: async () =>
+      (await import("./career/scenes")).careerAt("names", { kind: "draw", event: "3:floor-07" }),
   },
   {
     name: "career-match",
@@ -800,6 +884,11 @@ export const scenarios: readonly Scenario[] = [
     name: "career-money",
     description: "The money: the account, who pays, and what it buys.",
     load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "money" }),
+  },
+  {
+    name: "career-owing",
+    description: "The money with nothing in the account, and a debt.",
+    load: async () => (await import("./career/scenes")).careerAt("owing", { kind: "money" }),
   },
 ];
 

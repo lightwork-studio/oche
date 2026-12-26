@@ -1,5 +1,6 @@
 import { countOf, restoreDrill, snapshotDrill, stepDrill } from "../../core/career/drills/drill";
 import { CAREER } from "../../core/career/game";
+import { evenAttributes } from "../../core/career/player/attributes";
 import { STEP_MS, steady } from "../../core/career/testing/drilling";
 import { type Career, DRILLS, type DrillKind } from "../../core/career/types";
 import { memorySaveStorage } from "../../platform/save-slot";
@@ -11,7 +12,9 @@ import { sampleCareer } from "./sample";
 /** A career in the plan of its week, with `drill` in the first slot. The seed deals its chance. */
 export function withDrill(drill: DrillKind, seed: string): Career {
   const sample = sampleCareer("tour");
-  const career = { ...sample, world: { ...sample.world, seed, entries: [] } };
+  // Somebody with something left to learn from every drill.
+  const attributes = evenAttributes(80);
+  const career = { ...sample, attributes, world: { ...sample.world, seed, entries: [] } };
   const free = CAREER.setPlan(career, { enter: [], thisWeek: null });
   return CAREER.setSlot(free, 0, { do: "train", drill }, "week");
 }

@@ -1,6 +1,5 @@
 import { CAREER, TOUR } from "../../core/career/game";
 import type { Career } from "../../core/career/types";
-import { careerSaves } from "../../platform/career-save";
 import { desktopBridge } from "../../platform/desktop";
 import type { SaveStorage } from "../../platform/save-slot";
 import { OPPONENT_PACES } from "../../platform/settings";
@@ -11,9 +10,9 @@ import { ocheScene } from "../../render/throw-scene";
 import type { SceneFactory } from "../../render/view";
 import { createBoardHud } from "./board-hud";
 import { createCareerScene } from "./career-scene";
-import type { DeskOptions, Opening } from "./desk";
+import type { DeskOptions } from "./desk";
 import { createDrillHud } from "./drill-hud";
-import { type Kept, keepIn, noteOf, troubleOf } from "./keeper";
+import { boardKeeping, keepCareer } from "./keeping";
 import type { Page } from "./page";
 
 export interface SavedCareerOptions extends Pick<DeskOptions, "onQuit"> {
@@ -34,46 +33,43 @@ export function createSavedCareer(
 ): SceneFactory {
   return (ctx) => {
     const { onQuit, begin, atBoard = false } = options;
-    const saves = careerSaves(storage);
-    /** What is saved now. The office and the board share it, as either may be left with something that isn't. */
-    let saved: Career | null = null;
-    /** Whether what isn't saved is somebody new, who may take the place of the one before. */
-    let anew = false;
-    const open = (): Opening => {
-      const found = saves.load();
-      saved = found.status === "loaded" ? found.value : null;
-      return { career: saved, note: noteOf(found), trouble: troubleOf(found) };
-    };
-    const keep = (career: Career, fresh: boolean): Kept => {
-      anew ||= fresh;
-      const kept = keepIn(saves, career, anew);
-      if (kept.saved) {
-        saved = kept.career ?? career;
-        anew = false;
-      }
-      return kept;
-    };
-    const opening = open();
+    const keeping = keepCareer(storage);
+    const opening = keeping.open();
     const from = opening.career ?? (opening.trouble === null ? (begin?.() ?? null) : null);
+    /** The match that was at the board last, by its seed. The player walks on to each only once. */
+    let begun = from?.match?.snapshot.rng.seed ?? null;
     return switchScenes((go) => {
-      const office = (career: Career | null, page: Page, note: string | null): SceneFactory =>
-        createCareerScene({
+      const office = (
+        career: Career | null,
+        page: Page,
+        note: string | null,
+        refused: Career | null,
+      ): SceneFactory => {
+        const behind = keeping.behind(career);
+        return createCareerScene({
           api: CAREER,
           tour: TOUR,
           career,
           page,
           note,
+          refused,
           trouble: career === null ? opening.trouble : null,
-          reopen: open,
-          keep,
-          ...(career === saved ? {} : { saved: anew ? null : saved }),
+          reopen: keeping.open,
+          keep: (next, fresh, leftMs) =>
+            keeping.keep(next, leftMs === undefined ? { fresh } : { fresh, later: true, leftMs }),
+          ...(behind === undefined ? {} : { saved: behind }),
           onMatch: (next) => go(board(next)),
           onDrill: (next) => go(drill(next)),
           ...(onQuit === undefined ? {} : { onQuit }),
         });
+      };
       const board =
         (career: Career): SceneFactory =>
         (at) => {
+          const seed = career.match?.snapshot.rng.seed ?? null;
+          const isNew = seed !== begun;
+          begun = seed;
+          const { refused, ...kept } = boardKeeping(keeping, career);
           const game = createCareerGame({
             career,
             api: CAREER,
@@ -82,19 +78,18 @@ export function createSavedCareer(
               hidden: () => document.visibilityState === "hidden",
               reloads: desktopBridge(window) === null,
             },
-            keep: (next) => keep(next, false),
-            prove: () => {
-              saves.prove();
-            },
+            ...kept,
             pace: () => at.settings.get().opponentPace ?? OPPONENT_PACES[0],
-            onDone: (next, note) => go(office(next, { kind: "match-result" }, note)),
-            onLeave: (next, note) => go(office(next, waitingPage(next), note)),
+            walksOn: () => isNew && !at.settings.reducedMotion(),
+            onDone: (next, note) => go(office(next, { kind: "match-result" }, note, null)),
+            onLeave: (next, note) => go(office(next, waitingPage(next), note, refused())),
           });
           return ocheScene(at, game, { hud: (root, hud) => createBoardHud(root, hud, game) });
         };
       const drill =
         (career: Career): SceneFactory =>
         (at) => {
+          const { refused, ...kept } = boardKeeping(keeping, career);
           const game = createDrillGame({
             career,
             api: CAREER,
@@ -103,18 +98,15 @@ export function createSavedCareer(
               hidden: () => document.visibilityState === "hidden",
               reloads: desktopBridge(window) === null,
             },
-            keep: (next) => keep(next, false),
-            prove: () => {
-              saves.prove();
-            },
+            ...kept,
             pace: () => at.settings.get().opponentPace ?? OPPONENT_PACES[0],
-            onLeave: (next, note) => go(office(next, waitingPage(next), note)),
+            onLeave: (next, note) => go(office(next, waitingPage(next), note, refused())),
           });
           return ocheScene(at, game, { hud: (root, hud) => createDrillHud(root, hud, game) });
         };
       if (atBoard && from !== null && from.match !== null) return board(from);
       if (atBoard && from !== null && from.drill !== null) return drill(from);
-      return office(from, waitingPage(from), opening.note);
+      return office(from, waitingPage(from), opening.note, null);
     })(ctx);
   };
 }

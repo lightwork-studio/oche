@@ -87,7 +87,7 @@ export type SaveResult =
 
 export interface SaveSlot<T> {
   readonly name: string;
-  /** Whether saves are refused, because the slot holds a newer game's save. */
+  /** Whether saves are refused, because the last load or save found a newer game's save. */
   readonly readOnly: boolean;
   /** Whether saves are refused, because the last load found a save it couldn't read yet. */
   readonly locked: boolean;
@@ -150,7 +150,10 @@ export function createSaveSlot<T>(
   let known: string | null = null;
   /** The text the save had when this slot last read or wrote it, whether it could be used or not. */
   let seen: string | null = null;
-  /** What this slot last wrote to the backup. */
+  /**
+   * What this slot wrote to the backup for a save that failed after it. Once one is made, or after a load,
+   * another window may have written there.
+   */
   let backedUp: string | null = null;
   let readOnly = false;
   let locked = false;
@@ -207,6 +210,13 @@ export function createSaveSlot<T>(
     locked = problems.length > failures;
     return locked ? null : { text };
   };
+  /** Takes note of `text` as the save that is there now. */
+  const stored = (text: string): SaveResult => {
+    known = text;
+    seen = text;
+    backedUp = null;
+    return { ok: true };
+  };
   const newer = (file: string, message: string, problems: string[]): LoadResult<T> => {
     readOnly = true;
     problems.push(`${file}: ${message}`);
@@ -223,6 +233,10 @@ export function createSaveSlot<T>(
     },
     load(hurry) {
       haste = sharedHaste(hurry);
+      backedUp = null;
+      // A newer save that is still there sets it again. One that is only in the backup now, behind a save that
+      // can be read, gives way to the next save, as it does in a slot opened anew.
+      readOnly = false;
       const problems: string[] = [];
       let kept = true;
       const save = open(files.save, problems);
@@ -235,6 +249,8 @@ export function createSaveSlot<T>(
           known = latest;
           return { status: "loaded", from: "save", value: decoded.value, problems };
         }
+        // It may be what this slot wrote, which `check` let through. It must not become the backup.
+        known = null;
         if (decoded.newer) return newer(files.save, decoded.message, problems);
         problems.push(`${files.save}: ${decoded.message}`);
         kept = keepCorrupt(latest, problems);
@@ -289,11 +305,7 @@ export function createSaveSlot<T>(
         return { ok: false, reason: "storage", message: problems.join("; ") };
       }
       // The same text again: the backup keeps the save before it.
-      if (previous === text) {
-        known = text;
-        seen = text;
-        return { ok: true };
-      }
+      if (previous === text) return stored(text);
       if (previous !== null) {
         const decoded = previous === known ? null : tryDecode(previous);
         if (decoded !== null && !decoded.ok) {
@@ -305,8 +317,8 @@ export function createSaveSlot<T>(
           keepCorrupt(previous, []);
         } else {
           // When the last try wrote the backup but not the save, the backup is right already, and
-          // the whole wait is left for the save.
-          if (backedUp !== previous) {
+          // the whole wait is left for the save. Unless another window has saved in between.
+          if (backedUp !== previous || read(files.backup, []) !== previous) {
             const failed = write(files.backup, previous);
             if (failed !== null) return { ok: false, reason: "storage", message: failed };
             backedUp = previous;
@@ -315,9 +327,7 @@ export function createSaveSlot<T>(
       }
       const failed = write(files.save, text);
       if (failed !== null) return { ok: false, reason: "storage", message: failed };
-      known = text;
-      seen = text;
-      return { ok: true };
+      return stored(text);
     },
   };
 }

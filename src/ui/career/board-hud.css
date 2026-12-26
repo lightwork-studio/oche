@@ -39,6 +39,12 @@
   white-space: nowrap;
 }
 
+/* The final of the longest event has more to say than fits a line. */
+.career-board-round {
+  text-wrap: balance;
+  white-space: normal;
+}
+
 .career-board-rows {
   display: grid;
   grid-template-columns: auto 1.5em calc(40 * var(--u)) calc(44 * var(--u));
@@ -271,9 +277,49 @@
     bottom: calc(40 * var(--u));
   }
 
+  /* Over the scoreboard, whatever size its writing has: two rows, and the lines over and under them. */
   .career-board-call,
   .career-board-line {
-    bottom: calc(150 * var(--u));
+    --lines: 2.4;
+    bottom: calc(69 * var(--u) + 2.3 * var(--kit-text-xl) + var(--lines) * var(--kit-text-2xs));
     max-width: calc(100% - 40 * var(--u));
   }
+
+  .career-board[data-sets="true"] :is(.career-board-call, .career-board-line) {
+    --lines: 4.7;
+  }
+}
+
+/* The player walking on: their name low over the stage, with a bar in their colour. */
+.career-board-corner[hidden],
+.career-board-walk-on[hidden] {
+  display: none;
+}
+
+.career-board-walk-on {
+  position: absolute;
+  bottom: calc(64 * var(--u));
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 80 * var(--u));
+  padding: calc(10 * var(--u)) calc(44 * var(--u)) calc(12 * var(--u));
+  border-radius: var(--kit-radius-m);
+  border-bottom: calc(6 * var(--u)) solid var(--colour, var(--kit-brass));
+  background: var(--kit-panel);
+  color: var(--kit-ink);
+  text-align: center;
+  opacity: var(--in, 1);
+  transform: translate(-50%, calc((1 - var(--in, 1)) * 18 * var(--u)));
+}
+
+.career-board-walk-on-name {
+  font: 400 calc(46 * var(--u)) / 1.1 var(--kit-font-sign);
+  letter-spacing: 0.03em;
+  overflow-wrap: anywhere;
+}
+
+.career-board-walk-on-nickname {
+  color: var(--kit-brass);
+  font-size: var(--kit-text-l);
+  font-weight: 600;
 }

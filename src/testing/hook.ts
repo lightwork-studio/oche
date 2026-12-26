@@ -10,7 +10,7 @@ import type { BanterView } from "../render/banter";
 import type { ClockMode } from "../render/loop";
 import type { MomentsSummary } from "../render/moments";
 import type { ShowSummary } from "../render/throw-show";
-import type { VenueId } from "../render/venue";
+import type { RoomId } from "../render/venue";
 import type { JuiceSummary, RunView } from "../render/view";
 import type { HudModel } from "../ui/hud-model";
 import type { AudioMeasure, AudioRequest } from "./audio-lab";
@@ -82,7 +82,7 @@ export interface TestState {
   /** The device the player used last, how they throw and how it went. Null in scenes without a game. */
   readonly controls: ControlsView | null;
   /** The venue on stage, as last drawn. Null in scenes without one. */
-  readonly venue: VenueId | null;
+  readonly venue: RoomId | null;
   /**
    * The leg at the oche: the phase, whose visit it is, scores, the visit, the checkout route, the
    * visit timer, the aim and reticle, the breath, the darts in the board with where they landed

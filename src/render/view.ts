@@ -16,7 +16,7 @@ import type { HudModel, HudNoticeKind } from "../ui/hud-model";
 import type { BanterView } from "./banter";
 import type { MomentsSummary } from "./moments";
 import type { ShowSummary } from "./throw-show";
-import type { VenueId } from "./venue";
+import type { RoomId } from "./venue";
 
 /**
  * What the frame loop drives. A view owns its renderer and scene graph. It keeps all motion in
@@ -58,7 +58,7 @@ export interface SceneView {
    */
   viewportToBoard?(point: { x: number; y: number }): Vec2 | null;
   /** The venue on stage, as last drawn, for the test hook. Scenes without one leave it out. */
-  venue?(): VenueId;
+  venue?(): RoomId;
   /** The leg being played, for the test hook. Scenes without a game leave it out. */
   play?(): PlaySummary;
   /** What the player plays with, and how their last flick went. Scenes without a game leave it out. */

@@ -56,6 +56,8 @@ export function careerManager(api: CareerApi, options: ManagerOptions = {}): Man
           const { id, cause } = waits.message;
           const answers = {
             invitation: "go",
+            // It plans the opens by itself (`planned`), and `quietly` has none.
+            "opens-ready": "later",
             school: worthSchool(api, career) ? "go" : "stay",
             "sponsor-offer": "sign",
             "card-won": "tour",
@@ -76,21 +78,28 @@ export function careerManager(api: CareerApi, options: ManagerOptions = {}): Man
 /**
  * Somebody who makes ordinary choices and thinks about none of them twice: the plan stays what the career
  * began with, every question gets the answer that comes first, and money goes wherever it is asked for.
- * The one thing they do themselves is to put the School in the plan once it has written.
+ * So they play the opens once the inbox asks about them. What they do themselves is to plan the School
+ * once it has written. An `untouched` plan gets neither.
  */
-export function plainManager(api: CareerApi, options: ManagerOptions = {}): Manager {
+export function plainManager(
+  api: CareerApi,
+  options: ManagerOptions & { readonly untouched?: boolean } = {},
+): Manager {
   const { step } = careerManager(api, options);
   return {
     step(career) {
       const waits = api.waiting(career);
       if (waits.kind === "message") {
+        const { id, cause } = waits.message;
+        if (options.untouched && cause.type === "opens-ready") return step(career);
         const [first] = api.viewMessage(career, waits.message).choices;
-        return api.answer(career, waits.message.id, first?.id ?? "");
+        return api.answer(career, id, first?.id ?? "");
       }
       if (waits.kind !== "week") return step(career);
+      if (options.untouched || career.week.stage !== "plan") return api.goOn(career);
       const { enter } = career.plan;
       const knows = career.messages.some((m) => m.cause.type === "school-ahead");
-      return knows && !enter.includes("school-first") && career.week.stage === "plan"
+      return knows && !enter.includes("school-first")
         ? api.setPlan(career, { enter: [...enter, "school-first"] })
         : api.goOn(career);
     },

@@ -41,8 +41,11 @@ export interface PageView {
 /** What a page can do. */
 export interface Hands {
   source(): CareerSource;
-  /** Changes the career, keeps it and draws everything that shows it. */
-  change(to: (career: Career) => Career): void;
+  /**
+   * Changes the career, keeps it and draws everything that shows it. False if another window has gone on with
+   * it: then that one is on show, without the change, and nothing goes on from here.
+   */
+  change(to: (career: Career) => Career): boolean;
   go(page: Page): void;
   back(): void;
   /** The way on, from wherever the career waits. */
@@ -51,7 +54,7 @@ export interface Hands {
   takeOn(mode: MatchMode): void;
   /** Goes to the board with the drill of a slot, or with the one that has begun. */
   practise(slot: number, partner?: PersonId): void;
-  /** Plays on to the next tournament. */
+  /** Plays on to the next tournament, and asks about an open first where there is none for long. */
   skip(): void;
   /** Leaves this career for a new player. The old one is there until the new one begins. */
   startAnew(): void;

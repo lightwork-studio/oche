@@ -8,14 +8,15 @@ export type EventKind =
   | "pub"
   /** Weekend open: anybody without a card. */
   | "open"
-  /** Challenge Series, for those without a card. */
+  /** Chalkboard Series, for those without a card. */
   | "challenge"
-  /** Next Series, up to age 24. */
+  /** Fledgling Series, up to age 24. */
   | "next"
   /** One day of the Card School: its first stage, and its final stage with 128 players. */
   | "school-first"
   | "school-final"
   | "floor"
+  /** Passport Tour. Its finals are `continental-finals`. */
   | "continental"
   | "winter-masters"
   | "open-draw"

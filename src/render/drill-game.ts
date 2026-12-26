@@ -14,6 +14,7 @@ import { type CareerEvent, configFor, playConfig, pressureView } from "../core/c
 import { PLAYER } from "../core/career/match/score";
 import type { Career, Gains } from "../core/career/types";
 import { DEFAULT_PLAY_TIMING, type PlayConfig, type PlayState } from "../core/play/play";
+import { onLeave } from "../platform/leaving";
 import type { OpponentPace } from "../platform/settings";
 import { heartShown } from "./career-cues";
 import { PRESS_GUARD_MS, playEvents } from "./career-game";
@@ -36,8 +37,12 @@ export interface DrillGameOptions {
   readonly career: Career;
   readonly api: Pick<CareerApi, "keepDrill" | "finishDrill">;
   /** As in `CareerGameOptions`. */
-  keep(career: Career): { readonly note: string | null; readonly career?: Career };
-  prove?(): void;
+  keep(
+    career: Career,
+    leftMs?: () => number,
+  ): { readonly note: string | null; readonly career?: Career };
+  readonly unsaved: boolean;
+  prove(): string | null;
   /** How fast a partner throws. */
   pace(): OpponentPace;
   /** The player has seen the result, stopped the drill, or left it for later. */
@@ -99,8 +104,8 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
   const { rng } = restoreDrill(at);
   const best = career.bests.drills.find((b) => b.drill === at.drill)?.score ?? null;
 
-  /** Whether something has happened since the drill was last kept. */
-  let dirty = false;
+  /** Whether something has happened since the career was last kept. */
+  let dirty = options.unsaved;
   let done = false;
   let paused = false;
   let held = false;
@@ -110,6 +115,8 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
   /** How long presses still do nothing. */
   let holdMs = 0;
   let nextAsked = false;
+  /** Whether the press of the last step brought the next darts, or ended a partner's visit. */
+  let spent = false;
   let beatSounds = false;
   let shown: { readonly from: PlayState; readonly state: PlayState } | null = null;
 
@@ -124,7 +131,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
   for (const seat of config.seats) {
     if (seat.kind === "ai") prepareOpponent(seat.profile, drill.match.play.geometry);
   }
-  options.prove?.();
+  prove();
 
   const end = (): void => {
     done = true;
@@ -132,8 +139,15 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
     paused = false;
     held = false;
   };
-  const keep = (): void => {
-    const kept = options.keep(career);
+  /** Reads the last save back. The drill is tried again at the next chance if it can't be. */
+  function prove(): void {
+    const wrong = options.prove();
+    if (wrong === null) return;
+    problem = wrong;
+    dirty = true;
+  }
+  const keep = (leftMs?: () => number): void => {
+    const kept = options.keep(career, leftMs);
     problem = kept.note;
     if (kept.career === undefined) {
       dirty = problem !== null;
@@ -143,12 +157,12 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
     end();
     options.onLeave(career, problem);
   };
-  const keepNow = (): void => {
+  const keepNow = (leftMs?: () => number): void => {
     if (done || !dirty) return;
     dirty = false;
     // Over, it is in the career already, and only what couldn't be saved is tried again.
     if (over === null) career = api.keepDrill(career, snapshotDrill(drill, rng));
-    keep();
+    keep(leftMs);
   };
   const finish = (): void => {
     const result = resultOfDrill(drill);
@@ -168,7 +182,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
     if (!canPause()) return;
     paused = true;
     keepNow();
-    options.prove?.();
+    prove();
   };
   const picture = page === null ? null : watchPicture(page.events, page.reloads);
   const onVisibility = (): void => {
@@ -177,7 +191,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
     pause();
   };
   page?.events.addEventListener("visibilitychange", onVisibility);
-  page?.events.addEventListener("pagehide", keepNow);
+  const stayed = page === null ? null : onLeave(page.events, "run", keepNow);
   page?.events.addEventListener("blur", pause);
   page?.events.addEventListener("webglcontextlost", pause, { capture: true });
 
@@ -243,8 +257,12 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
     get paused() {
       return paused || held;
     },
+    get pressSpent() {
+      return spent;
+    },
     step(input, dtMs) {
       beatSounds = false;
+      spent = false;
       if (done) return [];
       if (over !== null) {
         overMs += dtMs;
@@ -255,6 +273,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
       if ((input.pressed === true || input.throw) && !guarded && canSkip()) nextAsked = true;
       const asked = nextAsked;
       nextAsked = false;
+      spent = asked;
       if (asked) holdMs = PRESS_GUARD_MS;
       const none = { ...input, throw: false };
       const hands = guarded || asked || looking() ? none : input;
@@ -281,7 +300,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
       beatSounds = drill.match.heart.phase < beat;
       if (countOf(drill).over) finish();
       else if (lastOfVisit(events) || endedEarly(before)) keepNow();
-      else if (events.some((e) => e.type === "cleared")) options.prove?.();
+      else if (events.some((e) => e.type === "cleared")) prove();
       return playEvents(events);
     },
     idle() {},
@@ -305,7 +324,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
         if (!canPause()) return;
         held = true;
         keepNow();
-        options.prove?.();
+        prove();
       } else if (held) {
         held = false;
         if (!paused) holdMs = RESUME_GUARD_MS;
@@ -315,8 +334,10 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
       if (done || paused || held) return;
       if (over === null) nextAsked = holdMs <= 0 && canSkip();
       else if (overMs >= OVER_LOOK_MS) {
+        // The last chance to save a result that couldn't be.
         keepNow();
         if (done) return;
+        prove();
         end();
         options.onLeave(career, problem);
       }
@@ -325,6 +346,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
       if (done || over !== null) return;
       keepNow();
       if (done) return;
+      prove();
       end();
       options.onLeave(career, problem);
     },
@@ -333,6 +355,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
       career = api.finishDrill(career, null);
       keep();
       if (done) return;
+      prove();
       end();
       options.onLeave(career, problem);
     },
@@ -349,7 +372,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
     }),
     dispose() {
       page?.events.removeEventListener("visibilitychange", onVisibility);
-      page?.events.removeEventListener("pagehide", keepNow);
+      stayed?.();
       page?.events.removeEventListener("blur", pause);
       page?.events.removeEventListener("webglcontextlost", pause, { capture: true });
       picture?.dispose();

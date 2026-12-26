@@ -16,7 +16,7 @@ import { needsDouble } from "./double-in";
  * - Only a near miss is helped. The pull is whole up to the bed's edge and gone `REACH_MM` past it.
  * - It never pulls a dart into a bed that would bust, or that scores nothing yet (`double-in.ts`).
  *
- * How strong it is hangs on Grouping and on the difficulty, and world class has none of it.
+ * How strong it is hangs on Grouping and on the difficulty: the harder the game, the less of it.
  */
 export const REACH_MM = 8;
 

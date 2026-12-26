@@ -11,6 +11,7 @@ import {
   startingPlayer,
   tidy,
 } from "./create-model";
+import { DARK_SKINS, faceFrom, type Skin } from "./face";
 
 describe("making a player", () => {
   it("starts with somebody a career can begin with, the same for the same seed", () => {
@@ -40,6 +41,18 @@ describe("making a player", () => {
     const people = ["ada", ...seeds].map((s) => JSON.stringify(startingPlayer(s)));
     expect(new Set(people).size).toBe(5);
     expect(startingPlayer(seeds[0] ?? "").seed).toBe(seeds[0]);
+  });
+
+  it("suggests nobody with wide eyes on tan or dark skin", () => {
+    const faces = Array.from({ length: 400 }, (_, i) =>
+      faceFrom(startingPlayer(`seed ${i}`).look.face),
+    );
+    const careful: readonly Skin[] = ["tan", ...DARK_SKINS];
+    const dark = faces.filter(({ skin }) => careful.includes(skin));
+    expect(dark.length).toBeGreaterThan(100);
+    expect(dark.filter(({ eyes }) => eyes === "wide")).toEqual([]);
+    // The others may have them, and so may whoever picks them.
+    expect(faces.some(({ eyes }) => eyes === "wide")).toBe(true);
   });
 
   it("draws names that fit into the fields, for every country", () => {
