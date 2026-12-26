@@ -410,8 +410,9 @@ describe("nothing twice", () => {
     expect(settled.match?.snapshot).toMatchObject({ settled: true, play: { timeMs: 0 } });
     expect(() => api.keepMatch(settled, mine)).toThrow(CareerError);
     // Nor can a save forget that it was.
-    const { settled: _, ...forgetful } = theirs;
-    expect(() => api.keepMatch(settled, forgetful)).toThrow(CareerError);
+    const { settled: _, ...rest } = theirs;
+    const forgetful: MatchSnapshot = { ...rest, version: 1 };
+    expect(() => api.keepMatch(settled, forgetful)).toThrow("this isn't the match at the board");
   });
 
   it("gives a match up once: every leg still needed goes to them", () => {
