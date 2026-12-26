@@ -591,9 +591,9 @@ function ratesBy(
   return Object.fromEntries(ids.map((id) => [id, rate(legs.filter((l) => of(l) === id))]));
 }
 
-/** Who a leg is against: its boss, or how strong its regulars are, the riskier card's last. */
-function whoPlays({ opponent, strength, rival }: LadderLeg): string {
-  if (opponent !== undefined) return characterOf(opponent).name;
+/** Who a leg is against: its bosses, or how strong its regulars are, the riskier card's last. */
+function whoPlays({ waiting, strength, rival }: LadderLeg): string {
+  if (waiting !== undefined) return waiting.map((id) => characterOf(id).name).join(" or ");
   return rival === undefined
     ? `Regular at ${strength.average}`
     : `Regular at ${strength.average} / ${rival.average}`;

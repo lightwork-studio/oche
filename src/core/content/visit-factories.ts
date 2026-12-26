@@ -426,7 +426,8 @@ function bedName({ ring, segment }: Hit): string | null {
  * Rules: a visit with a single, a double and a treble of the same number wins the leg. The dart that
  * makes it takes off all that is left, and may finish. The state is the beds the visit has hit. It has
  * the last word on a dart, after the leg's rules too, so nothing makes a bust of a leg it has won. It gives
- * nothing for a number that is shut, nor on 1, which a player could otherwise be left on.
+ * nothing for a number that is shut, nor on 1, which a player could otherwise be left on. It goes by the
+ * beds the darts are in, so a treble that a rule counts as a single is still no single.
  */
 export const shanghai = defineFactory({
   type: "shanghai",
@@ -441,10 +442,11 @@ export const shanghai = defineFactory({
       initialState: [],
       changesPoints: true,
       assertState: (state, { darts }) => assertIs(state, bedsOf(darts), "what the visit has hit"),
-      scoreHit: (s, { state, dart }) => {
+      scoreHit: (s, { state, dart, bed }) => {
+        // A number that is shut has no name here, whatever bed the dart is in.
         if (s.hit.score <= 0 || dart.remaining < 2 || bedName(s.hit) === null) return s;
-        const beds = [...state, bedName(s.hit)];
-        const all = ["S", "D", "T"].every((ring) => beds.includes(`${ring}${s.hit.segment}`));
+        const beds = [...state, bedName(bed)];
+        const all = ["S", "D", "T"].every((ring) => beds.includes(`${ring}${bed.segment}`));
         // One that ends on the double the player needed is a checkout like any other.
         if (!all || (s.canFinish && wholeScore(s.hit.score) === dart.remaining)) return s;
         return {

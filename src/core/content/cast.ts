@@ -1,3 +1,11 @@
+import {
+  BOSS_CAST,
+  type BossGlasses,
+  type BossHair,
+  type BossHat,
+  type BossOutfit,
+  type BossProp,
+} from "./cast-bosses";
 import type { Lean } from "./lean";
 import { BACK_ROOM_REGULARS } from "./regulars/back-room";
 import { HARBOUR_BAR_REGULARS } from "./regulars/harbour-bar";
@@ -100,6 +108,7 @@ export type Backdrop = RegularsBackdrop | "rays" | "stripes" | "waves" | "peaks"
 export type Build = "slim" | "broad" | "stout";
 export type Head = "round" | "long" | "square" | "wide" | "pear" | "pointed";
 export type Hair =
+  | BossHair
   | RegularsHair
   | "bald"
   | "sides"
@@ -114,6 +123,7 @@ export type Hair =
   | "swept"
   | "bob";
 export type Hat =
+  | BossHat
   | RegularsHat
   | "flat-cap"
   | "beanie"
@@ -133,8 +143,9 @@ export type Nose = "button" | "long" | "bulb" | "hook" | "broad";
 export type Mouth =
   RegularsMouth | "smile" | "smirk" | "grin" | "gap" | "flat" | "hush" | "beam" | "wry";
 export type Beard = RegularsBeard | "walrus" | "full" | "trim" | "great" | "wisp";
-export type Glasses = RegularsGlasses | "round" | "half-moon";
+export type Glasses = BossGlasses | RegularsGlasses | "round" | "half-moon";
 export type Outfit =
+  | BossOutfit
   | RegularsOutfit
   | "waistcoat"
   | "bowling"
@@ -153,6 +164,7 @@ export type Outfit =
   | "vest"
   | "chain";
 export type Prop =
+  | BossProp
   | RegularsProp
   | "cue"
   | "pencil"
@@ -674,7 +686,7 @@ export const CAST: Cast = loadCast([
     name: "Osric",
     role: "The tide caller",
     about: "Shouts at the sea twice a day. It listens.",
-    quirk: "unlucky-number",
+    quirk: "tide-table",
     look: {
       backdrop: { pattern: "moon", colour: "#2b4d63", mark: "#e6dcb6" },
       build: "broad",
@@ -1091,6 +1103,7 @@ export const CAST: Cast = loadCast([
     name: "Odile",
     role: "The avalanche warden",
     about: "Please don't clap. Seriously. Please.",
+    quirk: "snowed-under",
     look: {
       backdrop: { pattern: "moon", colour: "#6f7fa8", mark: "#eef0ea" },
       build: "stout",
@@ -1511,6 +1524,7 @@ export const CAST: Cast = loadCast([
     },
   },
   ...LEAGUE_FINAL_REGULARS,
+  ...BOSS_CAST,
 ]);
 
 /** The character with `id`, or null when the cast has none. */

@@ -83,32 +83,63 @@ export interface Spoke {
   readonly outer: number;
 }
 
+/** A round wire along a ring's edge. */
+export interface Circle {
+  readonly radius: number;
+  /** How thick the wire is, in millimetres. */
+  readonly thickness: number;
+}
+
 export interface WireLayout {
-  /** Radii of the circular wires, ascending, one per edge of a scoring ring that isn't empty. */
-  readonly circles: readonly number[];
+  /** The circular wires by radius, ascending, one per edge of a scoring ring that isn't empty. */
+  readonly circles: readonly Circle[];
   /** One per segment edge, from the outer bull's edge to the edge of the board. */
   readonly spokes: readonly Spoke[];
+}
+
+/** Wire thickness, in millimetres. */
+export const WIRE_DIAMETER = 1.4;
+
+/** The thinnest wire there is, for a ring that is hardly wider than a wire. */
+const THIN_WIRE = 0.3;
+
+/** A ring this wide or wider has full wires, and one this narrow or narrower the thinnest, in millimetres. */
+const FULL_WIRE_FROM = 4;
+const THIN_WIRE_TO = 1.6;
+
+/**
+ * How thick the wires along the edges of a ring `width` millimetres wide are. Half of each lies on the ring,
+ * so full ones would cover a narrow ring altogether: they are thinner there, and its colour still shows.
+ */
+export function wireFor(width: number): number {
+  const share = (width - THIN_WIRE_TO) / (FULL_WIRE_FROM - THIN_WIRE_TO);
+  return THIN_WIRE + (WIRE_DIAMETER - THIN_WIRE) * Math.min(1, Math.max(0, share));
 }
 
 /**
  * The wires: a circle around each non-empty scoring ring (bull, outer bull, treble, double) and a
  * spoke on every segment edge. A ring scaled to nothing leaves no wire behind, so the beds it
- * separated meet without one.
+ * separated meet without one, and a narrow one has thinner wires (`wireFor`).
  */
 export function boardWires(geometry: BoardGeometry): WireLayout {
   const { rings } = geometry;
-  const radii = new Set<number>();
+  const thickness = new Map<number, number>();
   for (const band of ["bull", "outerBull", "treble", "double"] as const) {
     const { inner, outer } = rings[band];
     if (outer > inner) {
-      if (inner > 0) radii.add(inner);
-      radii.add(outer);
+      const wire = wireFor(outer - inner);
+      for (const radius of inner > 0 ? [inner, outer] : [outer]) {
+        thickness.set(radius, Math.min(wire, thickness.get(radius) ?? wire));
+      }
     }
   }
   const spokes = geometry.segments.map(
     (s): Spoke => ({ deg: s.startDeg, inner: rings.innerSingle.inner, outer: geometry.radius }),
   );
-  return { circles: [...radii].sort((a, b) => a - b), spokes };
+  const circles = [...thickness]
+    .map(([radius, wire]): Circle => ({ radius, thickness: wire }))
+    .sort((a, b) => a.radius - b.radius);
+  return { circles, spokes };
 }
 
 /** A number on the number ring. */

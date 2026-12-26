@@ -153,6 +153,8 @@ about a character on their card, and for any other text with a voice.
 | Gideon    | The trophy polisher  | Tender, to a cup. Everything else leaves fingerprints.             |
 | Linus     | The first reserve    | Overjoyed to be asked. Expects to be sent back to the bench.       |
 | Hortense  | The chair            | Runs every leg as a meeting, and waits for no vote.                |
+| Dot       | The quiz host        | Hosts, on a microphone nobody asked for. The question is the trap. |
+| Enid      | The rule keeper      | By the book, with the page. Pleased when it is against you.        |
 | Tomasz    | The street sweeper   | Patient. Has seen what people leave behind, and brought the broom. |
 | Vince     | The jukebox man      | Everything is a song, and it is always the same one.               |
 | Una       | The beachcomber      | Turns it over, holds it up and wonders whose it was.               |
@@ -625,9 +627,9 @@ _A leg (`leg-hud`): the chalkboard scores, the visit with its chalk darts left a
 route behind an "Out" badge, the economy on wood, the turn with its timer at the top, and the
 opponent at the bottom left._
 
-![The cast: thirty-four framed portraits with their names](art-direction/cast.png)
+![The cast: thirty-six framed portraits with their names](art-direction/cast.png)
 
-_The cast (`cast-gallery`): the thirty regulars and the four bosses, venue by venue._
+_The cast (`cast-gallery`): the twenty-eight regulars and the eight bosses._
 
 ![Banter: a line on a strip of card over the opponent's portrait](art-direction/banter.png)
 

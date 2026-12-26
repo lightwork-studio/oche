@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type BoardGeometry,
   createBoardGeometry,
   NO_MODIFIERS,
   rotateBoard,
@@ -8,6 +9,7 @@ import {
   setSegmentOrder,
   setSegmentValue,
 } from "../../core/board/geometry";
+import { GAME_CONTENT } from "../../core/content/game";
 import {
   boardBody,
   boardFaces,
@@ -15,6 +17,7 @@ import {
   formatSegmentValue,
   numberLabels,
   polarToBoard,
+  WIRE_DIAMETER,
 } from "./layout";
 
 const regulation = createBoardGeometry();
@@ -89,9 +92,11 @@ describe("boardFaces", () => {
 });
 
 describe("boardWires", () => {
+  const radii = (geometry: BoardGeometry) => boardWires(geometry).circles.map((c) => c.radius);
+
   it("circles every scoring ring edge and runs a spoke along each segment edge", () => {
     const wires = boardWires(regulation);
-    expect(wires.circles).toEqual([6.35, 15.9, 99, 107, 162, 170]);
+    expect(radii(regulation)).toEqual([6.35, 15.9, 99, 107, 162, 170]);
     expect(wires.spokes).toHaveLength(20);
     expect(wires.spokes.map((s) => s.deg)).toEqual(regulation.segments.map((s) => s.startDeg));
     for (const spoke of wires.spokes) {
@@ -100,16 +105,49 @@ describe("boardWires", () => {
   });
 
   it("follows modified rings and leaves no wire where a ring is gone", () => {
-    const wide = boardWires(createBoardGeometry(scaleRing(NO_MODIFIERS, "treble", 1.5)));
-    expect(wide.circles).toEqual([6.35, 15.9, 97, 109, 162, 170]);
+    const wide = createBoardGeometry(scaleRing(NO_MODIFIERS, "treble", 1.5));
+    expect(radii(wide)).toEqual([6.35, 15.9, 97, 109, 162, 170]);
 
-    const noTreble = boardWires(createBoardGeometry(scaleRing(NO_MODIFIERS, "treble", 0)));
-    expect(noTreble.circles).toEqual([6.35, 15.9, 162, 170]);
+    const noTreble = createBoardGeometry(scaleRing(NO_MODIFIERS, "treble", 0));
+    expect(radii(noTreble)).toEqual([6.35, 15.9, 162, 170]);
 
     const noBulls = scaleRing(scaleRing(NO_MODIFIERS, "bull", 0), "outerBull", 0);
     const open = boardWires(createBoardGeometry(noBulls));
-    expect(open.circles).toEqual([99, 107, 162, 170]);
+    expect(open.circles.map((c) => c.radius)).toEqual([99, 107, 162, 170]);
     expect(open.spokes[0]).toMatchObject({ inner: 0, outer: 170 });
+  });
+
+  it("draws the wires of a regulation board and of its wider rings at full thickness", () => {
+    for (const factor of [0.8, 1, 1.5]) {
+      const rings = (["treble", "double", "bull", "outerBull"] as const).reduce(
+        (m, ring) => scaleRing(m, ring, factor),
+        NO_MODIFIERS,
+      );
+      for (const { radius, thickness } of boardWires(createBoardGeometry(rings)).circles) {
+        expect(thickness, `at ${radius}, ×${factor}`).toBeCloseTo(WIRE_DIAMETER, 9);
+      }
+    }
+  });
+
+  it("thins the wires of a narrow ring, so that the tide's leaves most of it in sight on every board", () => {
+    const { narrow = 0 } = GAME_CONTENT.get("tide-table").effect.numbers;
+    // Alone, and on the boards of the styles that narrow the rings themselves.
+    for (const style of [1, 0.85, 0.8]) {
+      for (const ring of ["treble", "double"] as const) {
+        const geometry = createBoardGeometry(scaleRing(NO_MODIFIERS, ring, narrow * style));
+        const { inner, outer } = geometry.rings[ring];
+        const { circles } = boardWires(geometry);
+        const own = circles.filter((c) => c.radius === inner || c.radius === outer);
+        expect(own).toHaveLength(2);
+        const covered = own.reduce((sum, c) => sum + c.thickness / 2, 0);
+        // In millimetres: a regulation ring shows 6.6 of its 8.
+        expect(outer - inner - covered, `${ring}, ×${style}`).toBeGreaterThan(1.5);
+        expect(covered / (outer - inner), `${ring}, ×${style}`).toBeLessThan(1 / 3);
+        // The others keep theirs.
+        const others = circles.filter((c) => !own.includes(c));
+        expect(others.map((c) => c.thickness)).toEqual(others.map(() => WIRE_DIAMETER));
+      }
+    }
   });
 });
 

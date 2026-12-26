@@ -1,4 +1,5 @@
 import type { AudioOut } from "../audio/audio";
+import type { BoardMarks } from "../core/content/boss-rules";
 import type { Profile } from "../core/meta/profile";
 import type { PlaySummary } from "../core/play/play";
 import type { Rng } from "../core/rng";
@@ -103,6 +104,8 @@ export interface RunView {
   readonly quirk: string | null;
   /** The numbers it has shut for the visit on show. */
   readonly shut: readonly number[];
+  /** What it marks on the board for the visit on show. */
+  readonly marks: BoardMarks;
   /** The numbers whose double doesn't finish the leg for the visit on show. */
   readonly shutDoubles: readonly number[];
   readonly stats: RunStats;

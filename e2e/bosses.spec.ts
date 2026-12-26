@@ -1,10 +1,18 @@
 import type { Page } from "@playwright/test";
 import { STANDARD_ORDER } from "../src/core/board/geometry";
+import { bossRuleDetail, bossRuleStatus } from "../src/core/content/boss-rules";
 import { CAST, characterOf } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import {
+  OLD_BUSINESS,
+  oldBusinessDetail,
+  quirkEffects,
+  quirkNumbers,
+} from "../src/core/content/old-business";
 import { quirkDescription, quirkDetail, quirkStatus } from "../src/core/content/quirks";
 import { twistStatus } from "../src/core/content/rule-twists";
+import type { ContentDef } from "../src/core/content/schema";
 import { twistDetail } from "../src/core/content/twists";
 import { BULL_AIM } from "../src/core/play/conditions";
 import type { Vec2 } from "../src/core/vec2";
@@ -55,25 +63,80 @@ const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
   closer: { on: true },
   "front-runner": { gained: 20 },
   "warms-up": { visits: 30 },
+  "quiz-night": { asks: 20, answer: "right", waits: 0 },
+  "snowed-under": {
+    hits: [
+      [17, 2],
+      [16, 2],
+      [15, 2],
+    ],
+    buried: [
+      { number: 20, dug: [] },
+      { number: 19, dug: [] },
+      { number: 18, dug: [] },
+    ],
+    waits: 0,
+  },
+  seconded: { seconded: [20, 19, 18, 17], waits: 0 },
 };
 const EVERY_PIECE = { rounds: 8, taken: 7, fed: true };
 const AT_THE_START = { inForce: null, state: null, numbers: {}, yours: true, remaining: 501 };
 
-/** Every habit, strength and house rule, with all the words the HUD can have for it. */
-const QUIRKS = (["habit", "strength", "rule"] as const)
-  .flatMap((kind) => GAME_CONTENT.ofKind(kind))
-  .map((def) => ({
-    rule: def.kind === "rule",
-    label: def.kind === "strength" ? "Form" : "Habit",
-    name: def.name,
-    about: quirkDescription(def),
-    detail: quirkDetail(def),
-    status: quirkStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE, {
-      follows: true,
-      lostMs: 6900,
-      headStart: 0,
+const detailOf = (def: ContentDef) => bossRuleDetail(def) ?? quirkDetail(def);
+
+/** Every way to have met one boss a venue before the last. */
+const MET = PLACEHOLDER_LADDER.legs
+  .flatMap(({ waiting }) => (waiting ? [waiting] : []))
+  .slice(0, -1)
+  .reduce<readonly string[][]>(
+    (all, waiting) => all.flatMap((met) => waiting.map((id) => [...met, id])),
+    [[]],
+  );
+
+/** The last boss's rule for each of them, with all the words the HUD can have for the three it is. */
+const BROUGHT_BACK = MET.map((met) => {
+  const rule = GAME_CONTENT.get(OLD_BUSINESS);
+  const numbers = quirkNumbers(OLD_BUSINESS, met, GAME_CONTENT);
+  const { feedFrom = 0, clockFrom = 0 } = numbers[OLD_BUSINESS] ?? {};
+  return {
+    rule: true,
+    label: "Habit",
+    name: rule.name,
+    about: quirkDescription(rule),
+    detail: oldBusinessDetail(rule, met) ?? "",
+    status: quirkEffects(OLD_BUSINESS, met).flatMap((id) => {
+      const def = GAME_CONTENT.get(id);
+      const played = { ...def, effect: { ...def.effect, numbers: numbers[id] ?? {} } };
+      const doing = DOING[id] ?? { ...EVERY_PIECE, fed: feedFrom > 0 };
+      return (
+        bossRuleStatus(played, doing, doing, true) ??
+        quirkStatus(played, doing, doing, {
+          follows: true,
+          lostMs: clockFrom > 0 ? 6900 : 0,
+          headStart: 0,
+        })
+      );
     }),
-  }));
+  };
+});
+
+/** Every habit, strength and house rule, with all the words the HUD can have for it. */
+const EACH_QUIRK = (["habit", "strength", "rule"] as const)
+  .flatMap((kind) => GAME_CONTENT.ofKind(kind))
+  .map((def) => {
+    const doing = DOING[def.id] ?? EVERY_PIECE;
+    return {
+      rule: def.kind === "rule",
+      label: def.kind === "strength" ? "Form" : "Habit",
+      name: def.name,
+      about: quirkDescription(def),
+      detail: detailOf(def),
+      status:
+        bossRuleStatus(def, doing, doing) ??
+        quirkStatus(def, doing, doing, { follows: true, lostMs: 6900, headStart: 0 }),
+    };
+  });
+const QUIRKS = [...EACH_QUIRK, ...BROUGHT_BACK];
 
 /** The longest things a twist can say of the visit on show, in place of what it is. */
 const TWISTS_NOW = [
@@ -85,23 +148,23 @@ const TWISTS_NOW = [
   }),
 ].map((line) => line ?? "");
 
-/** The bosses in the order they wait, with their rule. */
-const BOSSES = PLACEHOLDER_LADDER.legs.flatMap(({ opponent, purse }) => {
-  if (opponent === undefined) return [];
-  const { name, role, about, quirk } = characterOf(opponent);
-  const rule = GAME_CONTENT.get(quirk ?? "");
-  return [
-    {
+/** The bosses in the order they wait, both of every venue, with their rule. */
+const BOSSES = PLACEHOLDER_LADDER.legs.flatMap(({ waiting, purse }) =>
+  (waiting ?? []).flatMap((id) => {
+    const { name, role, about, quirk } = characterOf(id);
+    const rule = GAME_CONTENT.get(quirk ?? "");
+    const details = rule.id === OLD_BUSINESS ? BROUGHT_BACK.map((b) => b.detail) : [detailOf(rule)];
+    return details.map((detail) => ({
       name,
       role,
       about,
       ruleName: rule.name,
       ruleAbout: quirkDescription(rule),
-      detail: quirkDetail(rule),
+      detail,
       purse: `+${purse} gold for the win`,
-    },
-  ];
-});
+    }));
+  }),
+);
 
 const wordiest = (texts: readonly string[]): string =>
   texts.reduce((a, b) => (b.length > a.length ? b : a));
@@ -126,14 +189,16 @@ async function throwAt(page: Page, at: Vec2): Promise<void> {
   await advance(page, 400);
 }
 
-/** The middle of `segment`'s outer single bed, on a board turned by `spinDeg`. */
-function singleOf(segment: number, spinDeg = 0): Vec2 {
+/** The middle of `segment` at `radius`, in its outer single bed by default, on a board turned by `spinDeg`. */
+function singleOf(segment: number, spinDeg = 0, radius = 134): Vec2 {
   const angle = ((STANDARD_ORDER.indexOf(segment) * 18 + spinDeg) * Math.PI) / 180;
-  return { x: 134 * Math.sin(angle), y: 134 * Math.cos(angle) };
+  return { x: radius * Math.sin(angle), y: radius * Math.cos(angle) };
 }
 
-/** How bright the board is on screen at each of `points`, from 0 to 255. */
-async function brightness(page: Page, points: readonly Vec2[]): Promise<number[]> {
+type Colour = readonly [red: number, green: number, blue: number];
+
+/** The colour the board has on screen at each of `points`, each part from 0 to 255. */
+async function coloursAt(page: Page, points: readonly Vec2[]): Promise<Colour[]> {
   const png = await stableScreenshot(page);
   return page.evaluate(
     async ({ base64, points }) => {
@@ -156,11 +221,16 @@ async function brightness(page: Page, points: readonly Vec2[]): Promise<number[]
           1,
           1,
         ).data;
-        return (r + g + b) / 3;
+        return [r, g, b] as const;
       });
     },
     { base64: png.toString("base64"), points },
   );
+}
+
+/** How bright the board is on screen at each of `points`, from 0 to 255. */
+async function brightness(page: Page, points: readonly Vec2[]): Promise<number[]> {
+  return (await coloursAt(page, points)).map(([r, g, b]) => (r + g + b) / 3);
 }
 
 test.describe("a boss", () => {
@@ -251,6 +321,79 @@ test.describe("a boss", () => {
     expect(after?.darts.at(-1)?.stuck).toBe(true);
     expect(after?.scores[0]).toBe(before?.scores[0]);
     expect(after?.visitTotal).toBe(before?.visitTotal);
+  });
+
+  test("asks for a number: the board lights it, and a dart in it is the answer", async ({
+    page,
+  }) => {
+    await open(page, "rule-quiz-night");
+    await expect(page.getByTestId("quirk-name")).toHaveText("Quiz Night");
+    const asked = (await readState(page)).run?.marks.asked ?? 0;
+    expect(asked).toBeGreaterThan(0);
+    await expect(page.getByTestId("quirk-status")).toHaveText(`The question: ${asked}`);
+
+    // The band outside its double is lit, and the edge of the board is dark everywhere else.
+    const spin = (await readState(page)).game?.spinDeg ?? 0;
+    const across = STANDARD_ORDER[(STANDARD_ORDER.indexOf(asked) + 10) % 20] ?? 0;
+    const edge = [singleOf(asked, spin, 176), singleOf(across, spin, 176)];
+    const [lit = 0, dark = 0] = await brightness(page, edge);
+    expect(lit, `the ${asked} against the ${across}`).toBeGreaterThan(dark + 80);
+
+    await throwAt(page, singleOf(asked, spin));
+    const { run, game } = await readState(page);
+    expect(game?.darts.at(-1)?.stuck).toBe(true);
+    await expect(page.getByTestId("quirk-status")).toHaveText(/^Right/);
+    expect(run?.marks.asked).toBeNull();
+    const [after = 255] = await brightness(page, edge);
+    expect(after, "with its answer").toBeLessThan(lit - 80);
+  });
+
+  test("turns the tide: the narrow trebles are thin red and green beds, not bare wire", async ({
+    page,
+  }) => {
+    await open(page, "rule-tide-table");
+    await expect(page.getByTestId("quirk-status")).toHaveText(
+      "Low water: wide doubles, thin trebles",
+    );
+    for (const [width, height] of [
+      [1280, 720],
+      [800, 600],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await drawFrame(page);
+      // Across the ring, which is about a pixel wide, in the middle of every bed but the 20's, where darts
+      // are. Red and green are apart by far more than in the black, the cream and the wire.
+      const across = [102, 102.5, 103, 103.5, 104];
+      const beds = STANDARD_ORDER.slice(1);
+      const seen = await coloursAt(
+        page,
+        beds.flatMap((n) => across.map((r) => singleOf(n, 0, r))),
+      );
+      const tints = seen.map(([r, g]) => r - g);
+      beds.forEach((n, i) => {
+        const here = tints.slice(i * across.length, (i + 1) * across.length);
+        // The colours take turns round the board, and the 20's is red.
+        const strongest = i % 2 === 0 ? -Math.min(...here) : Math.max(...here);
+        expect.soft(strongest, `the ${n}'s at ${width}×${height}`).toBeGreaterThan(25);
+      });
+    }
+  });
+
+  test("buries numbers: they lie under snow, and a dart in one scores nothing", async ({
+    page,
+  }) => {
+    await open(page, "rule-snowed-under");
+    await expect(page.getByTestId("quirk-name")).toHaveText("Snowed Under");
+    const before = await readState(page);
+    // The leg's shuffled board has these two in each other's place, so both beds are under the snow.
+    expect(before.run?.marks.buried).toEqual([20, 4]);
+    const [snow = 0, open18 = 0] = await brightness(page, [singleOf(4), singleOf(18)]);
+    expect(snow).toBeGreaterThan(open18 * 1.1);
+
+    await throwAt(page, singleOf(4));
+    const after = await readState(page);
+    expect(after.game?.darts).toHaveLength((before.game?.darts.length ?? 0) + 1);
+    expect(after.game?.scores[0]).toBe(before.game?.scores[0]);
   });
 
   test("is beaten with a fanfare and a sound of their own", async ({ page }) => {

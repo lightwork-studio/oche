@@ -214,15 +214,23 @@ export interface ScoringPlan {
   readonly scorer: HitScorer;
   readonly steps: readonly ScoringStep[];
   /**
+   * How the dart scores with exactly `left`, for a scoring that holds back what would leave nothing to
+   * finish. It is asked where a dart seems to leave 1 or nothing. Left out when `steps` say it all.
+   */
+  readonly at?: (left: number) => HitScorer;
+  /**
    * How the darts after this one score once it is counted as `hit`. Left out when no dart changes that.
    * The same plan again for darts that leave the same, so that it is worked out only once.
    */
   readonly after?: (hit: Hit) => ScoringPlan;
   /**
    * How the beds score when each scores the most that any darts could make it, and may finish if any darts
-   * could let it. Left out when unknown.
+   * could let it. Left out when unknown. `at` says it for one score left: a bed may score less further down
+   * between two steps, where an effect holds back what would leave nothing to finish, but never more.
    */
-  readonly most?: Pick<ScoringPlan, "scorer" | "steps">;
+  readonly most?: Pick<ScoringPlan, "scorer" | "steps"> & {
+    readonly at?: (left: number) => HitScorer;
+  };
   /**
    * What the small beds cost this dart on top of the usual, if it isn't the last. Nothing when left out.
    */
@@ -270,7 +278,7 @@ export function findCheckoutAcross(
   geometry: BoardGeometry,
   plan: ScoringPlan,
 ): CheckoutRoute | null {
-  const planner = plannersOn(geometry, limitsOf(geometry, plan.most))(plan);
+  const planner = plannersOn(geometry, limitsOf(geometry, plan.most, remaining))(plan);
   if (plan.after === undefined && !planner.changes()) {
     return findCheckout(remaining, dartsLeft, geometry, plan.scorer, plan.dear);
   }
@@ -295,19 +303,45 @@ interface Limits {
   readonly finishers: readonly { readonly target: Target; readonly upTo: number }[] | null;
 }
 
-function limitsOf(geometry: BoardGeometry, most: ScoringPlan["most"]): Limits {
+/**
+ * The limits for routes from `remaining`, by `most`. Each stretch between two of its steps has its own: a dart
+ * thrown in it scores no more than a bed's best there, and one that finishes has to score all of what is left.
+ */
+function limitsOf(geometry: BoardGeometry, most: ScoringPlan["most"], remaining: number): Limits {
   if (most === undefined) return { reach: () => Number.POSITIVE_INFINITY, finishers: null };
-  const solvers = [most.scorer, ...most.steps.map((s) => s.scorer)].map((scorer) =>
-    checkoutSolver(geometry, scorer),
-  );
-  const { targets } = checkoutSolver(geometry, most.scorer);
-  const highest = (scores: readonly number[]) => Math.max(0, ...scores);
+  const { targets } = checkoutSolver(geometry);
+  const below = [...most.steps].filter((s) => s.upTo < remaining).sort((x, y) => y.upTo - x.upTo);
+  const stretches = [{ upTo: remaining, scorer: most.scorer }, ...below].map((stretch, i) => {
+    const solver = checkoutSolver(geometry, stretch.scorer);
+    const any = Math.max(0, ...targets.map((t) => solver.scored(t).hit.score));
+    return { ...stretch, solver, any, above: below[i]?.upTo ?? 0 };
+  });
+  /** The highest score that `target` can finish in a stretch, or 0. */
+  const finishIn = (
+    target: Target,
+    { upTo, solver, above }: (typeof stretches)[number],
+  ): number => {
+    let { hit, canFinish } = solver.scored(target);
+    let left = upTo;
+    // It scores no more further down the stretch, so what it finishes is no more than what it scores here.
+    while (canFinish && hit.score < left) {
+      left = hit.score;
+      if (left <= above) return 0;
+      if (most.at === undefined || above === 0) break;
+      ({ hit, canFinish } = most.at(left)(target.hit));
+    }
+    return canFinish ? left : 0;
+  };
   const finishers = targets
-    .filter((t) => solvers.some((s) => s.scored(t).canFinish))
-    .map((target) => ({ target, upTo: highest(solvers.map((s) => s.scored(target).hit.score)) }));
-  const any = highest(solvers.flatMap((s) => targets.map((t) => s.scored(t).hit.score)));
-  const finish = highest(finishers.map((f) => f.upTo));
-  return { reach: (darts) => (darts - 1) * any + finish, finishers };
+    .map((target) => ({ target, upTo: Math.max(...stretches.map((s) => finishIn(target, s))) }))
+    .filter((f) => f.upTo > 0);
+  const reaches = [0, Math.max(0, ...finishers.map((f) => f.upTo))];
+  for (let darts = 2; darts <= MAX_CHECKOUT_DARTS; darts++) {
+    const rest = reaches[darts - 1] ?? 0;
+    const from = stretches.map((s) => ({ left: Math.min(s.upTo, rest + s.any), above: s.above }));
+    reaches.push(Math.max(0, ...from.map((f) => (f.left > f.above ? f.left : 0))));
+  }
+  return { reach: (darts) => reaches[darts] ?? 0, finishers };
 }
 
 /** Finds routes under one `ScoringPlan`. */
@@ -340,7 +374,7 @@ function plannersOn(geometry: BoardGeometry, limits: Limits): (plan: ScoringPlan
 }
 
 function createPlanner(
-  { scorer, steps, after }: ScoringPlan,
+  { scorer, steps, at, after }: ScoringPlan,
   { reach, finishers }: Limits,
   plannerOf: (plan: ScoringPlan) => Planner,
   solverFor: (scorer: HitScorer) => CheckoutSolver,
@@ -349,6 +383,9 @@ function createPlanner(
   // Scores the beds when it is first asked: most plans are only ever asked about a few scores.
   const scorerAt = (left: number): HitScorer => below.find((b) => left <= b.upTo)?.scorer ?? scorer;
   const solverAt = (left: number): CheckoutSolver => solverFor(scorerAt(left));
+  /** Whether a dart in `target` takes off `points` also with exactly `left`. */
+  const does = (target: Target, points: number, left: number): boolean =>
+    at === undefined || at(left)(target.hit).hit.score === points;
 
   const known = new Map<string, { readonly route: Route | null; readonly under: number }>();
   const then = new Map<Hit, Planner>();
@@ -387,7 +424,7 @@ function createPlanner(
       for (const { target, upTo } of finishers) {
         if (left > upTo || (noBull && target.bed === "bull")) continue;
         const scored = score(target.hit);
-        if (!scored.canFinish || scored.hit.score !== left) continue;
+        if (!scored.canFinish || scored.hit.score !== left || !does(target, left, left)) continue;
         const penalty = finishPenaltyOf(target, scored);
         if (route === null || penalty < route.penalty) {
           route = { darts: [target], penalties: [penalty], penalty };
@@ -414,6 +451,7 @@ function createPlanner(
       const { hit, canFinish } = solver.scored(first);
       const outcome = scoreDart(left, hit, canFinish, canLeaveOne);
       if (outcome.kind !== "scored" || outcome.remaining > reach(count - 1)) continue;
+      if (outcome.remaining < 2 && !does(first, hit.score, left)) continue;
       const rest = next(hit).best(outcome.remaining, count - 1, noBull, spare);
       if (rest === null) continue;
       const found: Route = {

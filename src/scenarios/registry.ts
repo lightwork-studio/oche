@@ -512,7 +512,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "boss-league-final",
     description:
-      "The last boss announced before the last leg: Hortense, whose rule brings back the other three.",
+      "The last boss announced before the last leg: Hortense, whose rule brings back those of the bosses before her.",
     load: async () => (await import("./bosses")).announced("chairwoman"),
   },
   {
@@ -538,6 +538,36 @@ export const scenarios: readonly Scenario[] = [
     description:
       "Late in the last leg under Hortense's house rule: a quarter shut, the clock cut and her well fed, the most the HUD says about a rule.",
     load: async () => (await import("./bosses")).houseRule("chairwoman"),
+  },
+  {
+    name: "rule-any-other-business-new",
+    description:
+      "The same leg of a run that met Dot, Osric and Odile: the tide, a number under the snow and a question, all at once.",
+    load: async () => (await import("./bosses")).newBusiness(),
+  },
+  {
+    name: "rule-quiz-night",
+    description:
+      "A leg under Dot's house rule: the board asks for a number, which is lit from the bull to the wire, and a dart has missed it.",
+    load: async () => (await import("./bosses")).houseRule("quiz-host"),
+  },
+  {
+    name: "rule-tide-table",
+    description:
+      "A leg under Osric's house rule at low water: narrow trebles, wide doubles, and a dart in the board.",
+    load: async () => (await import("./bosses")).houseRule("tide-caller"),
+  },
+  {
+    name: "rule-snowed-under",
+    description:
+      "A leg under Odile's house rule: two numbers under the snow, and in the HUD what digs them out.",
+    load: async () => (await import("./bosses")).houseRule("avalanche-warden"),
+  },
+  {
+    name: "rule-seconded",
+    description:
+      "A leg under Enid's house rule: every treble dark but the one a single has seconded.",
+    load: async () => (await import("./bosses")).houseRule("rule-keeper"),
   },
   {
     name: "habit-shuts-up-shop",

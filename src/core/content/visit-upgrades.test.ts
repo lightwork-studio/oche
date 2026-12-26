@@ -343,12 +343,36 @@ describe("the upgrades of the visit in a leg with its own rules", () => {
     ["dead-centre", {}, "S20 T20 D20"],
     ["shuts-double", { segment: 20 }, "S20 T20 D20"],
     ["topsy-turvy", {}, "T7 S7 D7"],
+    // The later bosses' rules: the last dart buries the number, and the treble waits for its single.
+    ["quiz-night", {}, "S19 D19 T19"],
+    ["tide-table", {}, "T18 D18 S18"],
+    ["snowed-under", {}, "S20 D20 T20"],
+    ["seconded", { from: 1 }, "S20 T20 D20"],
+    ["seconded", { from: 1 }, "T20 D20 S20"],
   ])("a Shanghai wins the leg under %s", (rule, numbers, darts) => {
     for (const startScore of [501, 301, 200]) {
       const { match, mine } = throwAll(leg(["shanghai"], rule, numbers), darts, { startScore });
       expect(match.winner, `${startScore}`).toBe(0);
       expect(mine[0]?.darts.at(-1)?.outright, `${startScore}`).toBe(true);
     }
+  });
+
+  it("a treble that Seconded counts as a single is no single for a Shanghai", () => {
+    const rule = { from: 1 };
+    const pipeline = leg(["shanghai"], "seconded", rule);
+    for (const darts of ["D20 T20 T20", "T20 T20 D20", "T20 D20 T20"]) {
+      const played = throwAll(pipeline, darts);
+      expect(played.match.winner, darts).toBeNull();
+      expect(played.points, darts).toEqual(throwAll(leg([], "seconded", rule), darts).points);
+    }
+  });
+
+  it("there is no Shanghai on a number that lies under the snow", () => {
+    const pipeline = leg(["shanghai"], "snowed-under");
+    // Once before the visit, so the visit's second dart there buries the 20 before the third.
+    const played = throwAll(pipeline, "S20 S1 S5 S20 D20 T20");
+    expect(played.match.winner).toBeNull();
+    expect(played.points).toEqual([20, 1, 5, 20, 40, 0]);
   });
 
   it("a Shanghai of four darts wins after the bull that opens the visit", () => {

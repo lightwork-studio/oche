@@ -485,8 +485,8 @@ Lens won twice as many runs before its bull went from 150 to 100.
 
 The bots that always take one card are the same bot with `riskierChance` in `src/sim/policy.ts` at 1 and
 at 0, and the one that takes the riskier card at the second venue only has `pickCard` go by the leg. They
-played 1,000 runs at skills 4 and 5 each. `src/sim/balance.test.ts` plays 300 runs of the first two targets with
-every `pnpm test`, with room for its error.
+played 1,000 runs at skills 4 and 5 each. `src/sim/balance.test.ts` and `balance-strong.test.ts` play 300 and 400
+runs of the first two targets with every `pnpm test`, with room for their error.
 
 The numbers from before the pass are those of commit `1f44224`: 1,500 runs a skill with the bot of that
 commit (1,000 for skill 4's wins), and 4,000 runs a skill with today's `src/sim/` over that commit's game.

@@ -172,6 +172,19 @@ function sums({ unlocks, achievements, daily, ...profile }: Profile): unknown {
 }
 
 describe("a profile that sees the same runs", () => {
+  /** Whether the run of `sights` loses a leg, plays it again on a spare one and wins it. */
+  const winsALostLeg = (sights: readonly Sight[]): boolean => {
+    const legs = sights.at(-1)?.run.results ?? [];
+    return legs.some((r, i) => !r.won && legs[i + 1]?.won === true);
+  };
+  /** A run that does. Which seeds have one changes with who stands at the legs, so it is looked for. */
+  const lostLegWon = (number: number): Sight[] => {
+    for (let i = 4; i < 40; i++) {
+      const sights = savesOf(`counted-${i}`, number);
+      if (winsALostLeg(sights)) return sights;
+    }
+    throw new Error("no run loses a leg and wins it on a spare one");
+  };
   let runs: readonly (readonly Sight[])[] = [];
   let once: Profile = NEW_PROFILE;
   beforeAll(() => {
@@ -179,8 +192,7 @@ describe("a profile that sees the same runs", () => {
       savesOf("counted-1", 1),
       savesOf("counted-2", 2, { leg: 1, darts: 30 }),
       savesOf("counted-3", 3),
-      // On a seed that loses a leg, plays it again and wins it, as the first test wants to see.
-      savesOf("counted-7", 4),
+      lostLegWon(4),
     ];
     once = counted(runs.flat());
   }, TIMEOUT);
@@ -226,8 +238,7 @@ describe("a profile that sees the same runs", () => {
     }
     expect(once).toMatchObject(nightOfRun(runs.length));
     // Legs were lost and played again, and one of those was won then.
-    const all = last.flatMap((s) => (s === undefined ? [] : [s.run.results]));
-    expect(all.some((legs) => legs.some((r, i) => !r.won && legs[i + 1]?.won === true))).toBe(true);
+    expect(runs.some(winsALostLeg)).toBe(true);
   });
 
   it("ends the same from the last save of each alone", () => {
@@ -582,7 +593,9 @@ describe("a profile of version 2, from before there were nights and spare legs",
     });
   });
 
-  it("counts on to the same totals, wherever in a run the update came", () => {
+  it("counts on to the same totals, wherever in a run the update came", {
+    timeout: TIMEOUT,
+  }, () => {
     const sights = [
       ...savesOf("counted-1", 1, undefined, {}),
       ...savesOf("counted-2", 2, { leg: 1, darts: 30 }, {}),
@@ -645,7 +658,9 @@ describe("a profile of version 1, from before there were starting styles", () =>
     });
   });
 
-  it("counts on to the same totals, wherever in a run the update came", () => {
+  it("counts on to the same totals, wherever in a run the update came", {
+    timeout: TIMEOUT,
+  }, () => {
     // Both of these have the first style, which is the one there was.
     const sights = [
       ...savesOf("counted-1", 1, undefined, {}),

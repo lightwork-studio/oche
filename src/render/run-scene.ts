@@ -8,6 +8,7 @@ import { lastStyle, lastTier, openStyles } from "../core/meta/unlocks";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
 import type { DealtOpponent, OpponentCard, Risk } from "../core/run/choice";
 import type { dailyRun } from "../core/run/daily";
+import { metBy } from "../core/run/deal";
 import {
   awaitsChoice,
   opponentOf,
@@ -885,6 +886,9 @@ export function createRunGame(
     get shut() {
       return session.shut;
     },
+    get marks() {
+      return session.marks;
+    },
     get shutDoubles() {
       return session.shutDoubles;
     },
@@ -1095,6 +1099,7 @@ export function createRunGame(
       opponent: session.config.seats[1]?.name ?? "",
       quirk: session.quirk?.id ?? null,
       shut: [...session.shut],
+      marks: session.marks,
       shutDoubles: [...session.shutDoubles],
       stats: runStats(session.run, ladder),
       upgrades: [...session.run.upgrades],
@@ -1138,7 +1143,7 @@ function foeInput(session: RunSession, foe: DealtOpponent): HudFoeInput {
     opponent: name,
     average: foe.average,
     checkoutRate: foe.checkoutRate,
-    quirk: foe.quirk === null ? null : quirkInfo(foe.quirk, session.content),
+    quirk: foe.quirk === null ? null : quirkInfo(foe.quirk, session.content, metBy(session.run)),
     gold: foe.gold,
   };
 }

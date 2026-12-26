@@ -14,6 +14,7 @@ import type {
   Outfit,
   Prop,
 } from "../core/content/cast";
+import { BOSS_GLASSES, BOSS_HAIR, BOSS_HATS, BOSS_OUTFITS, BOSS_PROPS } from "./portrait-bosses";
 import {
   BRASS,
   both,
@@ -135,6 +136,7 @@ const BACKDROPS: Readonly<Record<Backdrop, (mark: string) => Part[]>> = {
 
 /** The hair behind the head, then the hair over it. A hat covers what is on top. */
 const HAIR: Readonly<Record<Hair, (colour: string, f: Face) => { back: Part[]; front: Part[] }>> = {
+  ...BOSS_HAIR,
   ...REGULARS_HAIR,
   bald: () => ({ back: [], front: [] }),
   sides: (c, f) => ({
@@ -253,6 +255,7 @@ const HAIR: Readonly<Record<Hair, (colour: string, f: Face) => { back: Part[]; f
 };
 
 const HATS: Readonly<Record<Hat, (colour: string, trim: string, f: Face) => Part[]>> = {
+  ...BOSS_HATS,
   ...REGULARS_HATS,
   "flat-cap": (c, t) => [
     inked("M29 44Q24 26 48 22Q78 14 92 34Q96 42 90 46Q60 34 29 44Z", c),
@@ -533,6 +536,7 @@ const BEARDS: Readonly<
 };
 
 const GLASSES: Readonly<Record<Glasses, (f: Face) => Part[]>> = {
+  ...BOSS_GLASSES,
   ...REGULARS_GLASSES,
   round: (f) => [
     line(
@@ -553,6 +557,7 @@ const GLASSES: Readonly<Record<Glasses, (f: Face) => Part[]>> = {
 
 /** What is drawn on the torso, which is already filled in the outfit's colour. */
 const OUTFITS: Readonly<Record<Outfit, (colour: string, trim: string) => Part[]>> = {
+  ...BOSS_OUTFITS,
   ...REGULARS_OUTFITS,
   waistcoat: (_c, t) => [
     inked("M46 93L60 124L74 93L66 90H54Z", t),
@@ -657,6 +662,7 @@ const OUTFITS: Readonly<Record<Outfit, (colour: string, trim: string) => Part[]>
 
 /** Behind the person, and in front of them. */
 const PROPS: Readonly<Record<Prop, (f: Face) => { behind: Part[]; front: Part[] }>> = {
+  ...BOSS_PROPS,
   ...REGULARS_PROPS,
   // Over the shoulder, tip up.
   cue: () => ({

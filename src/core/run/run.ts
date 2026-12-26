@@ -1,6 +1,8 @@
 import { NO_MODIFIERS } from "../board/geometry";
+import { bossRuleDetail } from "../content/boss-rules";
 import { GAME_CONTENT } from "../content/game";
 import { type Ladder, type OpponentDef, opponentAt, venueOf } from "../content/ladder";
+import { oldBusinessDetail } from "../content/old-business";
 import { quirkDescription, quirkDetail } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
 import { ID_PATTERN, MAX_LEVELS } from "../content/schema";
@@ -41,7 +43,15 @@ import {
   type TwistPick,
 } from "./choice";
 import { dailySeed, type RunDaily } from "./daily";
-import { assertDeal, dealLeg, hazardsInPlay, type LegNumbers, legNumbers } from "./deal";
+import {
+  assertDeal,
+  dealLeg,
+  hazardsInPlay,
+  type LegNumbers,
+  legNumbers,
+  metBy,
+  quirkIdsOf,
+} from "./deal";
 import { WALLET_MAX } from "./economy";
 import { readGear, readStyle } from "./style";
 import { type LegRecord, type LegWallet, readLegRecord, recordLeg } from "./tally";
@@ -328,12 +338,7 @@ export function awaitsChoice(run: RunState): boolean {
  */
 export function legOnlyIds(run: RunState): readonly string[] {
   const twist = pickedCard(run.choice)?.twist;
-  const quirk = facing(run)?.quirk ?? null;
-  return [
-    ...run.hazards,
-    ...(twist === undefined ? [] : [twist.id]),
-    ...(quirk === null ? [] : [quirk]),
-  ];
+  return [...run.hazards, ...(twist === undefined ? [] : [twist.id]), ...quirkIdsOf(run)];
 }
 
 /** The player who throws first in leg `index`: the run's player in the first, then by turns. */
@@ -416,14 +421,22 @@ export interface QuirkInfo {
   readonly detail: string;
 }
 
-/** A quirk as players read it. Throws a `RangeError` for one `content` doesn't have. */
-export function quirkInfo(id: string, content: ContentRegistry): QuirkInfo {
+/**
+ * A quirk as players read it, in a leg of a run that `met` those people before (`metBy`). Throws a
+ * `RangeError` for one `content` doesn't have.
+ */
+export function quirkInfo(
+  id: string,
+  content: ContentRegistry,
+  met: readonly string[] = [],
+): QuirkInfo {
   const def = content.get(id);
   const { kind, name } = def;
   const [rule, strength] = [kind === "rule", kind === "strength"];
   if (kind !== "habit" && !rule && !strength) throw new RangeError(`${id} isn't a quirk`);
   const description = quirkDescription(def);
-  return { id, rule, strength, name, description, detail: quirkDetail(def) };
+  const detail = oldBusinessDetail(def, met) ?? bossRuleDetail(def) ?? quirkDetail(def);
+  return { id, rule, strength, name, description, detail };
 }
 
 /** The twist of the leg in play, as the card and the HUD name it. */
@@ -479,8 +492,8 @@ export function legEffects(
   }
   let quirk: QuirkInfo | null = null;
   if (quirkId !== null) {
-    quirk = quirkInfo(quirkId, content);
-    effects.push(content.createEffect(quirkId, quirkId, numbers[quirkId]));
+    quirk = quirkInfo(quirkId, content, metBy(run));
+    effects.push(...quirkIdsOf(run).map((id) => content.createEffect(id, id, numbers[id])));
   }
   return { pipeline: createPipeline([...base.effects, ...effects]), hazards, twist, quirk };
 }

@@ -1008,6 +1008,8 @@ export function routePlan(
     const dart = { ...info, index };
     const plan: ScoringPlan = {
       ...scoredWith(now, dart),
+      at: (left) =>
+        rememberedScorer(pipeline.scorer(countingAt(now, left), { ...dart, remaining: left })),
       dear: dearBedsIn(pipeline, index),
       ...(plansAhead(pipeline) && {
         after: (hit: Hit) => planFor(pipeline.statesAfter(now, hit, dart), index + 1),
@@ -1022,18 +1024,15 @@ export function routePlan(
   // At its best by its place in the visit too, where that counts.
   const byDart = pipeline.effects.some((e) => e.scoresByDart === true);
   const places = byDart ? Math.max(1, info.dartsAllowed - info.index) : 1;
-  if (places === 1) return { ...plan, most: scoredWith(atBest, info) };
-  const each = Array.from({ length: places }, (_, n) =>
-    scoredWith(atBest, { ...info, index: info.index + n }),
-  );
-  const most = {
-    scorer: bestScorer(each.map((e) => e.scorer)),
-    steps: plan.steps.map(({ upTo }, at) => ({
-      upTo,
-      scorer: bestScorer(each.flatMap((e) => e.steps[at]?.scorer ?? [])),
-    })),
-  };
-  return { ...plan, most };
+  const at = (left: number): HitScorer =>
+    bestScorer(
+      Array.from({ length: places }, (_, n) => {
+        const dart = { ...info, index: info.index + n, remaining: left };
+        return rememberedScorer(pipeline.scorer(countingAt(atBest, left), dart));
+      }),
+    );
+  const steps = plan.steps.map(({ upTo }) => ({ upTo, scorer: at(upTo) }));
+  return { ...plan, most: { scorer: at(info.remaining), steps, at } };
 }
 
 /** The scorers that remember what they made of a bed, by the scorer that works it out. */
@@ -1059,6 +1058,8 @@ function rememberedScorer(scorer: HitScorer): HitScorer {
 
 /** Scores a bed the most that any of `scorers` does, and lets it finish if any of them does. */
 function bestScorer(scorers: readonly HitScorer[]): HitScorer {
+  const [only, ...others] = scorers;
+  if (only !== undefined && others.length === 0) return only;
   return (hit) => {
     const all = scorers.map((score) => score(hit));
     const [best] = [...all].sort((a, b) => b.hit.score - a.hit.score);

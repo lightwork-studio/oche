@@ -127,8 +127,9 @@ export interface Effect<S extends EffectState = EffectState> {
   /**
    * For a `scoreHit` that looks at what is left: the scores where it changes. It scores and finishes
    * darts one way at such a score and below, and another way above it, down to the next one. The
-   * checkout solver plans a route across them. Left out by an effect that scores the same whatever
-   * is left.
+   * checkout solver plans a route across them. Between two of them it may hold back what would leave
+   * nothing to finish, so a dart may score less further down, but never more. Left out by an effect that
+   * scores the same whatever is left.
    */
   readonly scoreSteps?: readonly number[];
   modifyBoard?(m: BoardModifiers, ctx: BoardContext<S>): BoardModifiers;
@@ -142,7 +143,7 @@ export interface Effect<S extends EffectState = EffectState> {
    * one in the ring it hit.
    */
   scoresAs?(hit: Hit, ctx: DartContext<S>): Hit;
-  scoreHit?(scored: ScoredHit, ctx: DartContext<S>): ScoredHit;
+  scoreHit?(scored: ScoredHit, ctx: ScoreContext<S>): ScoredHit;
   /**
    * For a `scoreHit` that goes by the darts of the visit: the state after a dart that is counted as `hit`,
    * as `onDartLanded` will have it. The checkout hint plans a route with it, dart by dart. It can go by
@@ -248,6 +249,11 @@ export interface DartContext<S> extends StateContext<S> {
   readonly dart: DartInfo;
 }
 
+export interface ScoreContext<S> extends DartContext<S> {
+  /** The bed the dart is in, also when it is scored as another (`Effect.scoresAs`). */
+  readonly bed: Hit;
+}
+
 /** A dart of a route that isn't thrown yet (`Effect.stateAfter`). */
 export interface RouteContext<S> extends StateContext<S> {
   readonly dart: Omit<DartInfo, "remaining" | "canLeaveOne">;
@@ -295,6 +301,11 @@ export interface VisitContext<S> extends EventContext<S> {
    * Left out where nobody asked an AI.
    */
   readonly followedAim?: () => boolean;
+  /**
+   * Whether a dart of the run's player in the number `segment` counts for it now that the visit is over, and
+   * isn't shut out by an effect. The effects that ran before this one have taken the visit in already. Left out, every number counts.
+   */
+  readonly counts?: (segment: number) => boolean;
   /**
    * The beds the visit's darts stuck in, as the board has them, in order: also those the rules counted as
    * a miss, because an effect had shut them. Left out where there was no board, only the match.

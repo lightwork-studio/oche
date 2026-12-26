@@ -1,3 +1,10 @@
+import {
+  allMarks,
+  type BoardMarks,
+  boardMarks,
+  bossRuleStatus,
+  NO_MARKS,
+} from "../content/boss-rules";
 import { GAME_CONTENT } from "../content/game";
 import { spinningBoard } from "../content/hazards";
 import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
@@ -5,6 +12,7 @@ import { oneNail } from "../content/one-nail";
 import { quirkStatus, shutDoubles, shutNumbers } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
 import { twistShut, twistStatus } from "../content/rule-twists";
+import type { ContentDef } from "../content/schema";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
 import { heavySwell } from "../content/venue-hazards";
 import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../effects/pipeline";
@@ -29,7 +37,7 @@ import {
 } from "../play/play";
 import { createRngStream, type RngStream } from "../rng";
 import { type DealtOpponent, facing, type OpponentCard, pickedCard, type Risk } from "./choice";
-import { type LegNumbers, legNumbers } from "./deal";
+import { type LegNumbers, legNumbers, quirkIdsOf } from "./deal";
 import {
   awaitsChoice,
   chooseOpponent,
@@ -124,6 +132,8 @@ export interface RunSession {
   readonly quirkNow: readonly string[];
   /** The numbers it or the twist has shut for whoever's visit is on show: they score nothing. */
   readonly shut: readonly number[];
+  /** What it marks on the board for them besides (`boardMarks`). */
+  readonly marks: BoardMarks;
   /** The numbers whose double doesn't finish the leg for whoever's visit is on show (`shutDoubles`). */
   readonly shutDoubles: readonly number[];
   /** The twist of an opponent card, with the time for a visit it would leave the player. */
@@ -291,6 +301,8 @@ interface Oche {
   readonly twist: TwistInfo | null;
   readonly foe: DealtOpponent;
   readonly quirk: QuirkInfo | null;
+  /** The effects that quirk is, by their IDs (`quirkEffects`). */
+  readonly quirkIds: readonly string[];
   readonly card: OpponentCard | null;
   readonly numbers: LegNumbers;
   readonly rng: RngStream;
@@ -326,13 +338,14 @@ function createSession(
   const setupOf = (
     index: number,
     numbers: LegNumbers,
-  ): Pick<Oche, "config" | "twist" | "foe" | "quirk" | "card"> => {
+  ): Pick<Oche, "config" | "twist" | "foe" | "quirk" | "quirkIds" | "card"> => {
     const { pipeline, hazards, twist, quirk } = legEffects(run, ladder, ownOf(), content, numbers);
     const foe = facing(run) ?? run.choice?.safer;
     if (foe === undefined) throw new Error(`leg ${index + 1} has no opponent`);
     const states = withoutHazards(run.effects, legOnlyIds(run));
     const config = legConfig(index, { opponent: opponentOf(foe), states }, pipeline, hazards);
-    return { config, twist, foe, quirk, card: pickedCard(run.choice) };
+    const card = pickedCard(run.choice);
+    return { config, twist, foe, quirk, quirkIds: quirkIdsOf(run), card };
   };
 
   const begin = (index: number, live: boolean): Oche => {
@@ -431,6 +444,13 @@ function createSession(
     oche = begin(run.leg, run.status === "playing" && run.shop === null && !awaitsChoice(run));
   }
 
+  /** The quirk's content with the numbers this leg is played with, which can be others than it says. */
+  const asPlayed = (id: string): ContentDef => {
+    const def = content.get(id);
+    const numbers = oche.numbers[id] ?? def.effect.numbers;
+    return { ...def, effect: { ...def.effect, numbers } };
+  };
+
   return {
     ladder,
     content,
@@ -459,16 +479,22 @@ function createSession(
       return oche.quirk;
     },
     get quirkNow() {
-      const id = oche.quirk?.id;
+      const { config, state, quirkIds } = oche;
       // The dart that wins the leg ends what the effects were doing.
-      if (id === undefined || oche.state.match.winner !== null) return [];
-      const { inForce, effects } = oche.state;
-      const { config, state } = oche;
+      if (state.match.winner !== null) return [];
+      const { inForce, effects } = state;
       const { visitTimeMs, headStart } = conditionsOf(state, config);
-      return quirkStatus(content.get(id), inForce[id] ?? null, effects[id] ?? null, {
-        follows: followsAim(state, config),
-        lostMs: visitTimeWithout(id, state, config) - visitTimeMs,
-        headStart,
+      return quirkIds.flatMap((id) => {
+        const def = asPlayed(id);
+        const slots = [inForce[id] ?? null, effects[id] ?? null] as const;
+        return (
+          bossRuleStatus(def, ...slots, quirkIds.length > 1) ??
+          quirkStatus(def, ...slots, {
+            follows: followsAim(state, config),
+            lostMs: visitTimeWithout(id, state, config) - visitTimeMs,
+            headStart,
+          })
+        );
       });
     },
     get twistNow() {
@@ -484,12 +510,13 @@ function createSession(
       });
     },
     get shut() {
-      const { quirk, twist, state, numbers } = oche;
+      const { twist, state, numbers, quirkIds } = oche;
       if (state.phase === "leg-over") return [];
       const { inForce, turn } = state;
       const yours = turn === PLAYER;
-      const byQuirk =
-        quirk === null ? [] : shutNumbers(content.get(quirk.id), inForce[quirk.id] ?? null, yours);
+      const byQuirk = quirkIds.flatMap((id) =>
+        shutNumbers(asPlayed(id), inForce[id] ?? null, yours),
+      );
       if (twist === null) return byQuirk;
       const { id } = twist;
       const byTwist = twistShut(content.get(id).effect.type, {
@@ -498,6 +525,13 @@ function createSession(
         yours,
       });
       return byTwist.length === 0 ? byQuirk : [...new Set([...byQuirk, ...byTwist])];
+    },
+    get marks() {
+      const { effects, turn, phase } = oche.state;
+      if (phase === "leg-over") return NO_MARKS;
+      return allMarks(
+        oche.quirkIds.map((id) => boardMarks(asPlayed(id), effects[id] ?? null, turn === PLAYER)),
+      );
     },
     get shutDoubles() {
       const id = oche.quirk?.id;

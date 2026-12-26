@@ -26,6 +26,8 @@ import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import type { Vec2 } from "../vec2";
 import { ECONOMY } from "./economy";
 import { GAME_CONTENT } from "./game";
+import { PLACEHOLDER_LADDER } from "./ladder";
+import { OLD_BUSINESS, quirkEffects, quirkNumbers } from "./old-business";
 import { maxLevel } from "./schema";
 import { type Gear, STYLES } from "./styles";
 import { UPGRADE_CONTENT } from "./upgrades";
@@ -56,6 +58,14 @@ const OF_THE_VISIT = UPGRADE_CONTENT.filter((d) =>
 const QUIRKS = [...idsOf("habit"), ...idsOf("strength"), ...idsOf("rule")];
 const TWISTS = idsOf("twist");
 const HAZARDS = idsOf("hazard");
+/** Every three bosses a run can have met before the last one, who brings back their rules. */
+const WAYS = PLACEHOLDER_LADDER.legs
+  .flatMap(({ waiting }) => (waiting === undefined ? [] : [waiting]))
+  .slice(0, -1)
+  .reduce<readonly string[][]>(
+    (all, waiting) => all.flatMap((met) => waiting.map((id) => [...met, id])),
+    [[]],
+  );
 
 /** What a case is made of. */
 interface Parts {
@@ -66,6 +76,8 @@ interface Parts {
   readonly hazards: readonly string[];
   readonly twist: string | null;
   readonly quirk: string | null;
+  /** The bosses met before, whose rules the last boss brings back. */
+  readonly met?: readonly string[];
 }
 
 interface Case {
@@ -119,14 +131,30 @@ function everyPair(): Case[] {
   ).flat();
 }
 
+/** Cases that put every upgrade of the visit, three at a time, before the last boss after every way to her. */
+function againstTheLast(): Case[] {
+  const { id: style, gear } = STYLES[0] as (typeof STYLES)[number];
+  return WAYS.flatMap((met) =>
+    Array.from({ length: Math.ceil(OF_THE_VISIT.length / 3) }, (_, g) =>
+      caseOf({
+        ...{ style, gear, levels: {}, upgrades: OF_THE_VISIT.slice(3 * g, 3 * g + 3) },
+        ...{ hazards: [], twist: null, quirk: OLD_BUSINESS, met },
+      }),
+    ),
+  );
+}
+
 function caseOf(parts: Parts): Case {
-  const { gear, upgrades, levels, hazards, twist, quirk } = parts;
+  const { gear, upgrades, levels, hazards, twist, quirk, met = [] } = parts;
   const cap = 4;
   const effects = createPipeline([
     ...gearEffects(gear),
     ...ownedEffects({ upgrades, levels }, GAME_CONTENT),
     ...hazards.map((id) => GAME_CONTENT.createEffect(id, id, { cap }, gear.hazards)),
-    ...[twist, quirk].flatMap((id) => (id === null ? [] : [GAME_CONTENT.createEffect(id)])),
+    ...(twist === null ? [] : [GAME_CONTENT.createEffect(twist)]),
+    ...quirkEffects(quirk, met).map((id) =>
+      GAME_CONTENT.createEffect(id, id, quirkNumbers(quirk, met, GAME_CONTENT)[id]),
+    ),
   ]);
   return {
     what: JSON.stringify({ ...parts, gear: undefined }),
@@ -181,6 +209,7 @@ describe("legs with upgrades", { timeout: 240_000 }, () => {
   it.each([
     ["a random case of them", randomCases()],
     ["each that is about the visit, with every hazard, twist and quirk", everyPair()],
+    ["each of those, with the three rules that the last boss brings back", againstTheLast()],
   ])("all end, pay a bounded amount, and score every dart as the pointer said: %s", (_, cases) => {
     const rng = createRng("upgrade-throws");
     let finished = 0;
