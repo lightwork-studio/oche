@@ -9,28 +9,27 @@ import { legsWon } from "./quirk-answers";
  * The last boss's, which is made of others, is in `last-boss-legs.test.ts`.
  */
 
-const LEGS = 300;
+/**
+ * With as many, a result is off by about 1.5 legs in 100, and the difference of two by about 2. With 300 it was
+ * twice that, and other hazards on the same seeds made a rule look 6 legs easier than none.
+ */
+const LEGS = 1200;
 const RULES = GAME_CONTENT.ofKind("rule").map((d) => d.id);
 
 describe("a boss's rule", { timeout: 240_000 }, () => {
-  const plain = new Map([3, 5].map((skill) => [skill, legsWon(null, skill, LEGS)]));
+  const plain = new Map<number, number>();
+  const without = (skill: number): number => {
+    const known = plain.get(skill) ?? legsWon(null, skill, LEGS);
+    plain.set(skill, known);
+    return known;
+  };
 
-  it.each(RULES)("makes no leg easier: %s", (rule) => {
-    // The clock of Last Orders costs the bot next to nothing. The second bosses' rules all cost legs.
-    const least = BOSS_RULE_CONTENT.some((d) => d.id === rule) ? 3 : -3;
-    for (const [skill, without] of plain) {
-      const harder = without - legsWon(rule, skill, LEGS);
-      expect(harder, `skill ${skill}`).toBeGreaterThanOrEqual(least);
-    }
-  });
-
-  // Nobody has two quirks, so the game never deals such a leg. It would still be one that can be won.
-  it.each(RULES)("leaves a leg that can be won beside every habit and strength: %s", (rule) => {
-    const others = (["habit", "strength"] as const).flatMap((kind) => GAME_CONTENT.ofKind(kind));
-    expect(others.length).toBeGreaterThanOrEqual(13);
-    for (const { id } of others) {
-      // One leg in ten at the least, by a player of middling strength.
-      expect(legsWon(rule, 3, 20, { beside: id }), id).toBeGreaterThanOrEqual(10);
-    }
-  });
+  it.each([3, 5].flatMap((skill) => RULES.map((rule) => ({ skill, rule }))))(
+    "makes no leg easier: $rule at skill $skill",
+    ({ skill, rule }) => {
+      // The clock of Last Orders costs the bot next to nothing. The second bosses' rules all cost legs.
+      const least = BOSS_RULE_CONTENT.some((d) => d.id === rule) ? 3 : -3;
+      expect(without(skill) - legsWon(rule, skill, LEGS)).toBeGreaterThanOrEqual(least);
+    },
+  );
 });

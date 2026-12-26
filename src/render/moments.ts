@@ -227,7 +227,7 @@ function finishIn(play: PlaySummary): Finish | null {
   const next = play.checkout?.[0];
   if (play.checkout === null || next === undefined) return null;
   // On a turning or swinging board the double doesn't stay put, so the camera goes for the middle.
-  const { spinDegPerS, swellMm } = play.conditions;
-  const at = spinDegPerS === 0 && swellMm === 0 ? next.aim : { x: 0, y: 0 };
+  const { spinDegPerS, swellMm, rockDeg } = play.conditions;
+  const at = spinDegPerS === 0 && swellMm === 0 && rockDeg === 0 ? next.aim : { x: 0, y: 0 };
   return { darts: play.checkout.length, left: play.dartsLeft, at };
 }

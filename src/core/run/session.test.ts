@@ -577,7 +577,10 @@ describe("the opponent choice", () => {
           if (card === undefined) throw new Error(`leg ${leg} has no cards`);
           seen.add(card.twist.id);
           const { segment } = card.twist.numbers;
-          if (card.twist.id === "bounty-segment") {
+          if (card.twist.id === "hot-potato") {
+            expect(segment).toBeGreaterThanOrEqual(16);
+            expect(segment).toBeLessThanOrEqual(20);
+          } else if (card.twist.id === "bounty-segment") {
             expect(segment).toBeGreaterThanOrEqual(1);
             expect(segment).toBeLessThanOrEqual(20);
             segments.add(segment ?? 0);
@@ -588,7 +591,7 @@ describe("the opponent choice", () => {
       }
     }
     const twists = GAME_CONTENT.ofKind("twist").map((d) => d.id);
-    expect(twists).toHaveLength(10);
+    expect(twists).toHaveLength(17);
     expect([...seen].sort()).toEqual(twists.sort());
     // The bounty falls on a new number from leg to leg.
     expect(segments.size).toBeGreaterThan(10);
@@ -639,7 +642,8 @@ describe("the opponent choice", () => {
     expect(session.between).toBe(false);
     expect(() => session.choose("safer")).toThrow(/already/);
     const { opponent, quirk } = session.run.choice?.riskier ?? {};
-    const rival = opponentAt(opponent ?? "", strengthOf(3, "rival"));
+    const { lean } = characterOf(opponent ?? "");
+    const rival = opponentAt(opponent ?? "", leaning(strengthOf(3, "rival"), lean));
     expect(session.config.seats[1]).toEqual({ kind: "ai", ...rival });
     expect(session.config.match.startScore).toBe(301);
     expect(session.state.match.legs[0]?.scores).toEqual([301, 301]);
@@ -682,7 +686,7 @@ describe("the opponent choice", () => {
 
   it("opens the shop first after a won leg, then the next leg's cards, then the leg", () => {
     // A seed whose fourth leg has a short leg on the riskier card, which the test player wins.
-    const seed = "order-5";
+    const seed = "order-13";
     expect(drawChoice(LADDER, seed, 3)?.riskier.twist.id).toBe("short-leg");
     const session = resumeRunSession({ run: runAt(seed, 2), leg: null }, OPTIONS);
     finishSessionLeg(session);

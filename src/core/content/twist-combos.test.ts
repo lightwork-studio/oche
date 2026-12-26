@@ -71,7 +71,7 @@ function builtUp(id: string, cap: number, more = 0): { effect: Effect; state: ne
   const effect = GAME_CONTENT.createEffect(id, id, { cap });
   let state = effect.initialState;
   for (let i = 0; i < cap * 20 + more; i++) {
-    const visit = { player: 0 } as never;
+    const visit = { player: 0, darts: [] } as never;
     state = effect.onVisitEnd?.(visit, { state, rng: createRng("deep"), owner: 0 }) ?? state;
   }
   return { effect, state: state as never };

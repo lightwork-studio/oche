@@ -8,12 +8,15 @@ import {
 import { GAME_CONTENT } from "../content/game";
 import { spinningBoard } from "../content/hazards";
 import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
+import { oneNail } from "../content/one-nail";
 import { quirkStatus, shutDoubles, shutNumbers } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
+import { twistShut, twistStatus } from "../content/rule-twists";
 import type { ContentDef } from "../content/schema";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
 import { heavySwell } from "../content/venue-hazards";
 import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../effects/pipeline";
+import { currentLeg } from "../match/match";
 import { calmConditions } from "../play/conditions";
 import {
   baseConditions,
@@ -119,13 +122,15 @@ export interface RunSession {
    * player has for a visit now, with their upgrades and the hazards counted in.
    */
   readonly twist: TwistInfo | null;
+  /** Where that twist stands in the visit on show, in a short line, or null (`twistStatus`). */
+  readonly twistNow: string | null;
   /** Who the leg at the oche is against, as they were dealt. It stays with the finished leg. */
   readonly foe: DealtOpponent;
   /** The habit or house rule of the opponent at the oche, or null for one who has none. */
   readonly quirk: QuirkInfo | null;
   /** What that habit or rule is doing now, in short lines (`quirkStatus`). */
   readonly quirkNow: readonly string[];
-  /** The numbers it has shut for whoever's visit is on show: they score nothing (`shutNumbers`). */
+  /** The numbers it or the twist has shut for whoever's visit is on show: they score nothing. */
   readonly shut: readonly number[];
   /** What it marks on the board for them besides (`boardMarks`). */
   readonly marks: BoardMarks;
@@ -363,13 +368,15 @@ function createSession(
         `leg ${run.leg + 1} is started by player ${config.match.firstStarter ?? 0}, not the saved ${saved.play.firstStarter}`,
       );
     }
-    // Only a spinning board turns the board, and the darts with it.
+    // Only a spinning board turns the board, and the darts with it. One that hangs on a nail only turns
+    // the darts.
     const turns = config.hazards?.some(
       ({ id }) => content.get(id).effect.type === spinningBoard.type,
     );
+    const tips = config.hazards?.some(({ id }) => content.get(id).effect.type === oneNail.type);
     if (
       turns !== true &&
-      (saved.play.spinDeg !== 0 || saved.play.darts.some((d) => d.turnDeg !== 0))
+      (saved.play.spinDeg !== 0 || (tips !== true && saved.play.darts.some((d) => d.turnDeg !== 0)))
     ) {
       throw new RangeError(`leg ${run.leg + 1} has no spinning board, but its board has turned`);
     }
@@ -490,12 +497,34 @@ function createSession(
         );
       });
     },
+    get twistNow() {
+      const { twist, state, numbers } = oche;
+      if (twist === null || state.phase === "leg-over") return null;
+      const { id } = twist;
+      return twistStatus(content.get(id).effect.type, {
+        inForce: state.inForce[id] ?? null,
+        state: state.effects[id] ?? null,
+        numbers: numbers[id] ?? {},
+        yours: state.turn === PLAYER,
+        remaining: currentLeg(state.match).scores[state.turn] ?? 0,
+      });
+    },
     get shut() {
-      const { inForce, turn, phase } = oche.state;
-      if (phase === "leg-over") return [];
-      return oche.quirkIds.flatMap((id) =>
-        shutNumbers(asPlayed(id), inForce[id] ?? null, turn === PLAYER),
+      const { twist, state, numbers, quirkIds } = oche;
+      if (state.phase === "leg-over") return [];
+      const { inForce, turn } = state;
+      const yours = turn === PLAYER;
+      const byQuirk = quirkIds.flatMap((id) =>
+        shutNumbers(asPlayed(id), inForce[id] ?? null, yours),
       );
+      if (twist === null) return byQuirk;
+      const { id } = twist;
+      const byTwist = twistShut(content.get(id).effect.type, {
+        inForce: inForce[id] ?? null,
+        numbers: numbers[id] ?? {},
+        yours,
+      });
+      return byTwist.length === 0 ? byQuirk : [...new Set([...byQuirk, ...byTwist])];
     },
     get marks() {
       const { effects, turn, phase } = oche.state;

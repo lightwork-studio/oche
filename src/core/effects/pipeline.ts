@@ -84,6 +84,7 @@ export interface EventEnv {
   readonly owner: number | null;
   /** As in `VisitContext`, for the visit the dart ends. */
   readonly followedAim?: () => boolean;
+  readonly stuck?: readonly Hit[];
 }
 
 /** Which effects' offers made a scored dart's bends. Plain data. */

@@ -137,6 +137,18 @@ export interface Ladder {
   readonly legs: readonly LadderLeg[];
   /** What the opponent cards carry. Needed when any leg has a rival. */
   readonly cards?: CardTable;
+  /**
+   * What never comes together in one leg, by content ID, in pairs: two hazards, or a twist and a hazard
+   * or a quirk, or a hazard and a boss's rule. One would undo the other, or both together ask too much.
+   * A leg draws its hazards first and has its opponent, so a card draws its twist from those that go with
+   * them. A leg where somebody waits draws hazards that go with the rules of all who might.
+   */
+  readonly apart?: readonly (readonly [string, string])[];
+}
+
+/** Whether `a` and `b` never come together in a leg (`Ladder.apart`). */
+export function areApart({ apart = [] }: Pick<Ladder, "apart">, a: string, b: string): boolean {
+  return apart.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 }
 
 function hazards(pool: readonly string[], perLeg: number, maxLevel: number): VenueHazards {
@@ -151,13 +163,25 @@ function people(...ids: string[]): readonly string[] {
  * The League Final's hazards. The power cut stays away, since the spotlight already takes the lights.
  */
 export const LEAGUE_FINAL_HAZARDS: VenueHazards = hazards(
-  ["spotlight", "jukebox", "spinning-board", "shuffled-numbers", "shrinking-bull", "last-call"],
+  [
+    "spotlight",
+    "jukebox",
+    "spinning-board",
+    "shuffled-numbers",
+    "shrinking-bull",
+    "last-call",
+    "boom-mic",
+  ],
   2,
   4,
 );
 
 function strength(average: number, checkoutRate: number): OpponentProfile {
   return Object.freeze({ average, checkoutRate });
+}
+
+function pair(a: string, b: string): readonly [string, string] {
+  return Object.freeze([a, b] as const);
 }
 
 /** A leg against one of the venue's regulars. */
@@ -193,18 +217,19 @@ function bossLeg(
  * than their numbers say, so on legs 10 and 12 the opponents are little or no stronger than on the
  * leg before.
  *
- * Hazards pile up venue by venue: a leg in the Back Room has one of five gentle hazards, built up
- * to level 2, the jukebox and the smoke among them; a leg at the Harbour Bar has two of five, up to
- * level 3, and the board may turn or swing with the waves; a leg at the Ski Lodge has two of seven,
- * up to level 4, where the numbers may swap, the rings ice over and the air is thin; a leg at the
- * League Final has two of six, and the last one always the spotlight.
+ * Hazards pile up venue by venue: a leg in the Back Room has one of six gentle hazards, built up
+ * to level 2, the jukebox, the smoke and the sign among them; a leg at the Harbour Bar has two of seven,
+ * up to level 3, and the board may turn, tip, swing with the waves or stand under water; a leg at the Ski
+ * Lodge has two of nine, up to level 4, where the numbers may swap, the rings ice over, the air is thin
+ * and the clock calls; a leg at the League Final has two of seven, and the last one always the spotlight.
  *
  * From the second venue on, every leg but the boss's offers a choice. The rival's strength is an average
  * 6 or 7 above the leg's own opponent's and 3 points more at the doubles. Then each of the two leans their
  * own way (`lean.ts`): the rival still has the higher average, but may well finish less often. The riskier
  * card carries a twist that costs the player legs or can, and pays 50 gold for the win, and more for the
  * harshest; the safer card carries a milder one and pays 10. Two twists can be on either card, because
- * they cut both ways. A boss pays more than a riskier card does before its extra.
+ * they cut both ways. A few hazards, twists, habits, strengths and rules never share a leg (`apart`). A boss
+ * pays more than a riskier card does before its extra.
  *
  * The numbers are set with the balance simulator, on league night (`docs/balance/`). How much Closing
  * Time and a boss's clock cost depends on how the bot hurries, which is a guess (`docs/simulator.md`).
@@ -225,7 +250,11 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "jukebox-man",
         "baker",
       ),
-      hazards: hazards(["last-call", "sticky-floor", "power-cut", "jukebox", "smoke-bank"], 1, 2),
+      hazards: hazards(
+        ["last-call", "sticky-floor", "power-cut", "jukebox", "smoke-bank", "pub-sign"],
+        1,
+        2,
+      ),
     }),
     Object.freeze({
       id: "harbour-bar",
@@ -243,7 +272,15 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "night-bus-driver",
       ),
       hazards: hazards(
-        ["spinning-board", "shrinking-bull", "sticky-floor", "power-cut", "heavy-swell"],
+        [
+          "spinning-board",
+          "shrinking-bull",
+          "sticky-floor",
+          "power-cut",
+          "heavy-swell",
+          "one-nail",
+          "high-tide",
+        ],
         2,
         3,
       ),
@@ -272,6 +309,8 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
           "power-cut",
           "iced-rings",
           "thin-air",
+          "one-nail",
+          "cuckoo-clock",
         ],
         2,
         4,
@@ -319,9 +358,17 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "head-start",
         "stay-on",
         "rowdy-house",
+        "knock-first",
+        "elbow-room",
+        "dead-centre",
       ]),
       gold: 50,
-      extra: Object.freeze({ "short-leg": 15, "head-start": 15, "closing-time": 5 }),
+      extra: Object.freeze({
+        "short-leg": 15,
+        "head-start": 15,
+        "closing-time": 5,
+        "knock-first": 15,
+      }),
     }),
     safer: Object.freeze({
       twists: Object.freeze([
@@ -331,13 +378,44 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "any-way-home",
         "stay-on",
         "rowdy-house",
+        "hot-potato",
+        "eye-opener",
+        "after-you",
+        "topsy-turvy",
       ]),
       gold: 10,
     }),
     rolls: Object.freeze({
       "bounty-segment": Object.freeze({ segment: Object.freeze({ min: 1, max: 20 }) }),
+      // The numbers worth a thought: a poor one doubled would change nobody's aim.
+      "hot-potato": Object.freeze({ segment: Object.freeze({ min: 16, max: 20 }) }),
     }),
   }),
+  apart: Object.freeze([
+    // A board that hangs crooked goes by which side a number is on, and stays so.
+    pair("one-nail", "shuffled-numbers"),
+    pair("one-nail", "spinning-board"),
+    // The bull is what these two twists are about.
+    pair("dead-centre", "shrinking-bull"),
+    pair("eye-opener", "shrinking-bull"),
+    // Two ways to finish that rule each other out.
+    pair("dead-centre", "same-old-double"),
+    pair("dead-centre", "shuts-double"),
+    // How far somebody is ahead, or from a finish, goes by what the visits scored. A shove isn't in it.
+    pair("elbow-room", "front-runner"),
+    pair("elbow-room", "closer"),
+    // They go by the 100 on the bare board, which isn't the 100 the visit counts here.
+    pair("rattled", "topsy-turvy"),
+    pair("rattled", "hot-potato"),
+    pair("rattled", "eye-opener"),
+    pair("rattled", "knock-first"),
+    // Two rules that shut numbers in turn.
+    pair("hot-potato", "shuts-number"),
+    // A tide on the board that comes and goes by the clock, and one on the wall that turns by the visit.
+    pair("tide-table", "high-tide"),
+    // A double to get in, with the doubles icing over.
+    pair("knock-first", "iced-rings"),
+  ]),
 });
 
 /**
@@ -350,7 +428,7 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
  * purse out of range or on a leg with cards, a rival no stronger than the leg's own opponent, or a
  * rival without a card table, or a card table that doesn't add up (an empty twist pool or one with a
  * twist twice, no twist left for the safer card, a reward out of range or for a twist the card can't
- * carry, a roll that isn't a whole range). Whether the hazards, twists and quirks exist is
+ * carry, a roll that isn't a whole range), or pairs apart that leave a draw nothing. Whether the hazards, twists and quirks exist is
  * `assertLadderContent`'s check.
  */
 export function assertLadder(ladder: Ladder): void {
@@ -378,6 +456,54 @@ export function assertLadder(ladder: Ladder): void {
   if (at !== ladder.venues.length - 1) throw new RangeError("every venue must have a leg");
   assertPeople(ladder);
   if (ladder.cards !== undefined) assertCardTable(ladder.cards);
+  assertApart(ladder);
+}
+
+/** Checks the pairs that stay apart: each a real pair, and enough left to draw whatever else a leg has. */
+function assertApart(ladder: Ladder): void {
+  const { apart = [], cards } = ladder;
+  for (const [a, b] of apart) {
+    for (const id of [a, b]) {
+      if (!ID_PATTERN.test(id)) throw new RangeError(`a pair apart has a bad ID: ${id}`);
+    }
+    if (a === b) throw new RangeError(`${a} can't be apart from itself`);
+  }
+  for (const leg of ladder.legs) {
+    const h = ladder.venues.find((v) => v.id === leg.venue)?.hazards;
+    if (h === undefined || h.perLeg === 0) continue;
+    const pool = poolAt(ladder, leg, h);
+    // At worst every hazard drawn before the last one keeps all it is apart from out of the draw.
+    const most = Math.max(0, ...pool.map((x) => pool.filter((y) => areApart(ladder, x, y)).length));
+    if (pool.length - (h.perLeg - 1) * (1 + most) < 1) {
+      throw new RangeError(`the venue ${leg.venue} could run out of hazards that go together`);
+    }
+  }
+  ladder.legs.forEach((leg, i) => {
+    const { hazards = [] } = leg;
+    const others = [...hazards, ...rulesAt(leg)];
+    const together = hazards.find((a) => others.some((b) => areApart(ladder, a, b)));
+    if (together !== undefined) {
+      throw new RangeError(`leg ${i} always has ${together} and what it is apart from`);
+    }
+  });
+  for (const tier of cards === undefined ? [] : [cards.riskier, cards.safer]) {
+    // One is on the other card at worst, and at least one has to go with everything.
+    const free = tier.twists.filter((id) => !apart.some((p) => p.includes(id)));
+    if (apart.length > 0 && free.length < 2 && free.length < tier.twists.length) {
+      throw new RangeError("a card needs two twists that go with everything");
+    }
+  }
+}
+
+/** The rules of the people who might wait at `leg`. */
+function rulesAt({ waiting = [] }: LadderLeg): readonly string[] {
+  return waiting.flatMap((id) => findCharacter(id)?.quirk ?? []);
+}
+
+/** What `leg` draws its hazards from: its venue's pool, without those apart from the rule of a person waiting. */
+function poolAt(ladder: Ladder, leg: LadderLeg, { pool }: VenueHazards): readonly string[] {
+  const rules = rulesAt(leg);
+  return pool.filter((id) => !rules.some((rule) => areApart(ladder, id, rule)));
 }
 
 function assertLeg(ladder: Ladder, leg: LadderLeg, i: number): void {
@@ -546,6 +672,9 @@ export function assertLadderContent(ladder: Ladder, content: ContentRegistry): v
       );
     }
   }
+  for (const id of (ladder.apart ?? []).flat()) {
+    if (!content.has(id)) throw new RangeError(`a pair apart names ${id}, which there isn't`);
+  }
   const cards = ladder.cards;
   if (cards === undefined) return;
   const carried = [...cards.riskier.twists, ...cards.safer.twists];
@@ -567,15 +696,23 @@ export function assertLadderContent(ladder: Ladder, content: ContentRegistry): v
 /**
  * The hazards of leg `index` (from 0) of a run with `seed`: those the leg always has, and more of its
  * venue's pool up to `perLeg`, drawn from a stream of their own (`<seed>/leg-<index>/hazards`), so the
- * draw takes nothing from the leg's stream. In the pool's order.
+ * draw takes nothing from the leg's stream. Two that stay apart are never drawn together, nor one with
+ * the rule of somebody who might wait at the leg. In the pool's order.
  */
 export function drawHazards(ladder: Ladder, seed: string, index: number): readonly string[] {
   const h = venueOf(ladder, index).hazards;
   if (h === undefined || h.perLeg === 0) return [];
-  const always = legOf(ladder, index).hazards ?? [];
-  const left = h.pool.filter((id) => !always.includes(id));
-  const drawn = draw(left, h.perLeg - always.length, createRng(`${seed}/leg-${index}/hazards`));
-  return h.pool.filter((id) => always.includes(id) || drawn.includes(id));
+  const leg = legOf(ladder, index);
+  const pool = poolAt(ladder, leg, h);
+  const rng = createRng(`${seed}/leg-${index}/hazards`);
+  const drawn = [...(leg.hazards ?? [])];
+  while (drawn.length < h.perLeg) {
+    const left = pool.filter(
+      (id) => !drawn.includes(id) && !drawn.some((other) => areApart(ladder, id, other)),
+    );
+    drawn.push(...draw(left, 1, rng));
+  }
+  return h.pool.filter((id) => drawn.includes(id));
 }
 
 /** Who plays a leg: its own opponent, and the riskier card's when it has cards. */

@@ -9,6 +9,7 @@ import {
   type PlayEvent,
   type PlayState,
 } from "../core/play/play";
+import { cuckooDoor, cuckooOut } from "../core/play/startle";
 import type { ShopAction, ShopRefusal, ShopResult } from "../core/run/shop";
 import type { Vec2 } from "../core/vec2";
 import { MM } from "./board/board-mesh";
@@ -19,7 +20,7 @@ import { surroundOf } from "./venues";
 
 /**
  * What the leg sounds like beside its big moments (`juice.ts` has those): the throw, the gold, the
- * breath, the clock's last seconds, the hazards moving in and the lamp sagging.
+ * breath, the clock's last seconds, the hazards moving in, the lamp sagging and the cuckoo calling.
  *
  * `watchSounds` compares each step with what it kept of the last one. It only reads the leg, so
  * the leg plays the same with or without it.
@@ -39,6 +40,9 @@ export interface SoundWatch {
    * first one.
    */
   readonly dipsFromMs: number | null;
+  /** Whether the cuckoo's door is open, and whether the bird is out. */
+  readonly door: boolean;
+  readonly calling: boolean;
 }
 
 export interface WatchedStep {
@@ -117,7 +121,16 @@ export function watchSounds(
     dipsFromMs = timeMs + least + (most - least) * unit(Math.round(timeMs), 4);
   }
 
-  return { watch: { config, levels, breathing, ticked, dim, dipsFromMs }, cues };
+  // The door is the warning, and the bird calls as it comes out: on either player's visit, so the rhythm can
+  // be learnt by ear. When the clock has just built up, that sound has both in it.
+  const door = cuckooDoor(conditions.cuckoo, timeMs) > 0;
+  const calling = cuckooOut(conditions.cuckoo, timeMs) > 0;
+  if (order === 0 && state.phase !== "leg-over") {
+    if (door && before?.door === false) cues.push({ name: "cuckoo-door" });
+    if (calling && before?.calling === false) cues.push({ name: "cuckoo" });
+  }
+
+  return { watch: { config, levels, breathing, ticked, dim, dipsFromMs, door, calling }, cues };
 }
 
 /**

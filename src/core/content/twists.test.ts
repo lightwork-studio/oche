@@ -73,7 +73,7 @@ function leg(pipeline: EffectPipeline) {
 const gold = (rewards: readonly Reward[]): number[] => rewards.map((r) => r.gold);
 
 describe("the rule twists", () => {
-  it("are the ten twists of the game's content", () => {
+  it("are the seventeen twists of the game's content", () => {
     expect(GAME_CONTENT.ofKind("twist").map((d) => d.id)).toEqual([
       "happy-hour",
       "short-leg",
@@ -85,6 +85,13 @@ describe("the rule twists", () => {
       "quiet-night",
       "any-way-home",
       "rowdy-house",
+      "knock-first",
+      "hot-potato",
+      "eye-opener",
+      "after-you",
+      "elbow-room",
+      "topsy-turvy",
+      "dead-centre",
     ]);
   });
 
@@ -202,9 +209,9 @@ describe("the rule twists", () => {
     });
   });
 
-  it("keep no state but happy hour's, and refuse any in a save", () => {
+  it("keep no state but three of them, and refuse any in a save", () => {
     for (const def of GAME_CONTENT.ofKind("twist")) {
-      if (def.id === "happy-hour") continue;
+      if (["happy-hour", "hot-potato", "eye-opener"].includes(def.id)) continue;
       const pipeline = twist(def.id);
       expect(pipeline.initialStates(), def.id).toEqual({ [def.id]: null });
       expect(() => pipeline.initialStates({ [def.id]: { visits: 1 } }), def.id).toThrow(def.id);
@@ -240,6 +247,13 @@ describe("the rule twists", () => {
     expect(detail("stay-on")).toBe("Score 100 or more to throw again");
     expect(detail("quiet-night")).toBe("Trebles, doubles 25% narrower");
     expect(detail("any-way-home")).toBe("Any bed can finish the leg");
+    expect(detail("knock-first")).toBe("301. A double or the bull to get in");
+    expect(detail("hot-potato", { segment: 18 })).toBe("The 18: double, then nothing");
+    expect(detail("eye-opener")).toBe("Bull or 25 first: the rest ×2");
+    expect(detail("after-you")).toBe("At most 2 visits running");
+    expect(detail("elbow-room")).toBe("Score 100: they go back up 20");
+    expect(detail("topsy-turvy")).toBe("Singles ×2 above 20, trebles ×1");
+    expect(detail("dead-centre")).toBe("25 or bull; any double under 25");
     expect(detail("rowdy-house")).toBe("Full crowd: ×2 gold, +40% sway");
     // Short, as a rough guide. That each takes one row in the HUD is measured in `e2e/twists.spec.ts`.
     for (const def of GAME_CONTENT.ofKind("twist")) {

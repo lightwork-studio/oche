@@ -150,7 +150,7 @@ const SEEDS: Readonly<Record<BossScenario, string>> = {
   landlady: "rule-8",
   harbourmaster: "rule-7",
   "lodge-keeper": "rule-5",
-  chairwoman: "rule-5",
+  chairwoman: "rule-12",
   "quiz-host": "rule-3",
   "tide-caller": "rule-1",
   "avalanche-warden": "rule-34",

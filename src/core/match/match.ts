@@ -22,7 +22,9 @@ import {
  *   Leg 0 is started by `firstStarter`, and each later leg by the next player in turn, so with two
  *   players the start alternates.
  * - Players take visits in turn, from the leg's starter. With `stayFrom` set, a player whose visit
- *   scores that much or more stays at the oche and takes the next visit too.
+ *   scores that much or more stays at the oche and takes the next visit too. With `trailingVisits`,
+ *   whoever has the most left throws next, that many times running at most. With `shoveFrom`, a visit
+ *   that scores that much puts `shoveBy` back on everyone else.
  * - A visit lasts `dartsPerVisit` darts, or the player's own number (`visitDarts`), read
  *   when the visit starts, so a later change to the config applies from the next visit on. A dart
  *   whose rules add darts (`DartRules.extraDarts`) lengthens the visit in play.
@@ -74,14 +76,31 @@ export interface MatchConfig {
    * too. A visit that busts scores nothing. Without it, players always take turns.
    */
   readonly stayFrom?: number;
+  /**
+   * The most visits in a row for the player with the most left, who otherwise always throws next. With as
+   * much left as another, players take turns, as they always do without it.
+   */
+  readonly trailingVisits?: number;
+  /**
+   * The points a visit takes to shove everyone else back up by `shoveBy`, never above what they started
+   * the leg on. Without it nobody is shoved.
+   */
+  readonly shoveFrom?: number;
+  /** How far a shove goes. Set with `shoveFrom`. */
+  readonly shoveBy?: number;
 }
 
 /**
  * The rules of a leg that effects may change before it starts (`modifyMatch`): its start score, its
  * darts per visit, the player's own number of them, the rival's head start and what a visit takes to
- * stay at the oche. The last three are left out of a leg played without them.
+ * stay at the oche, to be let throw again or to shove the others. All but the first two are left out of
+ * a leg played without them.
  */
-export interface LegRules extends Pick<MatchConfig, "startScore" | "dartsPerVisit" | "stayFrom"> {
+export interface LegRules
+  extends Pick<
+    MatchConfig,
+    "startScore" | "dartsPerVisit" | "stayFrom" | "trailingVisits" | "shoveFrom" | "shoveBy"
+  > {
   /** The darts the run's player has for a visit, where it isn't `dartsPerVisit`. */
   readonly ownDarts?: number;
   /** The points everyone but the run's player starts ahead by (`MatchConfig.headStart`). */
@@ -116,7 +135,28 @@ export function assertLegRules(rules: LegRules): void {
   if (rules.rivalHeadStart !== undefined) {
     assertHeadStart(rules.rivalHeadStart, rules.startScore, "the rival's head start");
   }
-  if (rules.stayFrom !== undefined) assertWhole(rules.stayFrom, 1, "points to stay at the oche");
+  assertTurnRules(rules);
+}
+
+/** Checks the rules about who throws next and who is shoved back. */
+function assertTurnRules({
+  stayFrom,
+  trailingVisits,
+  shoveFrom,
+  shoveBy,
+}: Pick<MatchConfig, "stayFrom" | "trailingVisits" | "shoveFrom" | "shoveBy">): void {
+  if (stayFrom !== undefined) assertWhole(stayFrom, 1, "points to stay at the oche");
+  if (trailingVisits !== undefined) assertWhole(trailingVisits, 1, "visits in a row from behind");
+  if ((shoveFrom === undefined) !== (shoveBy === undefined)) {
+    throw new RangeError("a shove needs both the points it takes and how far it goes");
+  }
+  if (shoveFrom === undefined || shoveBy === undefined) return;
+  assertWhole(shoveFrom, 1, "points to shove");
+  assertWhole(shoveBy, 1, "how far a shove goes");
+  // Otherwise two players could shove each other for ever.
+  if (shoveBy >= shoveFrom) {
+    throw new RangeError(`a shove must be less than the ${shoveFrom} points it takes: ${shoveBy}`);
+  }
 }
 
 /** A head start leaves at least 2 to finish: nobody can check out 1. */
@@ -128,17 +168,21 @@ function assertHeadStart(points: number, startScore: number, what: string): void
 }
 
 /**
- * `rules` with only the fields a leg has, and `ownDarts`, `rivalHeadStart` and `stayFrom` only when
+ * `rules` with only the fields a leg has, and all but the start score and the darts per visit only when
  * they are set, so equal rules are equal objects.
  */
 export function legRulesOf(rules: LegRules): LegRules {
   const { startScore, dartsPerVisit, ownDarts, rivalHeadStart, stayFrom } = rules;
+  const { trailingVisits, shoveFrom, shoveBy } = rules;
   return {
     startScore,
     dartsPerVisit,
     ...(ownDarts === undefined ? {} : { ownDarts }),
     ...(rivalHeadStart === undefined ? {} : { rivalHeadStart }),
     ...(stayFrom === undefined ? {} : { stayFrom }),
+    ...(trailingVisits === undefined ? {} : { trailingVisits }),
+    ...(shoveFrom === undefined ? {} : { shoveFrom }),
+    ...(shoveBy === undefined ? {} : { shoveBy }),
   };
 }
 
@@ -281,6 +325,16 @@ export type MatchEvent =
       readonly dartsAllowed: number;
     }
   | { readonly type: "visitEnded"; readonly leg: number; readonly visit: Visit }
+  | {
+      /** A big visit put points back on another player (`shoveFrom`). It follows the `visitEnded`. */
+      readonly type: "shoved";
+      readonly leg: number;
+      /** Who is shoved, and by how much: less than `shoveBy` for somebody near their start score. */
+      readonly player: number;
+      readonly points: number;
+      /** What the visit that did it scored. */
+      readonly scored: number;
+    }
   | { readonly type: "legWon"; readonly result: LegResult }
   | { readonly type: "matchWon"; readonly winner: number; readonly legsWon: readonly number[] };
 
@@ -482,14 +536,18 @@ function throwDart(state: MatchState, hit: Hit, partial: Partial<DartRules>): Ma
   const visits = [...leg.visits, finished];
 
   if (outcome.kind !== "checkout") {
-    const { stayFrom } = state.config;
-    const stays = stayFrom !== undefined && finished.scored >= stayFrom;
-    const nextPlayer = stays ? player : (player + 1) % state.config.players;
+    const left = shoved(state.config, scores, finished);
+    left.forEach((now, i) => {
+      const points = now - (scores[i] ?? now);
+      const { scored } = finished;
+      if (points > 0) events.push({ type: "shoved", leg: leg.index, player: i, points, scored });
+    });
+    const nextPlayer = nextThrower(state.config, left, visits);
     const next: Leg = {
       ...leg,
-      scores,
+      scores: left,
       visits,
-      current: openVisit(state.config, nextPlayer, scoreOf({ scores }, nextPlayer)),
+      current: openVisit(state.config, nextPlayer, scoreOf({ scores: left }, nextPlayer)),
     };
     events.push(visitStartedEvent(next));
     return { state: withLeg(state, next), events };
@@ -514,6 +572,41 @@ function throwDart(state: MatchState, hit: Hit, partial: Partial<DartRules>): Ma
     return { state: { ...afterLeg, winner: player }, events };
   }
   return startLeg(afterLeg, leg.index + 1, events);
+}
+
+/** What everyone has left after `visit`: a visit big enough shoves the others back up. */
+function shoved(
+  config: MatchConfig,
+  scores: readonly number[],
+  { player, scored }: Visit,
+): readonly number[] {
+  const { shoveFrom, shoveBy = 0 } = config;
+  if (shoveFrom === undefined || scored < shoveFrom) return scores;
+  return scores.map((left, i) =>
+    i === player ? left : Math.min(left + shoveBy, startScoreOf(config, i)),
+  );
+}
+
+/** Who throws after the last of `visits`, with `scores` left. */
+function nextThrower(
+  { players, stayFrom, trailingVisits }: MatchConfig,
+  scores: readonly number[],
+  visits: readonly Visit[],
+): number {
+  const last = visits.at(-1);
+  if (last === undefined) throw new Error("nobody has thrown yet");
+  const { player, scored } = last;
+  if (stayFrom !== undefined && scored >= stayFrom) return player;
+  const inTurn = (player + 1) % players;
+  if (trailingVisits === undefined) return inTurn;
+  const most = Math.max(...scores);
+  const behind = scores.flatMap((left, i) => (left === most ? [i] : []));
+  const [only] = behind;
+  if (only === undefined || behind.length > 1) return inTurn;
+  // They have thrown as often as they may once their last so many visits are all theirs.
+  const latest = visits.slice(-trailingVisits);
+  const done = latest.length === trailingVisits && latest.every((v) => v.player === only);
+  return done ? inTurn : only;
 }
 
 function startLeg(state: MatchState, index: number, events: MatchEvent[]): MatchStep {
@@ -613,7 +706,7 @@ function assertConfig(c: MatchConfig): void {
   c.visitDarts?.forEach((darts, player) => {
     assertWhole(darts, 1, `player ${player}'s darts per visit`);
   });
-  if (c.stayFrom !== undefined) assertWhole(c.stayFrom, 1, "points to stay at the oche");
+  assertTurnRules(c);
 }
 
 function assertWhole(value: number, min: number, what: string): void {

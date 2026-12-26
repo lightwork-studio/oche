@@ -139,8 +139,8 @@ const statusOf = (id: string, leg: Leg, follows = true) => {
 
 /**
  * The rival's visit, thrown at the oche with `left` to go, after the player's darts missed twice and
- * hit `last`: what they had left before each dart, which darts were aimed at the treble 16, and
- * whether the copycat is wise to the player after it.
+ * hit `last`: what they had left before each dart, which darts were aimed at the treble 16, how far off
+ * their aim each landed, and whether the copycat is wise to the player after it.
  */
 const copiedVisit = (left: number, last: string, seed: string) => {
   const leg = play(start([GAME_CONTENT.createEffect("copycat")], left), `miss miss ${last}`);
@@ -158,6 +158,9 @@ const copiedVisit = (left: number, last: string, seed: string) => {
     winner,
     left: visits.at(-1)?.darts.map((d) => d.scoreBefore) ?? [],
     at16: state.darts.map(({ reticle }) => reticle.x === treble?.x && reticle.y === treble?.y),
+    off: state.darts.map(({ reticle, landing }) =>
+      Math.hypot(landing.x - reticle.x, landing.y - reticle.y),
+    ),
     wise: (state.effects.copycat as CopycatState).last === WISE,
   };
 };
@@ -174,9 +177,41 @@ describe("the copycat", () => {
     expect(aim("T20 T20 miss")).toBe(NO_AIM);
     // Their own darts change nothing.
     expect(aim("T20 T20 S5", "T19 T19")).toBe(5);
-    expect(statusOf("copycat", legAfter("copycat", "T20 T20 S5"))).toEqual(["Going for the 5"]);
-    expect(statusOf("copycat", legAfter("copycat", "Bull"))).toEqual(["Going for the bull"]);
+    expect(statusOf("copycat", legAfter("copycat", "T20 T20 S5"))).toEqual([
+      "Their first two at the 5",
+    ]);
+    expect(statusOf("copycat", legAfter("copycat", "Bull"))).toEqual([
+      "Their first two at the bull",
+    ]);
     expect(statusOf("copycat", legAfter("copycat"))).toEqual([]);
+  });
+
+  it("throws straighter at it than anywhere else, and only there", () => {
+    const { rivalScatter, rivalAimScatter } = conditionsOf(legAfter("copycat", "T20 T20 S5"));
+    expect(rivalAimScatter).toBeLessThan(1);
+    expect(rivalScatter).toBe(1);
+    const wise = legAfter("copycat", "T20 T20 S5", "T19 T19 T19");
+    expect(conditionsOf(wise).rivalAimScatter).toBe(1);
+
+    // In play: the darts of a copied visit from 501 land closer to the 16 than the others do to theirs.
+    const spreadOf = (last: string) => {
+      const off = Array.from({ length: 40 }, (_, i) => copiedVisit(501, last, `straight-${i}`).off);
+      return off.flat().reduce((a, b) => a + b, 0) / off.flat().length;
+    };
+    expect(spreadOf("S16") / spreadOf("miss")).toBeLessThan(0.9);
+  });
+
+  it("throws two darts of a visit at it, and the third where it likes", () => {
+    for (let i = 0; i < 10; i++) {
+      expect(copiedVisit(501, "S16", `two-${i}`).at16).toEqual([true, true, false]);
+    }
+    // The HUD stops saying it once they have.
+    const copies = (...darts: string[]) => {
+      const leg = [GAME_CONTENT.createEffect("copycat")];
+      const { state, config } = atOche(play(start(leg), "T20 T20 S5", ...darts));
+      return followsAim(state, config);
+    };
+    expect([copies(), copies("S5"), copies("S5 S5")]).toEqual([true, true, false]);
   });
 
   it("copies every other visit: once it has, it is wise to the player for the next", () => {
@@ -189,9 +224,12 @@ describe("the copycat", () => {
     expect(seen(...round)).toEqual([NO_AIM, "Wise to you for a visit"]);
     expect(seen(...round, "T20 T20 S5")).toEqual([NO_AIM, "Wise to you for a visit"]);
     expect(seen(...round, ...round)).toEqual([NO_AIM]);
-    expect(seen(...round, ...round, "T20 T20 S5")).toEqual([5, "Going for the 5"]);
+    expect(seen(...round, ...round, "T20 T20 S5")).toEqual([5, "Their first two at the 5"]);
     // A visit in which there was nothing to copy doesn't count.
-    expect(seen("T20 T20 miss", "T19 T19 T19", "T20 T20 S5")).toEqual([5, "Going for the 5"]);
+    expect(seen("T20 T20 miss", "T19 T19 T19", "T20 T20 S5")).toEqual([
+      5,
+      "Their first two at the 5",
+    ]);
   });
 
   it.each([
@@ -219,7 +257,25 @@ describe("the copycat", () => {
     const visit = Array.from({ length: 50 }, (_, i) =>
       copiedVisit(left[0] ?? 0, "S16", `copied-${i}`),
     ).find((v) => v.left.join() === left.join());
-    expect(visit).toEqual({ winner: null, left, at16, wise: true });
+    expect(visit).toMatchObject({ winner: null, left, at16, wise: true });
+  });
+
+  it("isn't wise to it after a visit with only their third dart for score", () => {
+    // They try to leave a finish from 170, miss, and with a 5 leave 165, which has none.
+    const leg = [GAME_CONTENT.createEffect("copycat")];
+    const { state: before, config } = atOche(play(start(leg, 170), "miss miss S16", "miss S5"));
+    const idle = { aim: null, breathe: false, throw: false };
+    const rng = createRng("third");
+    let state = before;
+    for (let i = 0; i < 2000 && currentLeg(state.match).visits.length === 1; i++) {
+      state = stepPlay(state, config, idle, 1000 / 60, rng).state;
+    }
+    const visit = currentLeg(state.match).visits.at(-1);
+    expect(visit?.player).toBe(1);
+    expect(visit?.darts.map((d) => d.scoreBefore)).toEqual([170, 170, 165]);
+    // Theirs is the number they would have thrown at with the first two.
+    expect(state.darts.at(-1)?.reticle).not.toEqual(BEDS.find((t) => t.label === "T16")?.aim);
+    expect((state.effects.copycat as CopycatState).last).toBe(16);
   });
 
   it("says where they are going only while they play for score", () => {
@@ -238,7 +294,7 @@ describe("the copycat", () => {
     expect(follows(181, "S20 S20 miss", "T20 T20 S5", "S5")).toBe(false);
     const leg = legAfter("copycat", "T20 T20 S5");
     expect(statusOf("copycat", leg, false)).toEqual([]);
-    expect(quirkDescription(GAME_CONTENT.get("copycat"))).toMatch(/when playing for score, /);
+    expect(quirkDescription(GAME_CONTENT.get("copycat"))).toMatch(/when scoring, .*straighter/);
   });
 
   it("says it at the oche as it is, all through a leg", { timeout: 60_000 }, () => {
@@ -1090,7 +1146,7 @@ describe("no quirk makes a leg impossible", () => {
           let deep = effect.initialState;
           for (let i = 0; i < cap * 20; i++) {
             const env = { state: deep as never, rng: createRng("deep"), owner: 0 };
-            deep = effect.onVisitEnd?.({ player: 0 } as never, env) ?? deep;
+            deep = effect.onVisitEnd?.({ player: 0, darts: [] } as never, env) ?? deep;
           }
           const states = {
             ...pipeline.initialStates(),

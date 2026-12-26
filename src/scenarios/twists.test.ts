@@ -13,6 +13,8 @@ const NEW: readonly TwistScenario[] = [
   "quiet-night",
   "any-way-home",
   "rowdy-house",
+  "knock-first",
+  "hot-potato",
 ];
 
 describe("the twist scenarios", () => {
@@ -43,6 +45,11 @@ describe("the twist scenarios", () => {
     expect(quiet.play.hazards).toEqual([]);
     const route = at("any-way-home").play.checkout?.map((d) => d.label);
     expect(route?.at(-1)).toMatch(/^S\d+$/);
+    expect(at("knock-first").play.scores[PLAYER]).toBe(301);
+    expect(twistSession("knock-first").twistNow).toMatch(/to get in/);
+    const potato = twistSession("hot-potato");
+    expect(potato.twistNow).toBe("The 20 counts nothing this visit");
+    expect(potato.shut).toEqual([20]);
     expect(at("rowdy-house").state.economy.crowd).toBeGreaterThan(50);
   });
 });

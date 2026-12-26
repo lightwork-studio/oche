@@ -693,6 +693,54 @@ export const EFFECTS = {
       );
     },
   },
+  "cuckoo-door": {
+    seconds: 0.22,
+    peak: 0.1,
+    room: 0.1,
+    build(out, rate) {
+      // The clock's little door springs open: a catch, and thin wood knocking against the case.
+      addModes(out, rate, 0, [
+        [1250, 0.02, 0.45],
+        [2100, 0.012, 0.25],
+      ]);
+      addModes(out, rate, 0.07, [
+        [480, 0.05, 0.6],
+        [910, 0.03, 0.35],
+      ]);
+    },
+  },
+  cuckoo: {
+    seconds: 0.62,
+    peak: 0.11,
+    room: 0.1,
+    build(out, rate) {
+      // The clock's bird on every round: the same falling third as when the hazard builds up, short and far off.
+      for (const [at, hz] of [
+        [0, 740],
+        [0.24, 587],
+      ] as const) {
+        addTone(out, rate, {
+          at,
+          hz,
+          harmonics: [1, 0.1, 0.03],
+          gain: 0.7,
+          attack: 0.02,
+          hold: 0.07,
+          decay: 0.15,
+        });
+        addNoise(out, rate, {
+          at,
+          filter: "band",
+          cutoff: hz * 2,
+          q: 2,
+          seed: 191,
+          gain: 0.1,
+          attack: 0.015,
+          decay: 0.1,
+        });
+      }
+    },
+  },
   "hazard/spinning-board": {
     seconds: 1.3,
     peak: 0.4,
@@ -1079,6 +1127,177 @@ export const EFFECTS = {
         attack: 0.3,
         hold: 0.2,
         decay: 0.7,
+      });
+    },
+  },
+  "hazard/one-nail": {
+    seconds: 1.3,
+    peak: 0.38,
+    room: 0.05,
+    build(out, rate) {
+      // A nail giving in the plaster, and the board knocking against the wall as it settles.
+      addSaw(out, rate, {
+        at: 0,
+        hz: 118,
+        toHz: 176,
+        filter: "band",
+        cutoff: 900,
+        toCutoff: 1700,
+        q: 7,
+        gain: 0.6,
+        attack: 0.05,
+        hold: 0.08,
+        decay: 0.18,
+      });
+      [0.36, 0.62, 0.8].forEach((at, i) => {
+        addModes(
+          out,
+          rate,
+          at,
+          [
+            [150, 0.16, 0.7],
+            [390, 0.08, 0.35],
+            [820, 0.04, 0.2],
+          ],
+          0.9 - 0.27 * i,
+        );
+      });
+    },
+  },
+  "hazard/pub-sign": {
+    seconds: 1.9,
+    peak: 0.36,
+    room: 0.06,
+    build(out, rate) {
+      // A rusty hinge, there and back, and the chain it hangs on.
+      for (const [at, hz, toHz] of [
+        [0, 520, 760],
+        [0.72, 700, 480],
+      ] as const) {
+        addSaw(out, rate, {
+          at,
+          hz,
+          toHz,
+          filter: "band",
+          cutoff: 1900,
+          toCutoff: 2500,
+          q: 8,
+          gain: 0.55,
+          attack: 0.12,
+          hold: 0.16,
+          decay: 0.22,
+        });
+      }
+      for (const at of [0.5, 0.57, 1.24, 1.33]) {
+        addModes(
+          out,
+          rate,
+          at,
+          [
+            [2350, 0.1, 0.4],
+            [4120, 0.08, 0.3],
+          ],
+          0.5,
+        );
+      }
+    },
+  },
+  "hazard/high-tide": {
+    seconds: 2.4,
+    peak: 0.4,
+    room: 0.05,
+    build(out, rate) {
+      // Water running up over the boards, with a few drops behind it.
+      addNoise(out, rate, {
+        at: 0,
+        filter: "band",
+        cutoff: 420,
+        toCutoff: 1500,
+        q: 0.8,
+        seed: 171,
+        gain: 1,
+        attack: 0.7,
+        hold: 0.1,
+        decay: 1,
+      });
+      [0.95, 1.2, 1.32, 1.62].forEach((at, i) => {
+        const hz = [610, 820, 540, 700][i] ?? 600;
+        addTone(out, rate, {
+          at,
+          hz,
+          toHz: hz * 1.7,
+          glide: 0.05,
+          gain: 0.35,
+          attack: 0.004,
+          decay: 0.08,
+        });
+      });
+    },
+  },
+  "hazard/cuckoo-clock": {
+    seconds: 1.6,
+    peak: 0.36,
+    room: 0.1,
+    build(out, rate) {
+      // The little door, and the two notes everybody knows a falling third apart.
+      addModes(out, rate, 0, [
+        [480, 0.04, 0.5],
+        [1250, 0.03, 0.3],
+      ]);
+      for (const [at, hz] of [
+        [0.16, 740],
+        [0.52, 587],
+      ] as const) {
+        addTone(out, rate, {
+          at,
+          hz,
+          harmonics: [1, 0.12, 0.05],
+          gain: 0.7,
+          attack: 0.025,
+          hold: 0.12,
+          decay: 0.22,
+        });
+        addNoise(out, rate, {
+          at,
+          filter: "band",
+          cutoff: hz * 2,
+          q: 2,
+          seed: 181,
+          gain: 0.12,
+          attack: 0.02,
+          decay: 0.16,
+        });
+      }
+    },
+  },
+  "hazard/boom-mic": {
+    seconds: 1.5,
+    peak: 0.34,
+    room: 0.05,
+    build(out, rate) {
+      // Somebody taps the microphone twice, and it answers with a hum.
+      for (const at of [0, 0.24]) {
+        addModes(
+          out,
+          rate,
+          at,
+          [
+            [92, 0.12, 0.9],
+            [310, 0.05, 0.4],
+          ],
+          1,
+        );
+      }
+      addTone(out, rate, {
+        at: 0.5,
+        hz: 980,
+        toHz: 1240,
+        glide: 0.5,
+        harmonics: [1, 0.08],
+        gain: 0.22,
+        attack: 0.3,
+        hold: 0.05,
+        decay: 0.3,
       });
     },
   },

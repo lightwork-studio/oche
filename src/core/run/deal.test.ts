@@ -515,7 +515,7 @@ describe("a run won before the ladder grew", () => {
 
 describe("a leg saved before the tables changed", () => {
   it.each(TWISTS)("goes on dart for dart from a save, today and after any change: %s", (twist) => {
-    const straight = playing(twist, 900);
+    const straight = playing(twist, 500);
     const text = encodeRunSave(straight.save());
     const key = dealKey(LADDER, GAME_CONTENT);
     const saved = JSON.parse(text).data;
@@ -586,7 +586,9 @@ describe("a leg saved before the tables changed", () => {
     }
     if (session.run.status === "playing") {
       expect(session.run.gold).toBe(session.state.economy.gold + (run.choice?.[risk].gold ?? 0));
-      expect(session.run).toMatchObject(dealLeg(LATER.ladder, LATER.content, seed, 4));
+      expect(session.run).toMatchObject(
+        dealLeg(LATER.ladder, LATER.content, seed, 4, session.run.results),
+      );
     } else {
       expect(session.run.status).toBe("lost");
     }

@@ -10,9 +10,11 @@ import {
   quirkEffects,
   quirkNumbers,
 } from "../src/core/content/old-business";
-import { quirkDescription, quirkDetail, quirkStatus, WISE } from "../src/core/content/quirks";
+import { quirkDescription, quirkDetail, quirkStatus } from "../src/core/content/quirks";
+import { twistStatus } from "../src/core/content/rule-twists";
 import type { ContentDef } from "../src/core/content/schema";
 import { twistDetail } from "../src/core/content/twists";
+import { BULL_AIM } from "../src/core/play/conditions";
 import type { Vec2 } from "../src/core/vec2";
 import { TEXT_SIZES } from "../src/platform/settings";
 import { NOTICES } from "../src/ui/hud-model";
@@ -49,7 +51,7 @@ const SIZES = [
 
 /** What each habit and rule can be doing at its wordiest. */
 const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
-  copycat: { last: WISE },
+  copycat: { last: BULL_AIM },
   "unlucky-number": { on: true },
   "shuts-number": { shut: [20, 19] },
   "same-old-double": { on: true },
@@ -78,6 +80,7 @@ const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
   seconded: { seconded: [20, 19, 18, 17] },
 };
 const EVERY_PIECE = { rounds: 8, taken: 7, fed: true };
+const AT_THE_START = { inForce: null, state: null, numbers: {}, yours: true, remaining: 501 };
 
 const detailOf = (def: ContentDef) => bossRuleDetail(def) ?? quirkDetail(def);
 
@@ -134,6 +137,16 @@ const EACH_QUIRK = (["habit", "strength", "rule"] as const)
     };
   });
 const QUIRKS = [...EACH_QUIRK, ...BROUGHT_BACK];
+
+/** The longest things a twist can say of the visit on show, in place of what it is. */
+const TWISTS_NOW = [
+  twistStatus("knock-first", { ...AT_THE_START, numbers: { startScore: 301 }, remaining: 301 }),
+  twistStatus("hot-potato", {
+    ...AT_THE_START,
+    inForce: { own: 1, rival: 1 },
+    numbers: { segment: 20 },
+  }),
+].map((line) => line ?? "");
 
 /** The bosses in the order they wait, both of every venue, with their rule. */
 const BOSSES = PLACEHOLDER_LADDER.legs.flatMap(({ waiting, purse }) =>
@@ -545,8 +558,11 @@ test.describe("a habit", () => {
       quirks: QUIRKS,
       first: "First throw. It changes hands every leg.",
       line: wordiest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat())),
-      // The wordiest twist a card can bring, and the wordiest hazards.
-      twist: wordiest(GAME_CONTENT.ofKind("twist").map((t) => twistDetail(t, {}, 13_600))),
+      // The wordiest twist a card can bring, or what one says of the visit, and the wordiest hazards.
+      twist: wordiest([
+        ...GAME_CONTENT.ofKind("twist").map((t) => twistDetail(t, {}, 13_600)),
+        ...TWISTS_NOW,
+      ]),
       hazards: GAME_CONTENT.ofKind("hazard")
         .map(({ name, description }) => ({ name, description }))
         .sort((a, b) => b.description.length - a.description.length)

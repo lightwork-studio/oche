@@ -44,8 +44,11 @@ export type AimChoice = (
 
 /** The highest score three darts can finish. */
 const FINISH = 170;
-/** With this or less the opponent is close to a finish, and it is time to put them off. */
-const CLOSE = 100;
+/**
+ * With this or less the opponent is close to a finish, and it is time to put them off. From further away
+ * they often have a visit to go before it, and brace for the next one.
+ */
+const CLOSE = 60;
 /** With this or less one dart can finish. */
 const ONE_DART = 40;
 /** With more than this left a dart at the bull still leaves a finish. */
@@ -127,7 +130,7 @@ export const answering: AimChoice = (policy, state, config) => {
     theirs: leg.scores[1 - PLAYER] ?? 0,
     hit,
     bed: (label) => openBed(geometry, label, hand.scorer),
-    richest: () => bestPaying(geometry, policy.aimSigmaMm, hand.scorer),
+    richest: () => bestPaying(geometry, policy.aimSigmaMm, hand.scorer, hand.house),
     spread: () =>
       chooseTarget(
         policy,

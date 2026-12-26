@@ -92,7 +92,7 @@ function fullSearch(plan: ScoringPlan): (left: number, darts: number) => string 
       const scorer = steps.find((s) => left <= s.upTo)?.scorer ?? now.scorer;
       let beds = byScorer.get(scorer);
       if (beds === undefined) {
-        const solver = checkoutSolver(BOARD, scorer, false);
+        const solver = checkoutSolver(BOARD, scorer, false, now.dear);
         const finishes = new Map<number, { target: Target; penalty: number }[]>();
         for (const target of BEDS) {
           const { hit, canFinish } = solver.scored(target);
@@ -298,7 +298,7 @@ describe("every effect of the game", () => {
   it("scores no bed more than at its best", () => {
     const rng = createRng("best");
     const planned = scorers.filter((id) => GAME_CONTENT.createEffect(id).stateAfter !== undefined);
-    expect(planned).toEqual(expect.arrayContaining(["snowed-under", "seconded"]));
+    expect(planned).toEqual(expect.arrayContaining(["snowed-under", "seconded", "eye-opener"]));
     for (const id of planned) {
       const pipeline = createPipeline([GAME_CONTENT.createEffect(id)]);
       let states = pipeline.initialStates();

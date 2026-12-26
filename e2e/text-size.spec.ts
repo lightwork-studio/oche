@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { CAST } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
+import { HAZARD_CONTENT } from "../src/core/content/hazards";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { OLD_BUSINESS, oldBusinessDetail } from "../src/core/content/old-business";
 import { BINDINGS, useBindings } from "../src/platform/bindings";
@@ -59,6 +60,8 @@ const SCREENS: readonly Screen[] = [
   { scenario: "twist-stay-on", shows: [".hud-hazard-about", 2] },
   { scenario: "twist-head-start", shows: [".hud-hazard-about", 2] },
   { scenario: "habit-shuts-up-shop", shows: [".hud-hazard-about", 2] },
+  // The last boss's three rules at once: the most the panel has to say.
+  { scenario: "rule-any-other-business-new", shows: ['[data-testid="quirk-status"] > div', 3] },
   {
     scenario: "leg-lost",
     seed: "16",
@@ -196,13 +199,18 @@ const RULES_BACK = longest(
     .map((met) => oldBusinessDetail(GAME_CONTENT.get(OLD_BUSINESS), met) ?? ""),
 );
 
+/** The two hazards with the most to say. */
+const WORDIEST = HAZARD_CONTENT.map(({ name, description }) => ({ name, description }))
+  .sort((a, b) => b.description.length - a.description.length)
+  .slice(0, 2);
+
 /**
  * Fills a leg's HUD with the longest it can hold. Time is frozen, so the HUD doesn't draw over it. It has
  * the hint in the parts the HUD makes of it.
  */
 async function fillLeg(page: Page, hint: string, notice: string | null): Promise<void> {
   await page.evaluate(
-    ({ hint, banter, notice }) => {
+    ({ hint, banter, notice, wordiest }) => {
       const get = (id: string): HTMLElement => {
         const e = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
         if (e === null) throw new Error(`the HUD has no ${id}`);
@@ -217,8 +225,15 @@ async function fillLeg(page: Page, hint: string, notice: string | null): Promise
       [...document.querySelectorAll(".hud-slot")].forEach((slot, i) => {
         slot.textContent = i % 2 === 0 ? "MISS" : "BULL";
       });
+      // Any two hazards can be new in one leg, so what they do is as long as it gets.
+      [...document.querySelectorAll(".hud-hazard-about")].forEach((note, i) => {
+        const [name, what] = note.children;
+        if (name === undefined || what === undefined) throw new Error("a note has another shape");
+        name.textContent = wordiest[i]?.name ?? "";
+        what.textContent = wordiest[i]?.description ?? "";
+      });
     },
-    { hint, banter: BANTER, notice },
+    { hint, banter: BANTER, notice, wordiest: WORDIEST },
   );
 }
 

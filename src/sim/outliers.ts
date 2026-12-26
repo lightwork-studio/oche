@@ -196,7 +196,7 @@ function worksOnClock(def: ContentDef, content: ContentRegistry): boolean {
   // A hazard does nothing before it has built up, nor a house rule before the first treble.
   const states =
     def.kind === "hazard"
-      ? { [def.id]: { visits: 2, level: 1 } }
+      ? { [def.id]: { ...(pipeline.initialStates()[def.id] as object), visits: 2, level: 1 } }
       : def.kind === "rule"
         ? { [def.id]: { rounds: 9, taken: 1, fed: false } }
         : pipeline.initialStates();

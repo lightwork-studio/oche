@@ -226,8 +226,11 @@ describe("a spinning board", () => {
     h.until(() => h.state.darts[0]?.stuck === true, 1000);
     const dart = h.state.darts[0];
     if (dart === undefined) throw new Error("no dart");
-    // The board turned on by about 8 degrees while it flew, so it didn't stick in the 20.
-    expect(dart.turnDeg).toBe(h.state.spinDeg);
+    // The board turned on by about 8 degrees while it flew, so it didn't stick in the 20. By the end of the
+    // step it has turned a little further.
+    const late = h.state.spinDeg - dart.turnDeg;
+    expect(late).toBeGreaterThanOrEqual(0);
+    expect(late).toBeLessThan((fast.degPerSecond * 3 * STEP) / 1000 + 1e-9);
     const inBoard = turnPoint(dart.landing, -dart.turnDeg);
     expect(dart.hit).toEqual(hitTest(inBoard, h.state.geometry));
     expect(dart.hit).toMatchObject({ ring: "treble", segment: 5 });
@@ -256,8 +259,6 @@ describe("a spinning board", () => {
     h.until(() => h.state.darts[0]?.stuck === true, 1000);
     const dart = h.state.darts[0];
     if (dart === undefined) throw new Error("no dart");
-    // Where it stuck, at first.
-    expect(dartPoint(h.state, h.config, dart)).toEqual(dart.landing);
     h.wait(500);
     const now = dartPoint(h.state, h.config, dart);
     const turned = turnPoint(dart.landing, h.state.spinDeg - dart.turnDeg);
