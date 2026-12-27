@@ -37,6 +37,8 @@ export interface LegPlan {
   readonly hazards: readonly string[];
   readonly twist: string | null;
   readonly quirk: string | null;
+  /** The bosses the run has met, whose rules the last one brings back. None for a run that doesn't say. */
+  readonly met: readonly string[];
 }
 
 /** Something a leg can be played with in more than one way. */
@@ -57,6 +59,16 @@ const MOST_SPARES = Math.max(...TIERS.map((t) => t.spares));
 
 /** The value for a leg without any. */
 const NONE = "none";
+
+/** The bosses a run can have met by the last one, one of each earlier venue: every way there. */
+export const WAYS_TO_THE_LAST: readonly string[] = PLACEHOLDER_LADDER.legs
+  .flatMap(({ waiting }) => (waiting === undefined ? [] : [waiting]))
+  .slice(0, -1)
+  .reduce<readonly string[][]>(
+    (ways, waiting) => ways.flatMap((met) => waiting.map((id) => [...met, id])),
+    [[]],
+  )
+  .map((met) => met.join("+"));
 
 const RIVALS: Readonly<Record<string, LegPlan["rival"]>> = Object.freeze({
   weak: { average: 45, checkoutRate: 0.1 },
@@ -118,6 +130,10 @@ export const DIMENSIONS: readonly Dimension[] = Object.freeze([
   dimension("quirk", [...idsOf("habit"), ...idsOf("strength"), ...idsOf("rule")], (leg, quirk) => ({
     ...leg,
     quirk,
+  })),
+  dimension("bosses met", [...WAYS_TO_THE_LAST, NONE], (leg, v) => ({
+    ...leg,
+    met: v === NONE ? [] : v.split("+"),
   })),
 ]);
 
@@ -225,6 +241,7 @@ export function planOf(picks: Picks): LegPlan {
     hazards: [],
     twist: null,
     quirk: null,
+    met: [],
   };
   return picks.reduce((leg, [name, value]) => {
     const found = DIMENSIONS.find((d) => d.name === name);
@@ -249,6 +266,18 @@ const LOST: Omit<LegRecord, "leg"> = Object.freeze({
   checkout: null,
   tally: null,
 });
+
+/** What the run knows of a leg against `boss`, or of one from before runs said whom they were against. */
+function tallyOf(boss: string | undefined): LegRecord["tally"] {
+  if (boss === undefined) return null;
+  return {
+    venue: PLACEHOLDER_LADDER.legs.find((l) => l.waiting?.includes(boss))?.venue ?? "",
+    opponent: boss,
+    risk: null,
+    ...{ bestVisit: 140, tons: 1, maximums: 0, trebles: 4, doubles: 1, bulls: 0, misses: 0 },
+    ...{ busts: 0, finish: "D20", gold: 5, basePay: 5 },
+  };
+}
 
 /**
  * A run about to play the leg: past the shop, with its opponent picked. No tables are named as the
@@ -288,7 +317,7 @@ export function runWithLeg(seed: string, plan: LegPlan): RunState {
     ...run,
     leg,
     results: [
-      ...Array.from({ length: leg }, (_, i) => ({ leg: i, ...WON })),
+      ...Array.from({ length: leg }, (_, i) => ({ leg: i, ...WON, tally: tallyOf(plan.met[i]) })),
       ...Array.from({ length: lost }, () => ({ leg, ...LOST })),
     ],
     upgrades: plan.upgrades,

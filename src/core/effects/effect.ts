@@ -348,6 +348,12 @@ export interface LegSoFar {
   readonly visits: readonly Visit[];
   /** The darts counted in their visit in play. Empty when it isn't their visit. */
   readonly darts: readonly Dart[];
+  /**
+   * `visits` by round: the first has those before anyone else's first visit was over, the next those before
+   * their second was, and the last those since. A round has none or several where a rule lets somebody throw
+   * twice running, so what goes by the order of the visits goes by this and never takes them to alternate.
+   */
+  readonly rounds: readonly (readonly Visit[])[];
   /** The same of everyone else's. */
   readonly rival: { readonly visits: readonly Visit[]; readonly darts: readonly Dart[] };
 }
@@ -356,6 +362,7 @@ export interface LegSoFar {
 export const LEG_START: LegSoFar = Object.freeze({
   visits: Object.freeze([]),
   darts: Object.freeze([]),
+  rounds: Object.freeze([Object.freeze([])]),
   rival: Object.freeze({ visits: Object.freeze([]), darts: Object.freeze([]) }),
 });
 

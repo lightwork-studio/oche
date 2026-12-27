@@ -21,6 +21,7 @@ import {
   type PlayConfig,
   type PlayState,
   restorePlay,
+  roundsOf,
   routePlan,
   snapshotPlay,
   startPlay,
@@ -125,7 +126,7 @@ function throwAll(
     visits: visits.filter((v) => v.player === player),
     darts: current?.player === player ? current.darts : [],
   });
-  const leg = { ...of(0), rival: of(1) };
+  const leg = { ...of(0), rounds: roundsOf(visits, 0), rival: of(1) };
   return {
     ...{ match, states, points, rewards, economy, leg },
     ...{ mine: of(0).visits, basePay: base.gold },

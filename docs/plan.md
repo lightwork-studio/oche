@@ -428,12 +428,15 @@ spare legs included, but a run in play keeps its own numbers: its gear, its term
 caps of the leg it is at. The one exception is what a single 1 scores: a leg saved with a player on 1
 is refused when nothing finishes 1 any more.
 
-New content needs no new version, so an older copy of the game that lacks it takes the save for a
-damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over it.
-That is accepted.
+New content needs no migration, but a release that brings any raises the version, with a step that changes
+nothing. An older copy of the game that lacks the content, in a tab still open after the update, would
+otherwise take the save for a damaged one: it keeps a copy (`run.corrupt.1`), but its next run is saved over
+it. A newer version it leaves alone. One new version does for everything between two releases. Version 16
+came that way, with the content of M7. The daily run's file holds a run save, so it is covered too. The
+profile needs none: it reads the names of content it doesn't know.
 
-Any change to the format raises the version, with one exception: a new optional field needs none if it
-can't appear without content that older builds refuse anyway. Such a save was never one they could
+Any change to the format raises the version, with one exception: a new optional field needs none of its own if
+it can't appear without content that older builds refuse anyway. Such a save was never one they could
 read, and every other save looks as it did. The loader has to refuse the field without that content. How
 far the board had swung when a dart stuck (`ThrownDart.shift`) came that way: it is only written while
 a _Heavy Swell_ has built up, and refused at any other time.

@@ -35,8 +35,7 @@ const ALL_NUMBERS: readonly number[] = Object.freeze(
 export const FIRST_QUESTION = 20;
 
 /** Whether the player answered this round's question: not yet, right, or wrong once their visit is over. */
-export const ANSWERS_GIVEN = Object.freeze(["open", "right", "wrong"] as const);
-type Answer = (typeof ANSWERS_GIVEN)[number];
+type Answer = "open" | "right" | "wrong";
 
 export type QuizState = {
   readonly asks: number;
@@ -99,10 +98,8 @@ export const quizNight = defineFactory({
         if (first && asks !== FIRST_QUESTION) {
           throw new RangeError(`the first question asks for the ${FIRST_QUESTION}, not ${asks}`);
         }
-        const wanted = waits === 0 ? answersAfter(leg, asks as number) : ANSWERS_GIVEN.slice(0, 1);
-        if (!wanted.includes(answer as Answer)) {
-          throw new RangeError(`answer must be ${wanted.join(" or ")}: ${String(answer)}`);
-        }
+        const wanted = waits === 0 ? answerAfter(leg, asks as number) : "open";
+        if (answer !== wanted) throw new RangeError(`answer must be ${wanted}: ${String(answer)}`);
       },
       onDartLanded: (dart, { state, dart: info }) =>
         info.own && state.waits === 0 && state.answer === "open" && dart.hit.segment === state.asks
@@ -127,17 +124,14 @@ export const quizNight = defineFactory({
 });
 
 /**
- * What the answer to `asks` can be after `leg`: given by the darts of the player's visit in play, or by
- * their last one until the rival's next is over. With as many visits thrown by both and none in play
- * it depends on who started, which the leg doesn't say.
+ * The answer to `asks` after `leg`. A visit of the rival's leaves the question open, and the player's first one
+ * after it settles it. Until that is over, only a dart in the number does. They may throw again before the
+ * rival does (`rule-twists.ts`), which changes nothing about it.
  */
-function answersAfter({ visits, darts, rival }: LegSoFar, asks: number): readonly Answer[] {
-  const last = visits.at(-1);
-  const inPlay: Answer = hits(darts, asks) ? "right" : "open";
-  if (last === undefined || darts.length > 0) return [inPlay];
-  const given: Answer = hits(last.darts, asks) ? "right" : "wrong";
-  if (rival.darts.length > 0 || visits.length > rival.visits.length) return [given];
-  return visits.length < rival.visits.length ? [inPlay] : [inPlay, given];
+function answerAfter({ rounds, darts }: LegSoFar, asks: number): Answer {
+  const first = rounds.at(-1)?.[0];
+  if (first === undefined) return hits(darts, asks) ? "right" : "open";
+  return hits(first.darts, asks) ? "right" : "wrong";
 }
 
 /** The rival's visits finished this leg. The round in play is one more. */
@@ -272,16 +266,13 @@ export const snowedUnder = defineFactory({
       assertState: (state, leg) => {
         const { waits } = fieldsOf(state, ["hits", "buried", "waits"], "the snow");
         assertWaits(waits, numbers.from, leg);
-        // The player's visits before it started: the leg doesn't say who threw first.
-        const wanted = [numbers.from - 1, Math.max(0, numbers.from - 2)].map((before) => {
-          const darts = waits === 0 ? dartsOf({ ...leg, visits: leg.visits.slice(before) }) : [];
-          const open = { hits: [], buried: [], waits: 0 };
-          const { hits, buried } = darts.reduce(
-            (s: SnowState, { hit }) => snowed(s, hit.segment, numbers),
-            open,
-          );
-          return JSON.stringify({ hits, buried });
-        });
+        // It started in this round: once the rival's visits it waited for were over.
+        const since = leg.rounds.slice(numbers.from - 1).flat();
+        const fallen = (waits === 0 ? dartsOf({ ...leg, visits: since }) : []).reduce(
+          (s: SnowState, { hit }) => snowed(s, hit.segment, numbers),
+          { hits: [], buried: [], waits: 0 },
+        );
+        const wanted = JSON.stringify({ hits: fallen.hits, buried: fallen.buried });
         // Field by field, so that the order the save has them in makes no difference.
         const { hits, buried } = state as SnowState;
         const plain = {
@@ -290,8 +281,8 @@ export const snowedUnder = defineFactory({
             ? buried.map((b: Buried | null) => ({ number: b?.number, dug: b?.dug }))
             : buried,
         };
-        if (!wanted.includes(JSON.stringify(plain))) {
-          throw new RangeError(`the snow must be ${wanted[0]}: ${JSON.stringify(plain)}`);
+        if (JSON.stringify(plain) !== wanted) {
+          throw new RangeError(`the snow must be ${wanted}: ${JSON.stringify(plain)}`);
         }
       },
       // With nothing buried and nothing counted.
