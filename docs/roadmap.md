@@ -310,7 +310,7 @@ nothing in the league run, its saves or the profile.
   - Making a player, the calendar, rankings, draws and results, with mouse, keyboard and gamepad.
 - [x] **M8.T5** Playing a match. _after: M8.T2, M8.T3_ #68
   - A whole tournament can be played, joined near the end or simulated, in three lengths.
-- [ ] **M8.T6** Training drills. _after: M8.T5_
+- [x] **M8.T6** Training drills. _after: M8.T5_ #76
   - Every kind of training can be played at the board, and a played one never brings less than it does by itself.
   - A drill that was left goes on from the same dart, and each training counts once.
 - [x] **M8.T7** Faces and halls. _after: M8.T4_ #71
