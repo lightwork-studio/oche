@@ -622,6 +622,9 @@ const WAYS_IN: readonly {
   { name: "this window's career", before: asksWhich, id: "career-answer-replace" },
   { name: "the other window's career", before: asksWhich, id: "career-ask-close" },
   { name: "somebody else's career", before: findsAnother, id: "career-ask-close" },
+  { name: "a career that isn't saved", before: leavesNobody, id: "career-ask-close" },
+  { name: "a career that still isn't saved", before: triesToSave, id: "career-ask-close" },
+  { name: "the week of an open", before: stopsInTheBreak, id: "career-answer-enter" },
 ];
 
 async function setFiles(page: Page, now: "full" | "other" | ""): Promise<void> {
@@ -662,6 +665,38 @@ async function findsAnother(page: Page): Promise<void> {
   await setFiles(page, "other");
   await page.getByTestId("career-start").click();
   await expect(page.getByTestId("career-question")).toContainText("There is a career already");
+  await lookAt(page, "career-question");
+}
+
+/** Back from making somebody new, to a career that couldn't be saved. */
+async function leavesNobody(page: Page): Promise<void> {
+  await inTrouble(page);
+  await page.getByTestId("career-again").click();
+  await lookAt(page, "career-office");
+  await setFiles(page, "full");
+  await page.getByTestId("career-slot-0").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await page.getByTestId("career-nav-history").click();
+  await page.getByTestId("career-anew").click();
+  await page.getByTestId("career-answer-anew").click();
+  await lookAt(page, "career-create");
+  await page.getByTestId("career-back").click();
+  await expect(page.getByTestId("career-question")).toContainText("Your career isn't saved");
+  await lookAt(page, "career-question");
+}
+
+/** The same, and it can't be saved the second time either. */
+async function triesToSave(page: Page): Promise<void> {
+  await leavesNobody(page);
+  await page.getByTestId("career-answer-again").click();
+  await lookAt(page, "career-question");
+}
+
+/** Weeks go by up to the pub league's break, where the question about an open comes up with the new week. */
+async function stopsInTheBreak(page: Page): Promise<void> {
+  await open(page, "career-broke");
+  await page.getByTestId("career-skip").click();
+  await expect(page.getByTestId("career-question")).toContainText("You could enter the");
   await lookAt(page, "career-question");
 }
 
@@ -759,7 +794,10 @@ test("an open is neither entered nor turned down in a career that another window
     }
   }
   const question = page.getByTestId("career-question");
-  if (await question.isVisible()) await page.getByTestId("career-ask-close").click();
+  if (await question.isVisible()) {
+    await page.getByTestId("career-ask-close").click();
+    await lookAt(page, "career-office");
+  }
   await files("other");
   await page.getByTestId("career-tip-no").click();
   await theirs();
@@ -1249,6 +1287,7 @@ test("playing on stops at the pub league's break and offers an open, until it is
   await page.getByTestId("career-ask-close").click();
   expect(await focused(page)).toBe("career-skip");
   expect(await page.locator(".career-sheet-date").textContent()).toBe(week);
+  await lookAt(page, "career-office");
   await page.getByTestId("career-skip").click();
   await lookAt(page, "career-question");
   await page.getByTestId("career-answer-no").click();

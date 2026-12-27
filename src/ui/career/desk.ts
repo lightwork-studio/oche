@@ -41,7 +41,8 @@ import "./career.css";
  * career. The pages stay as they were left, so back is where the player was.
  *
  * What comes up to be read, a result, a message that is due or a question nobody asked for, ignores every
- * press for `SCREEN_GUARD_MS`: the second of two quick ones was meant for what was there before.
+ * press for `SCREEN_GUARD_MS`: the second of two quick ones was meant for what was there before. So does the
+ * page as such a question goes.
  */
 export interface Desk {
   /** Shows the controls of the device the player used last. Call it on every frame. */
@@ -236,14 +237,11 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const askWhich = (mine: Career): void => {
     const you = (of: Career): string => stripOf({ career: of, api, tour }).name;
     if (career === null) return;
-    // Under the question is the other window's career, which nobody has looked at yet.
-    const unseen = (): void => setUp(UNSEEN);
     const when = ({ world }: Career): string => `season ${world.season}, week ${world.week}`;
     if (isSameCareer(career, mine)) {
       openQuestion({
         title: "Which one goes on?",
         unasked: true,
-        closed: unseen,
         text: `Your career went on in another window, to ${when(career)}. Here it is ${when(mine)}, and not all of that is saved. Only one of them can stay.`,
         close: "Go on with the other window's",
         answers: [
@@ -262,7 +260,6 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     openQuestion({
       title: "There is a career already",
       unasked: true,
-      closed: unseen,
       text: `Another window has one: ${you(career)}, ${when(career)}. It stays unless ${you(mine)} takes its place.`,
       close: `Go on with ${you(career)}`,
       answers: [
@@ -489,9 +486,17 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     (again ?? here()?.first?.())?.focus();
   };
 
-  let closed: Question["closed"];
+  let open: Question | null = null;
+  /**
+   * The page is back from under a question. One that came up by itself may have come with the page, or right
+   * after it, so nobody has looked at what is there now.
+   */
+  const uncover = ({ unasked }: Question): void => {
+    focusBack();
+    if (unasked === true) setUp(UNSEEN);
+  };
   const openQuestion = (question: Question): void => {
-    closed = question.closed;
+    open = question;
     const card = el("div", "hud-panel career-ask-card");
     card.setAttribute("role", "dialog");
     card.setAttribute("aria-label", question.title);
@@ -503,7 +508,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
         ask.replaceChildren();
         answer.pick();
         // It may have led somewhere else, or to the next question.
-        if (ask.hidden && here() === page) focusBack();
+        if (ask.hidden && here() === page) uncover(question);
       });
       b.disabled = answer.off === true;
       b.dataset.picked = String(answer.picked === true);
@@ -533,8 +538,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const closeQuestion = (): void => {
     ask.hidden = true;
     ask.replaceChildren();
-    focusBack();
-    closed?.();
+    if (open !== null) uncover(open);
   };
   // A press beside the card puts the question away.
   ask.addEventListener("click", (e) => {

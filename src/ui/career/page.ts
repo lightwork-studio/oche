@@ -67,11 +67,10 @@ export interface Question {
   readonly close?: string;
   /**
    * The player didn't ask for it: it comes up over something they pressed for another reason. So for a moment
-   * it takes no answer, or the second of two quick presses puts it away unread.
+   * it takes no answer, or the second of two quick presses puts it away unread. The page under it takes none
+   * for a moment once it has gone.
    */
   readonly unasked?: boolean;
-  /** Called once it has been put away without an answer. */
-  readonly closed?: () => void;
   readonly answers: readonly {
     readonly id: string;
     readonly name: string;
