@@ -386,6 +386,26 @@ describe("a profile two windows write", () => {
     ).toEqual(["other", "own"]);
   });
 
+  it("keeps a lost leg that couldn't be saved when the run comes back from before it", () => {
+    const { storage, held } = holdable();
+    const own = open(storage);
+    const before = runWith([legWon()], { number: 1, id: "both" });
+    own.track(before, null);
+    // The leg is lost while nothing can be saved, and the other window goes on with the run from before it.
+    held.writes = true;
+    own.track(runWith([legWon(), legLost()], { number: 1, id: "both" }), null);
+    expect(own.profile.totals.legsLost).toBe(1);
+    held.writes = false;
+    const other = open(storage);
+    other.track(runWith([legWon()], other.newRun(1)), null);
+    own.track(before, null);
+    expect(saved(storage).totals).toMatchObject({ runs: 2, legsWon: 2, legsLost: 1 });
+    expect(own.profile).toEqual(saved(storage));
+    // Played on, it says itself what became of the leg.
+    own.track(runWith([legWon(), legWon()], { number: 1, id: "both" }), null);
+    expect(saved(storage).totals).toMatchObject({ runs: 2, legsWon: 3, legsLost: 0 });
+  });
+
   it("starts the next run after the other one's, with what that has unlocked", () => {
     const storage = memorySaveStorage({ [FILES.save]: V1_PROFILE });
     const old = open(storage);

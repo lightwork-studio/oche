@@ -5,18 +5,20 @@ import { BASE_FOV_DEG, EYE_HEIGHT } from "../camera";
 import {
   BOARD_CENTRE_HEIGHT,
   OCHE_DISTANCE,
+  type RoomId,
   type RoomMoment,
   type Venue,
-  type VenueId,
   WALL_Z,
 } from "../venue";
 import { fakeCanvas } from "./fake-canvas";
-import { createVenue, VENUE_IDS, venueIdOf } from "./index";
+import { createVenue, HALL_IDS, VENUE_IDS, venueIdOf } from "./index";
 import { FLASH_SIZE, FLASH_Z, flashSeat } from "./league-final";
 
 const BOARD = 0.226;
+/** The ladder's venues and the tour's halls. */
+const ALL: readonly RoomId[] = [...VENUE_IDS, ...HALL_IDS];
 
-const build = (id: VenueId): Venue =>
+const build = (id: RoomId): Venue =>
   createVenue(id, { boardRadius: BOARD, createCanvas: fakeCanvas });
 
 const at = (moment: Partial<RoomMoment> = {}): RoomMoment => ({
@@ -97,7 +99,7 @@ describe("the venues", () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
-  describe.each(VENUE_IDS)("%s", (id) => {
+  describe.each(ALL)("%s", (id) => {
     it("stays lean: few draws, few triangles, one shadow and three lights", () => {
       const venue = build(id);
       let draws = 0;

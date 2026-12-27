@@ -1,4 +1,17 @@
 import { ID_PATTERN } from "./schema";
+import type {
+  Lines,
+  Mark,
+  TourBeard,
+  TourBrows,
+  TourEyes,
+  TourGlasses,
+  TourHair,
+  TourHead,
+  TourMouth,
+  TourNose,
+  TourOutfit,
+} from "./tour-parts";
 
 /**
  * The cast: every opponent the game can put at the oche, as data.
@@ -70,8 +83,19 @@ export interface Look {
   readonly eyes: Eyes;
   readonly nose: Nose;
   readonly mouth: Mouth;
+  /**
+   * Whether the parts were put together by chance, and so have to fit any other: the hair fits every head, a
+   * wide mouth stays inside it, and a full beard or a big moustache leaves room for the mouth. The cast's
+   * portraits were drawn one by one, and stay as they are.
+   */
+  readonly fitted?: boolean;
   readonly beard?: { readonly style: Beard; readonly colour: string };
   readonly glasses?: Glasses;
+  /** What age has drawn into the face, and the small things. */
+  readonly lines?: Lines;
+  readonly marks?: readonly Mark[];
+  /** A light round what is drawn in the face, for skin so dark that the ink would be lost on it. */
+  readonly glow?: string;
   readonly outfit: { readonly style: Outfit; readonly colour: string; readonly trim: string };
   /** The one thing they are never seen without. */
   readonly prop?: Prop;
@@ -79,8 +103,9 @@ export interface Look {
 
 export type Backdrop = "rays" | "stripes" | "waves" | "peaks" | "moon" | "dots";
 export type Build = "slim" | "broad" | "stout";
-export type Head = "round" | "long" | "square" | "wide" | "pear" | "pointed";
+export type Head = TourHead | "round" | "long" | "square" | "wide" | "pear" | "pointed";
 export type Hair =
+  | TourHair
   | "bald"
   | "sides"
   | "quiff"
@@ -105,13 +130,16 @@ export type Hat =
   | "earflaps"
   | "bowler"
   | "mob-cap";
-export type Brows = "level" | "raised" | "stern" | "worried" | "cocked" | "bushy" | "soft";
-export type Eyes = "dots" | "wide" | "narrow" | "closed" | "sleepy" | "wink" | "hooded";
-export type Nose = "button" | "long" | "bulb" | "hook" | "broad";
-export type Mouth = "smile" | "smirk" | "grin" | "gap" | "flat" | "hush" | "beam" | "wry";
-export type Beard = "walrus" | "full" | "trim" | "great" | "wisp";
-export type Glasses = "round" | "half-moon";
+export type Brows =
+  TourBrows | "level" | "raised" | "stern" | "worried" | "cocked" | "bushy" | "soft";
+export type Eyes = TourEyes | "dots" | "wide" | "narrow" | "closed" | "sleepy" | "wink" | "hooded";
+export type Nose = TourNose | "button" | "long" | "bulb" | "hook" | "broad";
+export type Mouth =
+  TourMouth | "smile" | "smirk" | "grin" | "gap" | "flat" | "hush" | "beam" | "wry";
+export type Beard = TourBeard | "walrus" | "full" | "trim" | "great" | "wisp";
+export type Glasses = TourGlasses | "round" | "half-moon";
 export type Outfit =
+  | TourOutfit
   | "waistcoat"
   | "bowling"
   | "blouse"

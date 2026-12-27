@@ -30,7 +30,7 @@ import type { ShopAction, ShopResult } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
 import { createControls } from "../platform/controls";
 import { SWAY_LEFT } from "../platform/settings";
-import { createHud } from "../ui/hud";
+import { createHud, type Hud, type HudOptions } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
 import { type HudGuideInput, withGuideOn } from "../ui/lesson-model";
 import type { ResetRuns } from "../ui/progress-model";
@@ -68,6 +68,7 @@ import { iceOnShow } from "./hazards/ice";
 import {
   applyCues,
   type CalloutTone,
+  type Cues,
   calledInVisit,
   calloutView,
   cuesFor,
@@ -86,8 +87,8 @@ import { createReticleOverlay } from "./reticle";
 import { SCREEN_GUARD_MS } from "./run-scene";
 import { crowdLevel, missSurface, type SoundWatch, shopCue, watchSounds } from "./sound-cues";
 import { createThrowShow } from "./throw-show";
-import type { VenueId } from "./venue";
-import { DEFAULT_VENUE } from "./venues";
+import type { Entrance, RoomId } from "./venue";
+import { DEFAULT_VENUE, soundsLike } from "./venues";
 import type { RunView, SceneContext, SceneFactory, SceneView } from "./view";
 
 export interface ThrowSceneOptions {
@@ -107,7 +108,13 @@ export interface ThrowSceneOptions {
   /** Darts already played in the leg, ending on a finished visit (see `startPlay`). */
   readonly history?: readonly Hit[];
   /** Where the leg is played. The Back Room by default. */
-  readonly venue?: VenueId;
+  readonly venue?: RoomId;
+}
+
+/** What the player does at the oche in one step. */
+export interface OcheInput extends Omit<PlayInput, "rematch"> {
+  /** Whether a throwing button went down at all, also where that throws nothing. */
+  readonly pressed?: boolean;
 }
 
 /** The player against the default opponent, the player starting. */
@@ -121,12 +128,12 @@ export interface OcheGame {
   readonly config: PlayConfig;
   readonly state: PlayState;
   /** The venue of the leg at the oche. The scene moves there when it changes. */
-  readonly venue: VenueId;
+  readonly venue: RoomId;
   /**
    * While a screen waits, the venue of the leg that comes after it. The scene gets the room ready
    * behind the screen. Null or left out when there is nothing to get ready.
    */
-  readonly nextVenue?: VenueId | null;
+  readonly nextVenue?: RoomId | null;
   /**
    * How far the widest board of that leg reaches (`widestRadius`), where the game knows it: a room is built
    * to fit its board. Null or left out, the room fits the board on show.
@@ -141,10 +148,18 @@ export interface OcheGame {
   readonly boss?: boolean;
   /** The numbers that score nothing in the visit on show. The board has them shaded. */
   readonly shut?: readonly number[];
+  /** How full and lively the house is, from 0 to 1. The league's crowd meter when left out. */
+  readonly crowd?: number;
+  /** The player walking on before a match, or null. The room's lights go with it. */
+  readonly entrance?: Entrance | null;
+  /** Turns what a step is called out and sounds like into the game's own way of it. */
+  cues?(cues: Cues, events: readonly PlayEvent[], reducedMotion: boolean): Cues;
   /** Whether the game is paused: the frame loop then takes no steps at all. */
   readonly paused?: boolean;
+  /** Whether the player's press in the last step did something else than throw, such as ending a break. */
+  readonly pressSpent?: boolean;
   /** Moves play on by one step, and returns what happened. */
-  step(input: Omit<PlayInput, "rematch">, dtMs: number): readonly PlayEvent[];
+  step(input: OcheInput, dtMs: number): readonly PlayEvent[];
   /** Moves time on by `dtMs` while a screen waits, in place of `step`: nothing plays. */
   idle?(dtMs: number): void;
   /** The result card's button: a rematch, the next leg or the run's summary. */
@@ -307,7 +322,20 @@ function singleLeg(ctx: SceneContext, options: ThrowSceneOptions): OcheGame {
  * two different boards the rings slide across (`changeover.ts`), on a body that fits both. A leg at
  * another venue moves the stage there. A power cut dims the lights.
  */
-export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
+export function ocheScene(
+  ctx: SceneContext,
+  game: OcheGame,
+  {
+    onCareer,
+    careerTile,
+    hud: makeHud = createHud,
+  }: {
+    readonly onCareer?: (() => void) | undefined;
+    readonly careerTile?: HudOptions["careerTile"];
+    /** Draws the leg in place of the league's HUD. */
+    readonly hud?: ((root: HTMLElement, options: HudOptions) => Hud) | undefined;
+  } = {},
+): SceneView {
   const { root, input, pads, settings, audio } = ctx;
   const stage = createStage(root, game.state.board, game.venue, widestRadius(game.state));
   const cleanups: (() => void)[] = [() => game.dispose?.(), () => stage.dispose()];
@@ -360,7 +388,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     const aimPoints = createAimPointsOverlay(root);
     cleanups.push(() => aimPoints.dispose());
     const pointsNow = createAimedPoints();
-    const hud = createHud(root, {
+    const hud = makeHud(root, {
       onResultAction: () => {
         // Too soon, the press was meant for the leg, or for what lay over the card.
         if (resultMs >= SCREEN_GUARD_MS) game.resultAction();
@@ -375,6 +403,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       onChooseHints: (on) => game.chooseHints?.(on),
       onBack: () => game.back?.(),
       onOpenBook: () => game.openBook?.(),
+      ...(onCareer === undefined ? {} : { onCareer }),
+      ...(careerTile === undefined ? {} : { careerTile }),
       onStartLesson: () => game.startLesson?.(),
       onStartDaily: (day) => game.startDaily?.(day),
       onContinueDaily: () => game.continueDaily?.(),
@@ -546,10 +576,18 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const yours = yourVisit();
         const aiming = yours && game.state.phase === "aiming" && game.state.guardMs <= dtMs;
         const events = game.step(
-          { aim: hands.aim, breathe, throw: hands.throw, push: hands.push, swayLeft: swayLeft() },
+          {
+            aim: hands.aim,
+            breathe,
+            throw: hands.throw,
+            push: hands.push,
+            swayLeft: swayLeft(),
+            pressed: hands.pressed,
+          },
           dtMs,
         );
         const thrown = yours && events.some((e) => e.type === "released");
+        if (game.pressSpent === true) controls.spend();
         if (hands.throw ? thrown : aiming) controls.answered();
         const { state, config } = game;
         const reducedMotion = settings.reducedMotion();
@@ -565,7 +603,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           game.boss === true &&
           events.some((e) => e.type === "legOver") &&
           config.seats[state.match.winner ?? -1]?.kind === "human";
-        const cues = runWon ? withRunWon(landed) : bossBeaten ? withBossBeaten(landed) : landed;
+        const league = runWon ? withRunWon(landed) : bossBeaten ? withBossBeaten(landed) : landed;
+        const cues = game.cues?.(league, events, reducedMotion) ?? league;
         const { aspect } = stage.camera;
         moments.watch({
           state,
@@ -576,6 +615,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           runWon,
           bossBeaten,
           aspect,
+          ...(game.crowd === undefined ? {} : { energy: game.crowd }),
         });
         show.step(
           { yours: yourVisit(), phase: state.phase, dartsLeft: dartsLeft(state.match) },
@@ -613,9 +653,9 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         if (game.paused === true) hushCrowd();
         const { state, config } = game;
         audio.setScene({
-          venue: game.venue,
+          venue: soundsLike(game.venue),
           mood: game.paused === true ? "paused" : game.waiting ? "calm" : "play",
-          crowd: crowdLevel(state, config),
+          crowd: game.crowd ?? crowdLevel(state, config),
         });
         const play = summarize();
         const reducedMotion = settings.reducedMotion();
@@ -645,6 +685,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           level,
           reducedMotion,
           crowd: moments.crowd,
+          entrance: game.entrance ?? null,
         });
         show.setLight(level);
         hazards.show({

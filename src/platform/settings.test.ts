@@ -321,6 +321,18 @@ describe("settings store", () => {
     });
   });
 
+  it("keeps the pace of a career's opponents, and nothing where the player hasn't picked one", () => {
+    expect(
+      parseSettings(serializeSettings({ ...DEFAULT_SETTINGS, opponentPace: "quick" })),
+    ).toEqual({
+      ...DEFAULT_SETTINGS,
+      opponentPace: "quick",
+    });
+    expect(serializeSettings(DEFAULT_SETTINGS)).not.toContain("opponentPace");
+    const odd = JSON.stringify({ version: SETTINGS_VERSION, opponentPace: "backwards" });
+    expect(parseSettings(odd)).toEqual(DEFAULT_SETTINGS);
+  });
+
   it("keeps what the player has seen, once each, and drops what it doesn't know", () => {
     const parse = (seen: unknown) =>
       parseSettings(JSON.stringify({ version: SETTINGS_VERSION, volume: 12, seen })).seen;
@@ -508,7 +520,7 @@ describe("settings store", () => {
 
   it("stores what the game notes by itself without undoing what another tab changed", () => {
     // Every other setting, changed in the tab that isn't looked at.
-    const changed: Omit<Settings, "seen" | "dailySummary"> = {
+    const changed: Required<Omit<Settings, "seen" | "dailySummary">> = {
       volume: 12,
       effects: 34,
       music: 56,
@@ -520,6 +532,7 @@ describe("settings store", () => {
       colours: "safe",
       textSize: "largest",
       swayAssist: "strong",
+      opponentPace: "quick",
       runSummary: "0123abcd",
     };
     const storage = memoryStorage();

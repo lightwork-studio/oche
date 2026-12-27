@@ -145,9 +145,16 @@ export interface EffectPipeline {
   ): ThrowParams;
   /**
    * Where a dart released towards `point` lands, after every `modifyLanding` that applies. Both are
-   * from the middle of `board`, the one it is thrown at.
+   * from the middle of `board`, the one it is thrown at, and so is `reticle` (`LandingContext`).
    */
-  landing(point: Vec2, states: EffectStates, dart: DartInfo, rng: Rng, board: BoardGeometry): Vec2;
+  landing(
+    point: Vec2,
+    states: EffectStates,
+    dart: DartInfo,
+    rng: Rng,
+    board: BoardGeometry,
+    reticle?: Vec2,
+  ): Vec2;
   /** What the rules count for `hit`: every `scoreHit` that applies, then the whole-number round. */
   score(hit: Hit, states: EffectStates, dart: DartInfo): ScoredDart;
   /**
@@ -419,14 +426,21 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       }
       return params;
     },
-    landing(point, states, dart, rng, board) {
+    landing(point, states, dart, rng, board, reticle) {
+      const thrownAt = reticle === undefined ? {} : { reticle };
       let p = point;
       for (const effect of effects) {
         if (effect.modifyLanding === undefined || !applies(effect, dart)) continue;
         const hook = effect.modifyLanding.bind(effect);
         const input = p;
         p = guard(effect, "modifyLanding", () => {
-          const out = hook(input, { state: stateOf(states, effect), dart, rng, board });
+          const out = hook(input, {
+            state: stateOf(states, effect),
+            dart,
+            rng,
+            board,
+            ...thrownAt,
+          });
           if (!Number.isFinite(out?.x) || !Number.isFinite(out?.y)) {
             throw new RangeError(`the landing point must be finite: (${out?.x}, ${out?.y})`);
           }

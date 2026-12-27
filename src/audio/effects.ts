@@ -577,6 +577,21 @@ export const EFFECTS = {
       });
     },
   },
+  heartbeat: {
+    seconds: 0.42,
+    peak: 0.16,
+    build(out, rate) {
+      // Two soft thumps, the second lower and quieter, with nothing sharp in them.
+      addModes(out, rate, 0, [
+        [58, 0.07, 1],
+        [96, 0.035, 0.4],
+      ]);
+      addModes(out, rate, 0.17, [
+        [50, 0.08, 0.7],
+        [84, 0.03, 0.2],
+      ]);
+    },
+  },
   hover: {
     seconds: 0.06,
     peak: 0.07,

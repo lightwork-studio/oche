@@ -107,6 +107,31 @@ export function createFrameQueue(
   };
 }
 
+/**
+ * The queue of whichever canvas is on `root` now. A scene that takes another's place brings a graphics
+ * context of its own, and the marks of the one before say nothing about it. A page without a canvas, such
+ * as the career's office, has nothing to wait for.
+ */
+export function queueOnShow(root: Pick<HTMLElement, "querySelector">): FrameQueue {
+  let canvas: HTMLCanvasElement | null = null;
+  let queue: FrameQueue | null = null;
+  const current = (): FrameQueue | null => {
+    const now = root.querySelector("canvas");
+    if (now === canvas) return queue;
+    canvas = now;
+    const gl = now?.getContext("webgl2") ?? null;
+    queue = gl === null ? null : createFrameQueue(gl);
+    return queue;
+  };
+  return {
+    get limit() {
+      return current()?.limit ?? MAX_QUEUED_FRAMES;
+    },
+    hasRoom: () => current()?.hasRoom() ?? true,
+    drawn: () => current()?.drawn(),
+  };
+}
+
 /** How often `whenDrawn` looks, in milliseconds. */
 const LOOK_EVERY_MS = 4;
 

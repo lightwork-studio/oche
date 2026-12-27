@@ -13,6 +13,18 @@ import { button, el, overlay, text } from "./menu-parts";
  * entry, the question about an unfinished one, and the record book's page.
  */
 
+/** One of the title's two tiles, for the daily run and the career: a name and a small line under it. */
+export function titleTile(
+  id: string,
+  onPress: () => void,
+): Record<"tile" | "name" | "line", HTMLElement> & { readonly tile: HTMLButtonElement } {
+  const tile = button("hud-action hud-action-quiet hud-menu-button hud-daily", id, "", onPress);
+  const name = el("span", "hud-daily-name", id === "daily-run" ? "daily-name" : `${id}-name`);
+  const line = el("span", "hud-daily-line", id === "daily-run" ? "daily-line" : `${id}-line`);
+  tile.append(name, " ", line);
+  return { tile, name, line };
+}
+
 /** The title's entry: one quiet button with the date and the best on it. */
 export interface DailyEntry {
   readonly button: HTMLButtonElement;
@@ -24,15 +36,7 @@ export interface DailyEntry {
 /** `onStart` gets the day that was on the button, so what it says is what is played. */
 export function createDailyEntry(onStart: (day: string) => void): DailyEntry {
   let day = "";
-  const start = button(
-    "hud-action hud-action-quiet hud-menu-button hud-daily",
-    "daily-run",
-    "",
-    () => onStart(day),
-  );
-  const name = el("span", "hud-daily-name", "daily-name");
-  const line = el("span", "hud-daily-line", "daily-line");
-  start.append(name, " ", line);
+  const { tile: start, name, line } = titleTile("daily-run", () => onStart(day));
   const safe = el("div", "hud-menu-hint", "daily-safe");
   safe.id = "hud-menu-daily-safe";
   start.setAttribute("aria-describedby", safe.id);

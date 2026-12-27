@@ -34,6 +34,7 @@ import {
   sharedHaste,
   waitBudget,
 } from "../platform/storage";
+import type { CareerTile } from "../ui/career/title-entry";
 import type {
   HudCardInput,
   HudChoiceInput,
@@ -45,13 +46,24 @@ import { createDailyGame } from "./daily-game";
 import { createEarnedQueue } from "./earned";
 import { withGuide } from "./guide";
 import { watchPicture } from "./lost-picture";
-import { withSettingsNotice } from "./settings-notice";
+import { type SettingsTold, withSettingsNotice } from "./settings-notice";
 import { type SummarySettings, seenSummaries } from "./summaries";
 import { type OcheGame, ocheScene } from "./throw-scene";
 import { venueIdOf } from "./venues";
 import type { RunView, SceneFactory } from "./view";
 
 export interface RunSceneOptions {
+  /** Goes to the career from the title. The title only has the way there when it is given. */
+  readonly onCareer?: () => void;
+  /** What the way there says of the career, and its code where that is loaded on demand. */
+  readonly careerTile?: CareerTile;
+  /**
+   * How many of the game's seeds for new runs the page has used, for a title that is made more than once in
+   * a page: it goes on from there, and doesn't deal the same run again.
+   */
+  readonly seeds?: SeedsUsed;
+  /** Whether the page has said that the settings are a newer game's, for such a title as well. */
+  readonly settingsTold?: SettingsTold;
   /** The ladder the run climbs. The placeholder ladder by default. */
   readonly ladder?: Ladder;
   /**
@@ -97,6 +109,11 @@ export interface RunSceneOptions {
 
 /** `daily` is past the title in the daily run of its slot (`daily-game.ts`). */
 export type RunStart = "title" | "play" | "paused" | "book" | "style" | "daily";
+
+/** Counts on as new runs take their seeds. */
+export interface SeedsUsed {
+  used: number;
+}
 
 /** The page the run is played in, as far as saving and pausing need it. */
 export interface RunPage {
@@ -215,6 +232,11 @@ export interface RunGame extends OcheGame {
   readonly held: boolean;
   /** Saves the run, and the profile, now if they moved on since the last save. */
   flush(): void;
+  /**
+   * The title is about to go away with the game: the last chance to save what couldn't be. `leftMs` says how
+   * long that may still wait. The daily game's (`daily-game.ts`) saves the profile, too.
+   */
+  leave(leftMs: () => number): void;
 }
 
 /**
@@ -291,8 +313,8 @@ export interface RunGame extends OcheGame {
  *   save that doesn't wait gets through. The other saves come while the game stands still, and wait
  *   a little too. Once one has waited in vain, the next ones don't wait until a save has worked or
  *   `PATIENCE_MS` are over, so a folder that can't be written doesn't hold the game up at every
- *   button. Only quitting to the title and leaving the page always wait: a save lost there is
- *   progress lost. While the game is paused, a timer tries again.
+ *   button. Only quitting to the title, going from there to the career and leaving the page always wait: a
+ *   save lost there is progress lost. While the game is paused, a timer tries again.
  *
  * - **The profile.** The lifetime stats, unlocks and achievements (`core/meta/`) are in a file of
  *   their own (`profile-save.ts`), brought up to date and saved after every save of the run, and
@@ -316,9 +338,18 @@ export function createRunScene(options: RunSceneOptions = {}): SceneFactory {
       reloads: desktopBridge(window) === null,
     };
     const daily = createDailyGame(ctx.seed, { page, settings: ctx.settings, ...options });
-    const game = withSettingsNotice(daily, ctx.settings);
+    const game = withSettingsNotice(daily, ctx.settings, options.settingsTold);
     const guided = options.guide ?? options.start === undefined;
-    return ocheScene(ctx, guided ? withGuide(game, { settings: ctx.settings, page }) : game);
+    const { onCareer } = options;
+    /** Called once the career is there to go to. Until then the title stays, and tries again by itself. */
+    const toCareer = (): void => {
+      daily.leave(waitBudget(SAVE_WAIT_MS));
+      onCareer?.();
+    };
+    return ocheScene(ctx, guided ? withGuide(game, { settings: ctx.settings, page }) : game, {
+      onCareer: onCareer === undefined ? undefined : toCareer,
+      careerTile: options.careerTile,
+    });
   };
 }
 
@@ -352,11 +383,12 @@ export function createRunGame(
   }
   let saved: SaveResult | null = null;
   let saves = 0;
-  let seeds = 0;
+  // The daily run's seeds are its own.
+  const seeds: SeedsUsed = (daily === null ? options.seeds : undefined) ?? { used: 0 };
   /** A seed for a new run: the page's seed first, then numbered ones, never `avoid`. */
   const nextSeed = (avoid: string | null): string => {
     for (;;) {
-      const n = seeds++;
+      const n = seeds.used++;
       const seed = n === 0 ? pageSeed : `${pageSeed}-${n}`;
       if (seed !== avoid) return seed;
     }
@@ -784,7 +816,7 @@ export function createRunGame(
   const flush = (): void => {
     if (dirty) save();
   };
-  /** The page is being left, and nothing tries again after this. */
+  /** The page or the title is being left, and nothing tries again after this. */
   const leave = (leftMs: () => number): void => {
     if (dirty) save(leftMs());
   };
@@ -1004,6 +1036,7 @@ export function createRunGame(
       return step.events;
     },
     flush,
+    leave,
     resultAction() {
       if (screen !== null || stopped() || session.state.phase !== "leg-over") return;
       if (session.run.status !== "playing") {

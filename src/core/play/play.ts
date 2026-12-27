@@ -934,7 +934,8 @@ function release(
   // The landing effects work on the board where it hangs, so a swinging one takes them along.
   const { x, y } = pose.shift;
   const from = pose.shift === NO_SHIFT ? towards : { x: towards.x - x, y: towards.y - y };
-  const lands = pipelineOf(config).landing(from, state.effects, info, rng, state.geometry);
+  const seen = pose.shift === NO_SHIFT ? reticle : { x: reticle.x - x, y: reticle.y - y };
+  const lands = pipelineOf(config).landing(from, state.effects, info, rng, state.geometry, seen);
   // A dart nothing moved stays where it was headed, bit for bit.
   const landing =
     lands === from ? towards : pose.shift === NO_SHIFT ? lands : { x: lands.x + x, y: lands.y + y };

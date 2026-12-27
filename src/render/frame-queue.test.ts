@@ -5,6 +5,7 @@ import {
   MAX_QUEUED_FRAMES,
   MIN_QUEUED_FRAMES,
   QUEUE_BUDGET_MS,
+  queueOnShow,
   whenDrawn,
 } from "./frame-queue";
 
@@ -185,5 +186,40 @@ describe("whenDrawn", () => {
     const { gl, looked } = card(2, true);
     await whenDrawn(gl);
     expect(looked()).toBe(2);
+  });
+});
+
+describe("the queue of the canvas on show", () => {
+  /** A canvas whose card never finishes a frame. */
+  const stuck = () => {
+    const marks = new Set<object>();
+    const gl = {
+      isSync: (mark: object) => marks.has(mark),
+      fenceSync: () => {
+        const mark = {};
+        marks.add(mark);
+        return mark;
+      },
+      getSyncParameter: () => 0,
+      deleteSync: (mark: object) => marks.delete(mark),
+      flush: () => {},
+    };
+    return { getContext: () => gl } as unknown as HTMLCanvasElement;
+  };
+
+  it("starts anew with another scene's canvas, holds that one back too, and lets a page without one go", () => {
+    let canvas: HTMLCanvasElement | null = stuck();
+    const root = { querySelector: () => canvas } as unknown as HTMLElement;
+    const queue = queueOnShow(root);
+    const fill = (): number => {
+      let drawn = 0;
+      for (; drawn < 50 && queue.hasRoom(); drawn++) queue.drawn();
+      return drawn;
+    };
+    expect(fill()).toBe(MIN_QUEUED_FRAMES);
+    canvas = null;
+    expect(fill()).toBe(50);
+    canvas = stuck();
+    expect(fill()).toBe(MIN_QUEUED_FRAMES);
   });
 });

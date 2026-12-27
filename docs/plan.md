@@ -477,6 +477,25 @@ reads the run inside with its own migrations. `daily.test.ts` reads a file of ve
 `src/core/run/fixtures/daily/`. In the game each of the two runs is played by a game of its own
 (`src/render/daily-game.ts`), and they share the profile.
 
+**The career's file.** A career is saved in a slot of its own, too (`career`, `src/platform/career-save.ts`),
+with its own format, version and migrations (`src/core/career/save/`), after every decision and every leg.
+It is plain data and the world's seed: chance comes from the seed and the thing decided, so a career that
+is loaded goes on exactly as it would have, and trying again from an old save changes nothing. A drill
+takes its slot with the first dart, and a match at the board can only be kept further on than it was.
+Reading checks every field and what ties the parts together. Reading an old career in full takes longer
+than a frame, so a save only checks that the file is whole, and `prove` reads it back in a pause, at the
+latest before it becomes the backup. Two windows share the file, so a save looks first and gives back what
+the other window has written instead of writing over it, until it is told which of the two goes on. A match
+at the board looks as well whenever the player comes back to it, so that nobody throws at one that is over
+elsewhere. The file takes about 0.2 MB after ten seasons.
+
+**The career's script.** The career's code and its people are a script of their own (`src/game.ts`), so
+whoever plays a run doesn't wait for them. The title loads it once it stands and has said, from the save
+alone, where the career is. A press that comes sooner waits for it (`src/ui/career/way-in.ts`), and if it
+can't be had the title says so and offers to try again. The styles stay in the one stylesheet, which the
+title needs anyway. What the title and the run use may import nothing of the career but the few files that
+`e2e/career-loading.spec.ts` lists.
+
 **Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
 stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,
 version and migrations, in a save slot of its own (`src/platform/profile-save.ts`), so it has a

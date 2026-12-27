@@ -83,6 +83,11 @@ export interface HumanThrow {
   /** The share of the reaction time it reads the sway ahead when it decides, from 0 to 1. */
   readonly anticipation: number;
   readonly breath: BreathHabit;
+  /**
+   * Whether it goes on holding a breath while it presses, until the dart is gone. The league's bots don't:
+   * they let go when the dart's share is used up, even between deciding and clicking.
+   */
+  readonly holdsOn?: true;
   /** It hurries once it has less than this for each dart left in the visit, in milliseconds. */
   readonly hurryMs: number;
   /** How much worse it aims with no time left at all: 1 doubles the aim error. */
@@ -435,7 +440,10 @@ function throwDart(human: HumanThrow, plan: Plan, state: PlayState, config: Play
   }
   const aim = { x: bed.x + plan.steered.x, y: bed.y + plan.steered.y };
   const breathe = holding(true);
-  if (plan.clickAt !== null) return { aim, breathe, throw: now >= plan.clickAt };
+  if (plan.clickAt !== null) {
+    const holdsOn = human.holdsOn === true && breath.steadiness > 0 && breath.leftMs > 0;
+    return { aim, breathe: breathe || holdsOn, throw: now >= plan.clickAt };
+  }
 
   const late = now >= plan.latest;
   const unseen =

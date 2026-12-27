@@ -116,6 +116,36 @@ export function torsoGeometry(): THREE.BufferGeometry {
   );
 }
 
+/** How far under the shoulders the hips are, and the feet of somebody who isn't given longer legs. */
+export const LEGS = Object.freeze({ hips: 0.56, feet: 1.42 });
+
+/** Both legs, from inside the torso down to the shoes. For those who are seen as far down as that. */
+export function legsGeometry(): THREE.BufferGeometry {
+  const { hips, feet } = LEGS;
+  const leg = (side: number): THREE.BufferGeometry[] => {
+    const trouser = loft(
+      [
+        [-feet + 0.03, 0.058, 0.07],
+        [-feet + 0.12, 0.057, 0.064],
+        [-feet + 0.4, 0.066, 0.072],
+        [-feet + 0.6, 0.074, 0.086],
+        [-hips - 0.16, 0.076, 0.092],
+        // Narrower where the shirt hangs over them, so that they stay under it all round.
+        [-hips - 0.06, 0.064, 0.07],
+        [-hips, 0.06, 0.062],
+      ],
+      14,
+    );
+    trouser.translate(side * 0.084, 0, 0);
+    // They stand a little apart, with the feet turned out.
+    const shoe = ball([0.05, 0.045, 0.13], [0, 0, -0.045], [10, 6]);
+    shoe.rotateY(-side * 0.25);
+    shoe.translate(side * 0.092, -feet + 0.045, 0);
+    return [trouser, shoe];
+  };
+  return merged([...leg(-1), ...leg(1)]);
+}
+
 export function headGeometry(): THREE.BufferGeometry {
   return merged([
     loft(

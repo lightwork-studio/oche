@@ -18,9 +18,9 @@ import { createReflections, type Reflections } from "./reflections";
 import {
   BOARD_CENTRE_HEIGHT,
   OCHE_DISTANCE,
+  type RoomId,
   type RoomMoment,
   type Venue,
-  type VenueId,
 } from "./venue";
 import { createVenue, DEFAULT_VENUE } from "./venues";
 import type { SceneContext, SceneFactory, SceneView } from "./view";
@@ -35,7 +35,7 @@ import type { SceneContext, SceneFactory, SceneView } from "./view";
 /** The board in `venue`, seen from the oche, with the board built from `modifiers`. */
 export function createBoardScene(
   modifiers: BoardModifiers = NO_MODIFIERS,
-  venue: VenueId = DEFAULT_VENUE,
+  venue: RoomId = DEFAULT_VENUE,
 ): SceneFactory {
   return ({ root, settings }: SceneContext): SceneView => {
     const stage = createStage(root, modifiers, venue);
@@ -100,13 +100,13 @@ export interface Stage {
   /** Paints the board's rings in the colour-blind safe palette, here and at every venue after. */
   setSafeColours(on: boolean): void;
   /** The venue on stage. */
-  readonly venue: VenueId;
+  readonly venue: RoomId;
   /**
    * Moves the board to another venue: its room, its lights and its board skin. The old room is
    * freed. A room is built to fit its board, so a board of another size gets a new one too. Says
    * whether the room changed. When nothing did it costs nothing, so callers may ask every frame.
    */
-  setVenue(id: VenueId): boolean;
+  setVenue(id: RoomId): boolean;
   /**
    * Gets another venue's room ready while this one is on stage, so moving there doesn't hold a
    * frame up. The first call builds the room and has the GPU compile its shaders in the background.
@@ -115,7 +115,7 @@ export interface Stage {
    * a board whose double reaches out to `widest` millimetres, or else the board on stage now. If the
    * board has another size on the way in, the room is built again then.
    */
-  prepareVenue(id: VenueId, widest?: number): void;
+  prepareVenue(id: RoomId, widest?: number): void;
   /**
    * Shows the room at a moment: what moves in it, its signature hazard and its lights. The lights
    * are at `level` of their full brightness, from 0 to 1: everything in the room that shines dims
@@ -149,7 +149,7 @@ export interface Stage {
 export function createStage(
   root: HTMLElement,
   modifiers: BoardModifiers,
-  venue: VenueId = DEFAULT_VENUE,
+  venue: RoomId = DEFAULT_VENUE,
   /** The widest double the board's body is to hold (`BoardMesh.update`). */
   roomFor = 0,
 ): Stage {
@@ -169,7 +169,7 @@ function buildStage(
   root: HTMLElement,
   renderer: THREE.WebGLRenderer,
   modifiers: BoardModifiers,
-  firstVenue: VenueId,
+  firstVenue: RoomId,
   roomFor: number,
 ): Stage {
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -216,7 +216,7 @@ function buildStage(
     background.setHex(room.background);
     return room;
   };
-  const build = (id: VenueId, boardRadius = bodyRadius()): Venue => {
+  const build = (id: RoomId, boardRadius = bodyRadius()): Venue => {
     const options = { boardRadius };
     return withCrowd(createVenue(id, options), options);
   };
@@ -312,7 +312,7 @@ function buildStage(
       const texture = prepared.textures.pop();
       if (texture !== undefined) renderer.initTexture(texture);
     },
-    showRoom({ timeMs, level, reducedMotion, crowd }) {
+    showRoom({ timeMs, level, reducedMotion, crowd, entrance }) {
       const light = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 1));
       venue.show({
         timeMs,
@@ -321,6 +321,7 @@ function buildStage(
         boardTurnDeg: board.turnDeg,
         boardShift: { x: board.shift.x * MM, y: board.shift.y * MM },
         ...(crowd === undefined ? {} : { crowd }),
+        ...(entrance === undefined ? {} : { entrance }),
       });
       // The room's glow and the eye's exposure sag with the lights, so the whole room darkens, not
       // only what the lamps light.

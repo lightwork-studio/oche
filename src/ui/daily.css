@@ -3,7 +3,22 @@
  * kit (`kit.css`), as in hud.css.
  */
 
-/* The title's entry: the name as on the buttons beside it, and under it the date and how it went. */
+/* The daily run and the career side by side on the title, equally wide, or one under the other where a
+   row of the two is too narrow. */
+.hud-title-modes {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(10 * var(--u));
+}
+
+.hud-title-modes > .hud-daily {
+  flex: 1 1 calc(150 * var(--u));
+  min-width: 0;
+  padding-left: var(--kit-space-3);
+  padding-right: var(--kit-space-3);
+}
+
+/* A tile: the name as on the buttons around it, and under it the date and how it went, or the season. */
 .hud .hud-daily {
   display: flex;
   flex-direction: column;

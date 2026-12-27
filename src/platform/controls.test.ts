@@ -32,7 +32,9 @@ function setup(scheme: Scheme = "click") {
     },
   };
   const pads = createPadTracker({ pads: () => (page.pad ? [state] : []), active: () => true });
-  const controls = createControls({ input, pads, scheme: () => page.scheme, now: () => nowMs });
+  /** The controls of a scene on the page. */
+  const scene = () => createControls({ input, pads, scheme: () => page.scheme, now: () => nowMs });
+  const controls = scene();
   let aim = { x: 0, y: 0 };
   const step = () => {
     nowMs += STEP;
@@ -83,7 +85,19 @@ function setup(scheme: Scheme = "click") {
     page.pad = true;
     controls.poll();
   };
-  return { controls, step, plugIn, pointer, key, flick, page, values, axes, aimNow: () => aim };
+  return {
+    controls,
+    scene,
+    step,
+    plugIn,
+    pointer,
+    key,
+    flick,
+    page,
+    values,
+    axes,
+    aimNow: () => aim,
+  };
 }
 
 describe("throwing with a click", () => {
@@ -332,6 +346,34 @@ describe("throwing with a flick", () => {
     expect(controls.view).toMatchObject({ gripped: false, said: null });
     // And the aim is under the mouse, wherever the push took it.
     expect(step().aim?.y).toBeCloseTo(0);
+  });
+
+  it("throws nothing by a press that was for something else, until it is let go", () => {
+    const { controls, step, pointer, flick, page } = setup("flick");
+    // Presses only grip once the game has been going for a step.
+    step();
+    pointer("pointermove", 100, 50);
+    pointer("pointerdown", 100, 50);
+    expect(controls.view.gripped).toBe(true);
+    expect(step().pressed).toBe(true);
+    controls.spend();
+    expect(controls.view.gripped).toBe(false);
+    // Held on for long, pushed up and let go.
+    for (let i = 0; i < 50; i++) step();
+    for (let y = 48; y >= 10; y -= 4) pointer("pointermove", 100, y);
+    pointer("pointerup", 100, 10);
+    expect(step()).toMatchObject({ throw: false, pressed: false });
+    expect(controls.view.said).toBeNull();
+    // The next press is a grip again.
+    flick(100, 50);
+    expect(step().throw).toBe(true);
+    // Neither is a push over that came in the same step.
+    flick(100, 50);
+    controls.spend();
+    expect(step().throw).toBe(false);
+    page.scheme = "click";
+    pointer("pointerdown", 100, 50);
+    expect(step().throw).toBe(true);
   });
 
   it("throws with a push of the right stick, once until it comes back", () => {
@@ -584,5 +626,72 @@ describe("the gamepad in the menus", () => {
     expect(at(0, 0)).toEqual([]);
     expect(at(0.2, 0.9)).toEqual(["down"]);
     expect(at(0.2, -0.9)).toEqual(["up"]);
+  });
+});
+
+describe("the next scene's controls", () => {
+  it("take no press from the scene before for one of theirs", () => {
+    const { controls, scene, plugIn, values } = setup();
+    plugIn();
+    const buttons = [PAD.south, PAD.east, PAD.start, PAD.down, PAD.rightTrigger];
+    for (const value of [1, 0]) {
+      for (const button of buttons) values[button] = value;
+      controls.poll();
+    }
+    const next = scene();
+    next.poll();
+    expect(next.menu()).toEqual([]);
+    const hands = next.step(STEP, { open: true, aim: { x: 0, y: 0 }, toBoard: () => null });
+    expect(hands).toMatchObject({ throw: false, pressed: false });
+    values[PAD.start] = 1;
+    next.poll();
+    expect(next.menu()).toEqual(["pause"]);
+  });
+
+  it("wait until a direction is let go that was held before them", () => {
+    for (const by of ["button", "stick"] as const) {
+      const { controls, scene, plugIn, values, axes, step } = setup();
+      const hold = (down: boolean): void => {
+        if (by === "button") values[PAD.down] = down ? 1 : 0;
+        else axes[1] = down ? 0.9 : 0;
+      };
+      plugIn();
+      hold(true);
+      controls.poll();
+      const next = scene();
+      const look = () => {
+        // Time goes on, and long enough for a repeat.
+        step();
+        next.poll();
+        return next.menu();
+      };
+      expect(Array.from({ length: 60 }, look).flat()).toEqual([]);
+      hold(false);
+      expect(look()).toEqual([]);
+      hold(true);
+      expect(look()).toEqual(["down"]);
+    }
+  });
+
+  it("go by what the player had in their hands last", () => {
+    const { controls, scene, plugIn, values, pointer, page } = setup();
+    expect(scene().device).toBe("mouse");
+    plugIn();
+    values[PAD.south] = 1;
+    controls.poll();
+    expect(scene().device).toBe("gamepad");
+    pointer("pointerdown", 100, 50);
+    controls.poll();
+    expect(scene().device).toBe("mouse");
+    values[PAD.south] = 0;
+    controls.poll();
+    values[PAD.south] = 1;
+    controls.poll();
+    // A pad that goes between two scenes is missed by the next one.
+    const next = scene();
+    page.pad = false;
+    next.poll();
+    expect(next.device).toBe("mouse");
+    expect(next.lost()).toBe(true);
   });
 });

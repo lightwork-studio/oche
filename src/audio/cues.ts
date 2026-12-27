@@ -40,6 +40,8 @@ export type SoundCue =
     }
   /** The visit timer running out: the whole seconds left. */
   | { readonly name: "tick"; readonly seconds: number }
+  /** The player's heart in a career's big moments: how hard it goes, from 0 to 1. */
+  | { readonly name: "heartbeat"; readonly level: number }
   /** The lamp sagging in a power cut, for the first time in the leg or once `again`. */
   | { readonly name: "power-dip"; readonly again: boolean }
   | {
@@ -118,6 +120,9 @@ export function effectFor(cue: SoundCue): EffectPlay {
         gain: Math.min(1, Math.max(0.5, 1 - 0.045 * (cue.seconds - 1))),
         delay: 0,
       };
+    case "heartbeat":
+      // Under everything else until it matters, and never as loud as a dart.
+      return { id: "heartbeat", speed: 1, gain: 0.35 + 0.65 * clampShare(cue.level), delay: 0 };
     case "power-dip":
       return { id: "power-dip", speed: 1, gain: cue.again ? 0.55 : 1, delay: 0 };
     case "hazard":
@@ -131,4 +136,8 @@ export function effectFor(cue: SoundCue): EffectPlay {
     default:
       return { id: cue.name, speed: 1, gain: 1, delay: 0 };
   }
+}
+
+function clampShare(share: number): number {
+  return Math.min(1, Math.max(0, share));
 }

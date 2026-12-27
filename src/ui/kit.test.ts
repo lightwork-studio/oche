@@ -12,7 +12,7 @@ const KIT = read("./kit.css");
 const CAST = read("./cast.css");
 /** The stylesheets that use the kit: the HUD, and the cast, the record book, the styles, the nights and the
  * gamepad's focus in it. */
-const HUD = `${read("./hud.css")}\n${CAST}\n${read("./progress.css")}\n${read("./lesson.css")}\n${read("./quirk.css")}\n${read("./style.css")}\n${read("./night.css")}\n${read("./focus.css")}\n${read("./settings.css")}\n${read("./daily.css")}\n${read("./text-size.css")}`;
+const HUD = `${read("./hud.css")}\n${CAST}\n${read("./progress.css")}\n${read("./lesson.css")}\n${read("./quirk.css")}\n${read("./style.css")}\n${read("./night.css")}\n${read("./focus.css")}\n${read("./settings.css")}\n${read("./daily.css")}\n${read("./text-size.css")}\n${read("./career/career.css")}`;
 const DOC = read("../../docs/art-direction.md");
 const ASSETS = read("../../docs/assets.md");
 

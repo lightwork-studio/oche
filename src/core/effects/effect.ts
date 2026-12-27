@@ -236,6 +236,8 @@ export interface LandingContext<S> extends DartContext<S> {
   readonly board: BoardGeometry;
   /** The run's seeded `Rng`. */
   readonly rng: Rng;
+  /** Where the reticle was when the dart left the hand. Left out where nobody says. */
+  readonly reticle?: Vec2;
 }
 
 export interface EventContext<S> extends StateContext<S> {
