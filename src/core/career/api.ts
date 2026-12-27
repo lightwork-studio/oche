@@ -154,15 +154,7 @@ export interface SlotPreview {
   readonly money: number;
   /** False for a day at work without a job. It is a day off then, and that is what the rest says. */
   readonly ok: boolean;
-  /** Why the slot can't be changed to it, or null (`SlotFixed`). */
-  readonly fixed: SlotFixed | null;
 }
-
-/**
- * What keeps a slot of the week as it is: its own drill waits at the board (`drill`), or a drill of a later
- * day has begun, for which the player would then have been less fresh (`tired`).
- */
-export type SlotFixed = "drill" | "tired";
 
 export interface LeavePreview {
   readonly ok: boolean;

@@ -1,4 +1,4 @@
-import type { SlotFixed, SlotPreview } from "../../core/career/api";
+import type { SlotPreview } from "../../core/career/api";
 import { ATTRIBUTE_TEXTS, ATTRIBUTES } from "../../core/career/player/attributes";
 import { daysOf, groupOf, weekIndex } from "../../core/career/tour/calendar";
 import type { EventId, EventPlan } from "../../core/career/tour/types";
@@ -521,12 +521,6 @@ export interface UseRow {
   readonly ok: boolean;
 }
 
-/** Why a slot can't be used for something, in words. */
-const FIXED: Readonly<Record<SlotFixed, string>> = {
-  drill: "Its drill waits at the board.",
-  tired: "You practised for a later day. The days before it can't get harder now.",
-};
-
 /** What a slot can be used for: `slot` of this week, or one of every week. */
 export function usesOf({ career, api }: CareerSource, slot?: number): readonly UseRow[] {
   const activities: readonly Activity[] = [
@@ -536,18 +530,14 @@ export function usesOf({ career, api }: CareerSource, slot?: number): readonly U
   ];
   return activities.map((activity) => {
     const preview = api.previewSlot(career, activity, slot);
-    const { ok, fixed } = preview;
+    const { ok } = preview;
     return {
       id: activity.do === "train" ? activity.drill : activity.do,
       activity,
       name: activityText(activity).what,
-      text: !ok
-        ? "You gave up the job."
-        : fixed !== null
-          ? FIXED[fixed]
-          : gainsText(preview.gains) || moneyText(preview),
+      text: ok ? gainsText(preview.gains) || moneyText(preview) : "You gave up the job.",
       also: freshText(preview.freshness),
-      ok: ok && fixed === null,
+      ok,
     };
   });
 }

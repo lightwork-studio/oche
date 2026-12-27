@@ -9,7 +9,7 @@ import { goalFor, type Thrower } from "../../core/career/drills/goals";
 import type { Partner } from "../../core/career/drills/partners";
 import { matchStats } from "../../core/career/match/match";
 import type { DrillKind, Gains } from "../../core/career/types";
-import { BEST_FACTOR, DRILL_TEXTS } from "../../core/career/week/training";
+import { BEST_FACTOR, DRILL_TEXTS, practiceText } from "../../core/career/week/training";
 import type { DrillNow, DrillOver } from "../../render/drill-game";
 import type { HudModel } from "../hud-model";
 import { average, fullName, plural } from "./format";
@@ -50,7 +50,7 @@ export interface DrillModel {
   readonly name: string;
   /** `Dart 12 of 60`. */
   readonly progress: string;
-  /** The score and the best, or in a practice match what both have left. */
+  /** The score and the best, at 121 after what is left, and in a practice match after what both have left. */
   readonly rows: readonly DrillRow[];
   readonly visit: readonly { readonly text: string; readonly good: boolean }[] | null;
   /** What to throw at now, or null where nothing is asked. */
@@ -68,7 +68,7 @@ export interface DrillModel {
 }
 
 export interface DrillRow {
-  readonly id: "score" | "best" | "you" | "them";
+  readonly id: "score" | "best" | "left" | "you" | "them";
   readonly label: string;
   readonly value: string;
   readonly big: boolean;
@@ -100,7 +100,11 @@ export function drillModel(now: DrillNow, model: HudModel): DrillModel {
       kind === "practice-match"
         ? practiceRows(drill, bestText)
         : [
-            { id: "score", label: scoreLabel(kind), value: score, big: true },
+            // At 121 what is left says what to throw at, so that is the number to see.
+            ...(kind === "one-two-one"
+              ? [{ id: "left", label: "Left", value: String(leftOf(drill)), big: true } as const]
+              : []),
+            { id: "score", label: scoreLabel(kind), value: score, big: kind !== "one-two-one" },
             { id: "best", label: "Best", value: bestText, big: false },
           ],
     // A breath has one dart.
@@ -123,8 +127,11 @@ function goText(drill: Drill): string | null {
   return drill.kind === "one-two-one" ? `Finish ${countOf(drill).score}` : null;
 }
 
+/** What the player has left, after every dart. */
+const leftOf = ({ match }: Drill): number => match.play.match.legs.at(-1)?.scores[0] ?? 0;
+
 function saysNow(drill: Drill, asked: string | null, score: string): string {
-  const left = drill.match.play.match.legs.at(-1)?.scores[0] ?? 0;
+  const left = leftOf(drill);
   if (drill.kind === "practice-match") return `You have ${left} left.`;
   if (drill.kind === "one-two-one") return `${asked}. You have ${left} left.`;
   if (drill.kind === "clock") return `${asked}. ${progressText(drill)}.`;
@@ -238,11 +245,12 @@ export function drillPreviewOf(
     shape: api.shape(career, row.slot),
   };
   const best = career.bests.drills.find((b) => b.drill === kind);
+  const partner = drill?.board.setup.opponent ?? null;
   return {
     slot: row.slot,
     kind,
     name: DRILL_TEXTS[kind].name,
-    text: DRILL_TEXTS[kind].text,
+    text: partner === null ? DRILL_TEXTS[kind].text : practiceText(partner.name),
     begun: drill !== null,
     figures: [
       { label: "Your best", value: best === undefined ? "None yet" : scoreText(kind, best.score) },

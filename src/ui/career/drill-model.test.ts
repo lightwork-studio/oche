@@ -3,8 +3,9 @@ import { DRILL_LENGTH } from "../../core/career/drills/count";
 import { countOf, restoreDrill } from "../../core/career/drills/drill";
 import { CAREER, TOUR } from "../../core/career/game";
 import { newPlayer } from "../../core/career/testing/careers";
-import { drillOn, playDrill, pointAt } from "../../core/career/testing/drilling";
+import { drillOn, middleOf, playDrill, pointAt } from "../../core/career/testing/drilling";
 import { type Career, DRILLS, type DrillKind } from "../../core/career/types";
+import { currentLeg } from "../../core/match/match";
 import { summarizePlay } from "../../core/play/play";
 import { createDrillGame, type DrillGame } from "../../render/drill-game";
 import { hudModel } from "../hud-model";
@@ -53,7 +54,34 @@ describe("the writing beside the board", () => {
       expect(of(kind).goesAlone, kind).toBe(kind === "long-breath");
       expect(of(kind).visit, kind).toHaveLength(kind === "long-breath" ? 1 : 3);
     }
-    expect(of("one-two-one").rows[0]).toMatchObject({ label: "Finishes", value: "0" });
+    expect(of("one-two-one").rows).toMatchObject([
+      { id: "left", label: "Left", value: "121", big: true },
+      { id: "score", label: "Finishes", value: "0", big: false },
+      { id: "best" },
+    ]);
+  });
+
+  it("shows at 121 what is left after every dart, also when no finish is left", () => {
+    const game = sit(CAREER.startDrill(planned("one-two-one"), 0));
+    const { geometry } = game.state;
+    // Low numbers, so that nothing busts and soon nothing can be finished.
+    const aim = middleOf({ ring: "any", segment: 1 }, geometry);
+    const seen: string[] = [];
+    let withoutWay = 0;
+    for (let i = 0; i < 20_000 && game.now().drill.notes.length === 0; i++) {
+      const ready = game.state.phase === "aiming" && game.state.phaseMs > 200;
+      game.step({ aim, breathe: true, throw: ready, swayLeft: 0.1 }, 1000 / 60);
+      const { rows, checkout } = modelOf(game);
+      const left = rows.find((r) => r.big)?.value ?? "";
+      const { visits, current } = currentLeg(game.now().drill.match.play.match);
+      const darts = [...visits.flatMap((v) => v.darts), ...(current?.darts ?? [])];
+      expect(left).toBe(String(121 - darts.reduce((sum, { hit }) => sum + hit.score, 0)));
+      if (left !== seen.at(-1)) seen.push(left);
+      if (checkout === null && Number(left) < 121) withoutWay++;
+      if (darts.length === 6) break;
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(6);
+    expect(withoutWay).toBeGreaterThan(0);
   });
 
   it("has the best there was beside the score", () => {
@@ -166,7 +194,22 @@ describe("the page before a drill", () => {
   it("says how each one ends and how it counts, where that isn't plain", () => {
     const text = (kind: DrillKind) => drillPreviewOf(source(planned(kind)), 0)?.text ?? "";
     expect(text("clock")).toMatch(/ends after 45 darts.*missing.*one more/);
+    expect(text("one-two-one")).toMatch(/nine darts.*four goes.*one higher.*same number again/);
     expect(text("long-breath")).toMatch(/12 breaths.*by itself.*2 points in the bull and 1 /);
+  });
+
+  it("names who a practice match that waits is against", () => {
+    const career = planned("practice-match");
+    const [, , better] = CAREER.drillPartners(career);
+    if (better === undefined) throw new Error("nobody is better");
+    expect(drillPreviewOf(source(career), 0)?.text).toContain("somebody of your choice");
+    const waits = CAREER.startDrill(career, 0, better.person.id);
+    const { text, partners } = drillPreviewOf(source(waits), undefined) ?? {};
+    const { first, last } = better.person;
+    expect(text).toBe(
+      `One leg from 301 against ${first} ${last}. A bit of everything, and good for your form.`,
+    );
+    expect(partners).toEqual([]);
   });
 
   it("says what the training brings on its day, after the rest before it", () => {

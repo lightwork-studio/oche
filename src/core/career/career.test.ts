@@ -261,6 +261,8 @@ describe("what a save couldn't hold", () => {
     const training = api.setSlot(begun, 0, { do: "train", drill: "clock" }, "week");
     const drilling = api.startDrill(training, 0);
     const at = drilling.drill as DrillInPlay;
+    const { board } = at;
+    const { play } = board;
     const [nan, inf] = [Number.NaN, Number.POSITIVE_INFINITY];
     const long = Array.from({ length: 2001 }, () => 1);
     const slots = begun.plan.standing;
@@ -268,6 +270,8 @@ describe("what a save couldn't hold", () => {
       () => api.keepDrill(drilling, { ...at, notes: [1, 1, nan] }),
       () => api.keepDrill(drilling, { ...at, notes: [1, 1, -inf] }),
       () => api.keepDrill(drilling, { ...at, notes: long }),
+      () => api.keepDrill(drilling, { ...at, board: { ...board, play: { ...play, timeMs: nan } } }),
+      () => api.keepDrill(drilling, { ...at, board: { ...board, more: 1 } as typeof board }),
       () => api.finishDrill(drilling, { score: 5, quality: nan }),
       () => api.finishDrill(drilling, { score: inf, quality: 1 }),
       () => api.setPlan(begun, { enter: Array.from({ length: 20 }, () => "open" as const) }),
@@ -419,11 +423,7 @@ describe("nothing twice", () => {
           career = api.finishDrill(api.startDrill(career, slot), { score: 60, quality: 0 });
           expect(career.week.done.at(-1)?.gains).toEqual(gains);
         }
-        const played = afterWeek(career);
-        // To the thousandth a save keeps, in every order.
-        expect(played.steadiness).toBeGreaterThanOrEqual(alone.steadiness - 0.0021);
-        expect(played.steadiness).toBeLessThanOrEqual(alone.steadiness + 0.0021);
-        expect(played.freshness).toBe(alone.freshness);
+        expect(afterWeek(career)).toEqual(alone);
       }
       const well = api.finishDrill(api.startDrill(week, 2), { score: 20, quality: 1 });
       expect(afterWeek(well).steadiness).toBeGreaterThan(alone.steadiness * 1.1);
@@ -438,28 +438,54 @@ describe("nothing twice", () => {
     expect(api.shape(week).freshness).toBe(10);
   });
 
-  it("doesn't let the rest go that a drill was fresh from", () => {
-    const week = weekOf(10, [REST, { do: "work" }, clock, REST, clock]);
-    const begunDrill = api.startDrill(week, 2);
-    const over = api.finishDrill(begunDrill, { score: 20, quality: 1 });
-    for (const career of [begunDrill, over]) {
-      expect(api.previewSlot(career, clock, 0).fixed).toBe("tired");
-      expect(() => api.setSlot(career, 0, clock, "week")).toThrow(CareerError);
-      expect(() => api.setPlan(career, { thisWeek: Array(5).fill(clock) })).toThrow(CareerError);
-      // More rest is fine, and so is everything after it.
-      expect(api.previewSlot(career, REST, 1).fixed).toBeNull();
-      expect(plannedIn(api.weekSlots(api.setSlot(career, 1, REST, "week"))[1] as WeekSlot)).toEqual(
-        REST,
-      );
-      expect(api.previewSlot(career, clock, 3).fixed).toBeNull();
+  /** The week with its Round the Clock on the third day played as well as `quality`. */
+  const clockPlayed = (career: Career, quality: number): Career =>
+    api.finishDrill(api.startDrill(career, 2), { score: 30, quality });
+  const WORK: Activity = { do: "work" };
+
+  it("brings the same whether the other days were changed before a drill or after it", () => {
+    const plans = [
+      [WORK, WORK, clock, REST, REST],
+      [REST, REST, clock, REST, REST],
+      [clock, REST, clock, clock, WORK],
+    ];
+    for (const quality of [0, 0.4, 1]) {
+      for (const first of plans) {
+        for (const then of plans) {
+          const change = (career: Career): Career => api.setPlan(career, { thisWeek: then });
+          const after = change(clockPlayed(weekOf(10, first), quality));
+          const before = clockPlayed(change(weekOf(10, first)), quality);
+          expect(afterWeek(after)).toEqual(afterWeek(before));
+          // Changed while it waits at the board, too.
+          const waits = change(api.startDrill(weekOf(10, first), 2));
+          const during = api.finishDrill(waits, { score: 30, quality });
+          expect(afterWeek(reloaded(during))).toEqual(afterWeek(before));
+          // Never less than by itself, and more once it went well.
+          const alone = afterWeek(change(weekOf(10, first))).steadiness;
+          if (quality === 0) expect(afterWeek(after).steadiness).toBe(alone);
+          else expect(afterWeek(after).steadiness).toBeGreaterThan(alone * 1.05);
+        }
+      }
     }
-    expect(api.previewSlot(week, clock, 0).fixed).toBeNull();
+  });
+
+  it("brings no more for a job given up while the drill is played, and taken back", () => {
+    const week = weekOf(10, [WORK, WORK, clock, REST, REST]);
+    const job = (career: Career, has: boolean): Career =>
+      api.buy(career, { type: "job", job: has });
+    for (const quality of [0, 1]) {
+      const honest = afterWeek(clockPlayed(week, quality));
+      expect(afterWeek(job(clockPlayed(job(week, false), quality), true))).toEqual(honest);
+      // Without the job for good its days are rest, and the drill is as fresh as that.
+      const without = afterWeek(clockPlayed(job(week, false), quality));
+      expect(without.steadiness).toBeGreaterThan(honest.steadiness);
+      expect(afterWeek(job(clockPlayed(week, quality), false))).toEqual(without);
+    }
   });
 
   it("lets everything else be changed while a drill waits, but not its own day", () => {
     const waits = drillOn(api, api.startDrill(weekOf(80, Array(5).fill(clock)), 1), 200);
     const { drill } = waits;
-    expect(api.previewSlot(waits, REST, 1).fixed).toBe("drill");
     expect(() => api.setSlot(waits, 1, REST, "week")).toThrow(CareerError);
     const other = api.setSlot(waits, 3, { do: "work" }, "week");
     expect(plannedIn(api.weekSlots(other)[3] as WeekSlot)).toEqual({ do: "work" });

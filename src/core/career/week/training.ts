@@ -30,6 +30,11 @@ export const DRILL_TRAINS: Readonly<Record<DrillKind, Gains>> = Object.freeze({
   },
 });
 
+/** What a practice match is, against `who`. */
+export function practiceText(who: string): string {
+  return `One leg from ${DRILL_LENGTH.startScore} against ${who}. A bit of everything, and good for your form.`;
+}
+
 export const DRILL_TEXTS: Readonly<
   Record<DrillKind, { readonly name: string; readonly text: string }>
 > = Object.freeze({
@@ -47,7 +52,7 @@ export const DRILL_TEXTS: Readonly<
   },
   "one-two-one": {
     name: "121",
-    text: "Finish from 121 in nine darts. Then from one more, and so on, in four goes.",
+    text: "Finish from 121 in nine darts, in four goes. After a finish the next go starts one higher, after a miss from the same number again.",
   },
   pressure: {
     name: "Pressure Practice",
@@ -59,7 +64,7 @@ export const DRILL_TEXTS: Readonly<
   },
   "practice-match": {
     name: "Practice Match",
-    text: "One leg from 301 against somebody of your choice. A bit of everything, and good for your form.",
+    text: practiceText("somebody of your choice"),
   },
 });
 

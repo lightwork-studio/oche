@@ -242,6 +242,21 @@ describe("stopping", () => {
     expect(table.note).toBe("it can't be read back");
   });
 
+  it("reads the save of a visit back before the next one", () => {
+    const answer: { unproven: string | null } = { unproven: null };
+    const { game, kept } = sitDown(atBoard("clock"), answer);
+    play(game, (g) => g.state.phase === "visit-over");
+    expect(kept).toHaveLength(1);
+    expect(game.now().problem).toBeNull();
+    answer.unproven = "it can't be read back";
+    play(game, (g) => g.state.darts.length === 0);
+    expect(game.now().problem).toBe("it can't be read back");
+    // The next save is another try.
+    answer.unproven = null;
+    play(game, () => kept.length > 1);
+    expect(game.now().problem).toBeNull();
+  });
+
   it("keeps the drill with the last dart of a visit, as it leaves the hand", () => {
     const { game, kept } = sitDown(atBoard("hundred-at-twenty"));
     play(game, (g) => g.state.darts.length === 3);

@@ -131,16 +131,21 @@ export function doSlot(
   };
 }
 
-/** The week's own work, and the way to its events. */
+/**
+ * The week's own work, and the way to its events.
+ *
+ * The days are done in their order, from how the player was as the week opened. Drills that were played
+ * before their day had come are done again with them, by the factor they were played to. So all a week
+ * brings hangs on its days as they are now, and on how well its drills went. When a drill was played, and
+ * what the other days or the job were at that moment, changes nothing.
+ */
 export function beginWeek(tour: TourApi, career: Career): Career {
-  const slots = weekSlots(tour, career);
-  let next = career;
-  for (const s of slots) {
-    if (s.kind !== "activity" || s.done !== null) continue;
-    next = doSlot(next, s.slot, s.activity, 1, freshnessOn(career, slots, s.slot));
+  const { week } = career;
+  let next: Career =
+    week.done.length === 0 ? career : { ...career, ...week.opened, week: { ...week, done: [] } };
+  for (const s of weekSlots(tour, career)) {
+    if (s.kind === "activity") next = doSlot(next, s.slot, s.activity, s.done?.factor);
   }
-  // The days in their order, whichever drills were played before their day had come.
-  next = { ...next, freshness: freshnessOn(career, slots, SLOTS) };
   const { world, belongings } = next;
   // One trip for each kind of event, the way it was booked.
   const trips = new Map(

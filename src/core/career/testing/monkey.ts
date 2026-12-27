@@ -28,8 +28,8 @@ export function monkey(api: CareerApi, career: Career, rng: Rng): Career {
     // The rest of the plan can be changed while it waits.
     if (rng.next() < 0.3) {
       const [slot, instead] = [rng.int(0, SLOTS - 1), activity()];
-      const { fixed } = api.previewSlot(career, instead, slot);
-      return api.setSlot(career, slot, instead, fixed === null ? "week" : "standing");
+      const own = career.drill?.slot === slot;
+      return api.setSlot(career, slot, instead, own ? "standing" : "week");
     }
     return api.finishDrill(
       career,
@@ -63,11 +63,7 @@ export function monkey(api: CareerApi, career: Career, rng: Rng): Career {
     return api.setPlan(career, { enter: kinds.filter(() => rng.next() < 0.6) });
   }
   if (career.week.stage === "plan") {
-    if (roll < 0.45) {
-      const [slot, instead] = [rng.int(0, SLOTS - 1), activity()];
-      const { fixed } = api.previewSlot(career, instead, slot);
-      return fixed === null ? api.setSlot(career, slot, instead, "week") : career;
-    }
+    if (roll < 0.45) return api.setSlot(career, rng.int(0, SLOTS - 1), activity(), "week");
     if (roll < 0.48) return api.setSlot(career, rng.int(0, SLOTS - 1), activity(), "standing");
     if (roll < 0.6) {
       const free = api

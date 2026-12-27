@@ -359,14 +359,12 @@ describe("a week with a drill at the board", () => {
     expect(over.map((r) => r.drill)).toEqual(["play", null, "play", "play", "play"]);
   });
 
-  it("says why a day before it can't get harder", () => {
+  it("leaves the other days free for anything", () => {
     const rests = api.setSlot(week, 0, { do: "rest" }, "week");
-    const uses = usesOf(at(pub, api.startDrill(rests, 1)), 0);
-    expect(uses.find((u) => u.id === "clock")).toMatchObject({ ok: false });
-    expect(uses.find((u) => u.id === "clock")?.text).toMatch(/practised for a later day/);
-    expect(uses.find((u) => u.id === "rest")?.ok).toBe(true);
-    // For every week, all of it is there.
-    expect(usesOf(at(pub, api.startDrill(rests, 1))).every((u) => u.ok)).toBe(true);
+    const waits = api.startDrill(rests, 1);
+    for (const slot of [0, 2, undefined]) {
+      expect(usesOf(at(pub, waits), slot).every((u) => u.ok)).toBe(true);
+    }
   });
 });
 

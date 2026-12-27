@@ -74,8 +74,9 @@ function stopButton(hands: Hands): HTMLElement {
           id: "stop",
           name: "Stop it",
           pick() {
-            hands.change((c) => hands.source().api.finishDrill(c, null));
-            hands.back();
+            const still = hands.change((c) => hands.source().api.finishDrill(c, null));
+            // With another window's career the office is on show already, and from there back is the title.
+            if (still) hands.back();
           },
         },
       ],

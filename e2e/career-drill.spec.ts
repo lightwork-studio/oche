@@ -135,9 +135,8 @@ test("a drill that waits leaves the rest of the plan alone", async ({ page }) =>
   await expect(page.getByTestId("career-slot-play-1")).toHaveText("Go on");
 
   await page.getByTestId("career-slot-0").click();
-  await expect(page.getByTestId("career-answer-pressure")).toBeDisabled();
-  await expect(page.getByTestId("career-answer-pressure")).toContainText("later day");
-  await page.getByTestId("career-ask-close").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
   await page.getByTestId("career-slot-2").click();
   await page.getByTestId("career-answer-pressure").click();
   await expect(page.getByTestId("career-slot-2")).toContainText("Pressure Practice");
@@ -156,7 +155,7 @@ test("a drill that waits leaves the rest of the plan alone", async ({ page }) =>
   await page.getByTestId("career-ask-close").click();
 
   await page.getByTestId("career-nav-office").click();
-  await expect(page.getByTestId("career-slot-0")).toContainText("Feet up");
+  await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
   await page.getByTestId("career-slot-play-1").click();
   await expect(page.getByTestId("career-drill-name")).toHaveText("Round the Clock");
   expect(errors).toEqual([]);
