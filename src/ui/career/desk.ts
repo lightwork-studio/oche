@@ -323,6 +323,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (page.kind === "office") trail = trail.slice(0, 1);
     // From the bar the way back is to the office, however far the player has gone.
     else trail = [...trail, { page, view: make(page), step: -1 }];
+    // The player goes there themselves, away from what they may not have read. `bring` says otherwise.
+    upMs = SCREEN_GUARD_MS;
     showPage(true);
   };
   const back = (): void => {
