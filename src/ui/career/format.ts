@@ -57,7 +57,8 @@ export function moveOf(before: number | null, now: number | null): Move | null {
 
 /** `E. Vermeer`, as a table has room for. */
 export function shortName({ first, last }: Pick<Person, "first" | "last">): string {
-  return `${first.slice(0, 1)}. ${last}`;
+  // A letter with the marks on it, also one that takes more than one place in the text.
+  return `${/^.\p{M}*/su.exec(first)?.[0] ?? ""}. ${last}`;
 }
 
 export function fullName({ first, last }: Pick<Person, "first" | "last">): string {

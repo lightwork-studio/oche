@@ -13,7 +13,7 @@ import type {
 import { PLAN_AHEAD, SAVE_FROM, schoolPlanned, together } from "../../core/career/week/entries";
 import { schoolCost } from "../../core/career/week/events";
 import { canPay } from "../../core/career/week/money";
-import { floorEvents } from "./cuts";
+import { floorEvents, pubNights } from "./cuts";
 import { dateOf, dates, dayName, lengthText, money, plural, sentence } from "./format";
 import {
   type CareerSource,
@@ -265,7 +265,7 @@ export interface AutomaticRow {
 const seriesWith = (
   called: Called,
 ): readonly { readonly kinds: readonly EventKind[]; readonly name: string }[] => [
-  { kinds: ["pub"], name: "Pub nights" },
+  { kinds: ["pub"], name: pubNights(called) },
   { kinds: ["open"], name: "Weekend opens" },
   { kinds: ["challenge"], name: called.series("challenge") },
   { kinds: ["next"], name: called.series("next") },

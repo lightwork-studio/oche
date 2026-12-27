@@ -5,14 +5,22 @@ import {
   type Count,
   countOf,
   inventedName,
+  isNone,
   type Names,
   nameEvent,
+  othersIn,
   type PersonName,
   peopleIn,
   type Taking,
   takeIn,
 } from "../../core/career/names/names";
-import { LONGEST, type NameFault, nameFault, tidyName } from "../../core/career/names/text";
+import {
+  briefly,
+  LONGEST,
+  type NameFault,
+  nameFault,
+  tidyName,
+} from "../../core/career/names/text";
 import type { EventKind } from "../../core/career/tour/types";
 import type { World } from "../../core/career/world/types";
 import { NewerSaveError } from "../../core/save-file";
@@ -241,6 +249,8 @@ function faultText(fault: Exclude<NameFault, "empty">, id: NameField): string {
       return "The scoreboard only writes from left to right.";
     case "piled":
       return "Too many marks on one letter.";
+    case "mark-first":
+      return "It can't begin with a mark that belongs on a letter.";
     case "no-letter":
       return "There has to be a letter in it.";
   }
@@ -291,12 +301,39 @@ export function countText(names: Names, world: World): string {
   return amount === null ? "Every name is the game's own." : `${amount} renamed.`;
 }
 
+/** How many names from another career are kept, to be handed out here. */
+export function waitingIn(names: Names, world: World): number {
+  return othersIn(names, world)?.people.length ?? 0;
+}
+
+/** What is lost with all original names back, for the question before it. */
+export function resetText(names: Names, world: World): string {
+  const { events, people } = countOf(names, world);
+  const waiting = waitingIn(names, world);
+  return [
+    ...(events + people === 0 ? [] : [countText(names, world)]),
+    ...(waiting === 0
+      ? []
+      : [`${plural(waiting, "name")} from another career ${waiting === 1 ? "is" : "are"} kept.`]),
+    "Those names are gone then.",
+  ].join(" ");
+}
+
 /** What a question that ends a career says of the names, which don't end with it. */
-export const staying = ({ events, careers }: Names): string =>
-  events.size + careers.length === 0 ? "" : " The names you have given stay.";
+export function staying(names: Names): string {
+  if (isNone(names)) return "";
+  if (names.careers.length === 0) return " The names you have given stay.";
+  // Everybody in the new one is somebody else.
+  const people = "those for people can be handed out in the new one: You, Names on the tour.";
+  return names.events.size === 0
+    ? ` The names you have given are kept, and ${people}`
+    : ` Your names for events stay, and ${people}`;
+}
 
 /** What the game calls the file it hands out. */
 export const FILE_NAME = "career-names.json";
+/** The game isn't told whether the file has been written. The player may have closed the window for it. */
+export const FILE_SENT = `Your names go into “${FILE_NAME}”. Look whether the file is there.`;
 /** The most bytes a file may have that it takes. */
 export const FILE_BYTES = MOST_BYTES;
 
@@ -337,7 +374,7 @@ export function fileOf(opened: OpenedFile, names: Names, world: World): FileView
     const why = error instanceof Error ? error.message : String(error);
     return {
       ok: false,
-      text: `That isn't a file of names, or it is damaged: ${why}. ${UNCHANGED}`,
+      text: `That isn't a file of names, or it is damaged: ${briefly(why)}. ${UNCHANGED}`,
     };
   }
   const taking = takeIn(names, world, file);

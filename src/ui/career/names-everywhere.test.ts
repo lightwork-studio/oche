@@ -9,7 +9,7 @@ import { listsOf } from "./cuts";
 import { drawOf } from "./draw-model";
 import { matchPreviewOf } from "./match-model";
 import { moneyOf } from "./money-model";
-import { messagesOf, officeOf, stripOf, tipOf, usesOf } from "./office-model";
+import { messagesOf, noOpensText, officeOf, stripOf, tipOf, usesOf } from "./office-model";
 import { historyOf, playerOf } from "./player-model";
 import { raceOf } from "./race-model";
 import { pickOf, rankingOf } from "./rankings-model";
@@ -36,8 +36,8 @@ function told(source: CareerSource): readonly unknown[] {
   const lists = listsOf(calledIn(source));
   const best = byStanding(source.career.world).slice(0, 40);
   return [
-    ...[officeOf, stripOf, tipOf, usesOf, messagesOf, raceOf, moneyOf, historyOf].map((of) =>
-      of(source),
+    ...[officeOf, stripOf, tipOf, usesOf, messagesOf, noOpensText, raceOf, moneyOf, historyOf].map(
+      (of) => of(source),
     ),
     ...[matchPreviewOf, matchResultOf, automaticOf].map((of) => of(source)),
     ...FILTERS.map(({ id }) => calendarOf(source, id)),
@@ -81,5 +81,10 @@ describe("the names of the player's own", () => {
     );
     expect([...before].filter((text) => old.test(text)).length).toBeGreaterThan(20);
     expect(after.filter((text) => old.test(text))).toEqual([]);
+    // Nor by what the game says for short.
+    // A coach is only somebody "from the league", whichever that was.
+    const short = /(?<!hand from )\b(the league|pub league|pub nights?)\b/i;
+    expect([...before].filter((text) => short.test(text))).not.toEqual([]);
+    expect(after.filter((text) => short.test(text))).toEqual([]);
   });
 });

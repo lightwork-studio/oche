@@ -3,24 +3,28 @@ import {
   countOf,
   leftOver,
   type Names,
+  NO_NAMES,
   nameEvent,
   namePerson,
-  putAllBack,
   takeIn,
   toShare,
+  worldMark,
 } from "../../core/career/names/names";
 import { tidyName } from "../../core/career/names/text";
+import { firstNameKind } from "../../core/career/world/names";
 import { createRng, type Rng } from "../../core/rng";
 import { type OpenedFile, openTextFile, saveTextFile } from "../../platform/text-file";
 import { button, el, text } from "../menu-parts";
 import { anyName } from "./create-model";
 import { plural } from "./format";
 import { createLongList } from "./long-list";
+import type { NameBook } from "./name-book";
 import {
   borrowedLetters,
   countText,
   FILE_BYTES,
   FILE_NAME,
+  FILE_SENT,
   fileOf,
   isWithout,
   leftOverText,
@@ -34,13 +38,22 @@ import {
   namesOf,
   personNameOf,
   problemsIn,
+  resetText,
   type Written,
+  waitingIn,
 } from "./names-model";
 import type { Hands, PageMaker, Question } from "./page";
 import { box, createTabs, face, label, line } from "./parts";
 import { lookIn } from "./source-look";
 
 type Say = (words: string | null) => void;
+
+/**
+ * What has been written and not been saved yet, by whom it is for. It is there again when the player comes back
+ * to them, for as long as the game is open.
+ */
+type Drafts = Map<string, Written>;
+const draftsOf = new WeakMap<NameBook, Drafts>();
 
 /**
  * The player's own names for the people and the events: on the left everybody and everything, with a field to
@@ -54,6 +67,8 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
   const rng = createRng(
     `career:names:${world().seed}:${countOf(hands.names.names, world()).people}`,
   );
+  const drafts: Drafts = draftsOf.get(hands.names) ?? new Map();
+  draftsOf.set(hands.names, drafts);
   const element = el("div", "career-split career-names", "career-names");
   let tab: NamesTab = page.event === undefined ? "people" : "events";
   let picked: NamedId | null =
@@ -93,7 +108,15 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
   const show = (id: NamedId | null): void => {
     picked = id;
     const view = id === null ? null : namedOf(hands.names.names, world(), id);
-    form = view === null ? null : nameForm(hands, view, rng, change, goTo);
+    const key = `${worldMark(world())}:${id}`;
+    const draft: Draft = {
+      get: () => drafts.get(key) ?? null,
+      set(now) {
+        if (now === null) drafts.delete(key);
+        else drafts.set(key, now);
+      },
+    };
+    form = view === null ? null : nameForm(hands, view, draft, rng, change, goTo);
     side.replaceChildren(...(form?.parts ?? []));
   };
   /** Puts the cursor on an event, whatever the list has been searched for. */
@@ -119,12 +142,41 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
     draw();
     say(wrong ?? done);
   }
+  /**
+   * Changes the names as the player has said to, if they are still those that were `asked` about. If another
+   * window has changed them since, it asks `again`.
+   */
+  function changeAsked(
+    asked: Names,
+    to: (names: Names) => Names,
+    done: string,
+    again: () => void,
+  ): void {
+    let others = false;
+    change((names) => {
+      others = names !== asked;
+      return others ? names : to(names);
+    }, done);
+    if (!others) return;
+    say(hands.names.trouble);
+    again();
+  }
+  /** Looks what another window has done to the names, and gives them as they stand. */
+  const current = (): Names => {
+    hands.rename((names) => names);
+    draw();
+    return hands.names.names;
+  };
 
   const saveFile = (): void => {
-    saveTextFile(document, FILE_NAME, writeNamesFile(toShare(hands.names.names, world())));
-    say(`Your names go into a file called “${FILE_NAME}”.`);
+    const text = writeNamesFile(toShare(current(), world()));
+    saveTextFile(document, FILE_NAME, text);
+    say([hands.names.trouble, FILE_SENT].filter(Boolean).join(" "));
   };
-  /** An answer to a question after which names are lost: it hands them out as a file, and asks again. */
+  /**
+   * An answer to a question after which names are lost: it hands them out as a file, and asks again. The
+   * question then says to look for the file first, since nobody can tell whether it has been written.
+   */
   const saveFirst = (again: () => void): Question["answers"][number] => ({
     id: "save-first",
     name: "Save your names as a file first",
@@ -142,22 +194,36 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
   const reset = button("career-link", "career-names-reset", "All original names back", () =>
     askReset(),
   );
-  const askReset = (): void =>
+  const askReset = (sent = false): void => {
+    const asked = current();
+    if (!hands.names.open) return;
+    const { events, people } = countOf(asked, world());
     hands.ask({
       title: "All original names back?",
-      text: `${countText(hands.names.names, world())} Those names are gone then.`,
+      text: `${resetText(asked, world())}${sent ? ` ${FILE_SENT}` : ""}`,
       answers: [
-        saveFirst(askReset),
+        ...(events + people === 0 ? [] : [saveFirst(() => askReset(true))]),
         {
           id: "reset",
           name: "Yes, all of them",
-          pick: () => change((names) => putAllBack(names, world()), "All original names are back."),
+          pick: () =>
+            changeAsked(
+              asked,
+              () => {
+                drafts.clear();
+                return NO_NAMES;
+              },
+              "All original names are back.",
+              askReset,
+            ),
         },
       ],
     });
-  const others = button("career-link", "career-names-others", "", () => {
-    const taking = leftOver(hands.names.names, world());
-    if (taking === null) return;
+  };
+  const askOthers = (): void => {
+    const asked = current();
+    const taking = leftOver(asked, world());
+    if (taking === null || !hands.names.open) return;
     hands.ask({
       title: "Names from another career",
       text: leftOverText(taking),
@@ -166,31 +232,41 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
           id: "hand-out",
           name: "Hand them out here",
           pick: () =>
-            change(
-              (names) => leftOver(names, world())?.names ?? names,
+            changeAsked(
+              asked,
+              () => taking.names,
               `${plural(taking.people, "name")} handed out.`,
+              askOthers,
             ),
         },
       ],
     });
-  });
+  };
+  const others = button("career-link", "career-names-others", "", askOthers);
 
   /** Says what a file would do, and asks. Nothing changes before the player has said so. */
-  const askAboutFile = (opened: OpenedFile): void => {
-    const view = fileOf(opened, hands.names.names, world());
+  const askAboutFile = (opened: OpenedFile, sent = false): void => {
+    const asked = current();
+    if (!hands.names.open) return;
+    const view = fileOf(opened, asked, world());
     if (!view.ok) {
       say(view.text);
       return;
     }
     const { file, foreign, both, loses } = view;
     const take = (withThem: boolean) => () =>
-      change((names) => takeIn(names, world(), file, { withThem }).names, "The names are in.");
+      changeAsked(
+        asked,
+        (names) => takeIn(names, world(), file, { withThem }).names,
+        "The names are in.",
+        () => askAboutFile(opened),
+      );
     hands.ask({
       title: "Take these names?",
-      text: view.text,
+      text: sent ? `${view.text} ${FILE_SENT}` : view.text,
       close: "Back",
       answers: [
-        ...(loses ? [saveFirst(() => askAboutFile(opened))] : []),
+        ...(loses ? [saveFirst(() => askAboutFile(opened, true))] : []),
         {
           id: "take",
           name: foreign ? "Take them, and hand the people's out" : "Take them",
@@ -230,7 +306,7 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
     text(count, countText(names, world()));
     save.disabled = none;
     load.disabled = !open;
-    reset.disabled = none || !open;
+    reset.disabled = (none && waitingIn(names, world()) === 0) || !open;
     others.hidden = left === 0;
     text(others, `${plural(left, "name")} from another career`);
     say(trouble);
@@ -265,10 +341,17 @@ interface Form {
   first(): HTMLElement | null;
 }
 
+/** What has been written over a name and not been saved, or null. */
+interface Draft {
+  get(): Written | null;
+  set(now: Written | null): void;
+}
+
 /** The card of whoever the cursor is on: who they are to the game, and the fields to write over it. */
 function nameForm(
   hands: Hands,
   view: NamedView,
+  draft: Draft,
   rng: Rng,
   change: (to: (names: Names) => Names, done: string) => void,
   goTo: (id: NamedId) => void,
@@ -285,9 +368,16 @@ function nameForm(
   const written = (): Written =>
     Object.fromEntries([...inputs].map(([id, { input }]) => [id, input.value]));
 
+  /** Whether what is written is only what they are called already. */
+  const isOld = (now: Written): boolean =>
+    view.fields.every(({ id, value }) => tidyName(now[id] ?? value) === value);
+  if (isOld(draft.get() ?? {})) draft.set(null);
+  const found = draft.get();
+
   /** Says what is wrong with what is written, and gives the first field that is. */
   const check = (tried: boolean): HTMLInputElement | null => {
     const now = written();
+    draft.set(isOld(now) ? null : now);
     const problems = problemsIn(now);
     let wrong: HTMLInputElement | null = null;
     for (const [id, { input, note }] of inputs) {
@@ -304,7 +394,12 @@ function nameForm(
         ? null
         : namesake(names, world, view.id, now)
           ? "Somebody else goes by that name. It works, but who is who?"
-          : borrowedLetters(now);
+          : (borrowedLetters(now) ??
+            // Only for what was there again. Whoever is writing knows.
+            (found !== null &&
+            Object.entries(found).every(([id, was]) => now[id as NameField] === was)
+              ? "This isn't saved yet."
+              : null));
     hint.textContent = says ?? "";
     hint.hidden = says === null;
     return wrong;
@@ -328,11 +423,13 @@ function nameForm(
       );
     }
   };
-  const putBack = (): void =>
+  const putBack = (): void => {
+    draft.set(null);
     change(
       (all) => (person !== null ? namePerson(all, world, person, null) : nameEvent(all, key, null)),
       view.renamed ? "The original name is back." : "That is the name already.",
     );
+  };
   const fields = view.fields.map(({ id, label: name, value }) => {
     const row = el("label", "career-field");
     const input = el("input", "hud-menu-seed-input career-input", `career-name-${id}`);
@@ -341,7 +438,7 @@ function nameForm(
     input.maxLength = 100;
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.value = value;
+    input.value = found?.[id] ?? value;
     input.disabled = !open;
     input.addEventListener("input", () => check(false));
     input.addEventListener("keydown", (e) => {
@@ -363,9 +460,11 @@ function nameForm(
     putBack,
   );
   const any = button("career-link", "career-name-any", "Random name", () => {
-    const country = world.people.find(({ id }) => id === person)?.country;
-    if (country === undefined) return;
-    for (const [id, value] of Object.entries(anyName(country, rng))) {
+    const who = world.people.find(({ id }) => id === person);
+    if (who === undefined) return;
+    // Their face goes by the name the game gave them.
+    const kind = firstNameKind(who.first) ?? undefined;
+    for (const [id, value] of Object.entries(anyName(who.country, rng, kind))) {
       const field = inputs.get(id as NameField);
       if (field !== undefined) field.input.value = value;
     }

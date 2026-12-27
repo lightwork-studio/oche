@@ -168,7 +168,7 @@ export function createPage(
       box(
         "career-part-top",
         heading("Who are you?"),
-        button("career-link", "career-any-name", "Another name", () => {
+        button("career-link", "career-any-name", "Random name", () => {
           set(anyName(player.country, rng));
         }),
       ),

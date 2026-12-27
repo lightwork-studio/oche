@@ -2,7 +2,7 @@ import { FIRST_OPTIONS } from "../../core/career/options";
 import { DIFFICULTIES } from "../../core/career/player/hand";
 import type { LengthSize } from "../../core/career/tour/types";
 import type { NewCareer, TrainingSpeed } from "../../core/career/types";
-import { drawName, drawNickname } from "../../core/career/world/names";
+import { drawNameOf, drawNickname, type FirstNameKind } from "../../core/career/world/names";
 import type { CountryCode } from "../../core/career/world/types";
 import { createRng, type Rng } from "../../core/rng";
 import { anyFace, faceText, SHIRTS } from "./face";
@@ -16,12 +16,13 @@ export const LEVEL_IDS = DIFFICULTIES;
 
 const NOBODY: ReadonlySet<string> = new Set();
 
-/** A name for whoever doesn't want to type one. */
+/** A name for whoever doesn't want to type one. A woman's only where it is asked for. */
 export function anyName(
   country: CountryCode,
   rng: Rng,
+  kind: FirstNameKind = "man",
 ): Pick<NewCareer, "first" | "last" | "nickname"> {
-  return { ...drawName(country, NOBODY, rng), nickname: drawNickname(NOBODY, rng) };
+  return { ...drawNameOf(kind, country, rng), nickname: drawNickname(NOBODY, rng) };
 }
 
 /** What the page starts with: somebody who could go straight to the board. */

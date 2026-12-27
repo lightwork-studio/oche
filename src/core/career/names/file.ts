@@ -38,6 +38,8 @@ const FORMAT: SaveFormat = { format: "oche-names", version: 1, migrations: {} };
 export const MOST_BYTES = 1_000_000;
 /** More careers than the game keeps names of may come from a newer one. */
 const MOST_CAREERS = 8;
+/** How long a career's mark is, and one with somebody's ID there. */
+const [MARK, FROM_MARK] = [8, 18];
 
 function plain({ events, careers }: Names): object {
   return {
@@ -102,18 +104,19 @@ function readNames(value: unknown, path: string): Names {
 function readEvent(value: unknown, path: string): readonly [string, string] {
   const o = readObject(value, path, ["event", "name"], ["was"]);
   const key = readString(o.event, `${path}.event`, { maxLength: 40 });
+  if (o.was !== undefined) readString(o.was, `${path}.was`, { maxLength: 200 });
   if (namedEvent(key) === null) throw new DataError(`${path}.event isn't one the game knows`);
   return [key, readName(o.name, `${path}.name`, LONGEST.event)];
 }
 
 function readCareer(value: unknown, path: string): CareerNames {
   const o = readObject(value, path, ["world", "people"]);
-  const world = readString(o.world, `${path}.world`, { pattern: /^[0-9a-f]{8}$/ });
+  const world = readString(o.world, `${path}.world`, { maxLength: MARK, pattern: /^[0-9a-f]{8}$/ });
   const people = readList(o.people, `${path}.people`, readPerson, MOST_PEOPLE);
   return { world, people: unique(people, `${path}.people`, ({ id }) => id) };
 }
 
-const FROM = { pattern: /^[0-9a-f]{8}:[1-9]\d{0,8}$/ };
+const FROM = { maxLength: FROM_MARK, pattern: /^[0-9a-f]{8}:[1-9]\d{0,8}$/ };
 
 function readPerson(value: unknown, path: string): NamedPerson {
   const fields = ["id", "was", "country", "first", "last", "nickname"];
@@ -137,6 +140,7 @@ const FAULTS: Readonly<Record<NameFault, string>> = {
   unseen: "has something in it that nobody can see",
   leftward: "is written from right to left",
   piled: "has too many marks on one letter",
+  "mark-first": "begins with a mark that belongs on a letter",
   "no-letter": "has no letter in it",
 };
 

@@ -17,7 +17,7 @@ import { DRILLS } from "../../core/career/types";
 import { FRESHNESS } from "../../core/career/week/training";
 import type { Person } from "../../core/career/world/types";
 import { countryName } from "./countries";
-import { listName, pubLeague } from "./cuts";
+import { listName, pubLeague, theLeague } from "./cuts";
 import {
   average,
   dates,
@@ -199,6 +199,11 @@ export function tipOf(source: CareerSource): TipView | null {
         ? `${pubLeague(calledIn(source))} rests until ${dayDates(back)}`
         : null,
   };
+}
+
+/** What it means to turn the opens down in the league's break. */
+export function noOpensText(source: CareerSource): string {
+  return `Nobody asks again before ${theLeague(calledIn(source))} is back.`;
 }
 
 /** What the next open costs, in a break of the pub league with nothing to play and no money for one. */

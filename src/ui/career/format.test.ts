@@ -7,12 +7,21 @@ import {
   moveOf,
   ordinal,
   percent,
+  shortName,
   signed,
   signedMoney,
   weekDates,
 } from "./format";
 
 describe("how the career writes", () => {
+  it("cuts a first name down to one whole letter", () => {
+    const short = (first: string) => shortName({ first, last: "Example" });
+    expect(short("Some")).toBe("S. Example");
+    // One that takes two places in the text, and one with a mark that has no letter of its own.
+    expect(short("\u{1d538}lex")).toBe("\u{1d538}. Example");
+    expect(short("X\u0323y")).toBe("X\u0323. Example");
+  });
+
   it("money, with a real minus and never a minus nothing", () => {
     expect([money(12_480), money(-40), money(0), money(-0.2)]).toEqual([
       "£12,480",

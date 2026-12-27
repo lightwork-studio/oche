@@ -256,8 +256,11 @@ test("the names go into a file and come back from it, and nothing is lost withou
   // All of them back: it says how many, and hands them out first for who wants that.
   await page.getByTestId("career-names-reset").click();
   await expect(question(page)).toContainText("1 event and 2 people renamed.");
+  await expect(question(page)).not.toContainText("Look whether");
   expect((await saved(page, "career-answer-save-first")).text).toBe(file.text);
-  await expect(question(page)).toBeVisible();
+  // Nobody can tell the game whether the file was written.
+  await expect(question(page)).toContainText("Look whether the file is there.");
+  expect(await textFaults(page)).toEqual([]);
   await page.getByTestId("career-answer-reset").click();
   await settle(page);
   await expect(news(page)).toHaveText("All original names are back.");
@@ -302,6 +305,15 @@ test("a file that is damaged, newer or no file of names changes nothing and says
     ["another file", JSON.stringify({ hello: "world" }), "no names in it"],
     ["a name with more to it", text.replace("Example Cup", "Example\\u202e Cup"), "nobody can see"],
     ["a list without end", " ".repeat(1_000_001), "far too long"],
+    // A megabyte of somebody else's text, as a value and as the name of a field.
+    ["a long world", text.replace(/"world": "/, `$&${"W".repeat(990_000)}`), "at most 8"],
+    ["a long name", text.replace("Example Cup", "W".repeat(990_000)), "at most 200"],
+    ["a long field", text.replace('"careers"', `"${"W".repeat(990_000)}": 1, $&`), "known field"],
+    [
+      "a long line",
+      text.replace('"careers"', `"${"w w\\n".repeat(150_000)}": 1, $&`),
+      "known field",
+    ],
   ] as const;
   for (const [what, file, says] of cases) {
     await load(page, file);
@@ -309,7 +321,182 @@ test("a file that is damaged, newer or no file of names changes nothing and says
     await expect(news(page), what).toContainText("Nothing has changed.");
     await expect(question(page)).toBeHidden();
     await expect(count(page)).toHaveText("1 event and 2 people renamed.");
+    expect(await textFaults(page), what).toEqual([]);
+    expect((await news(page).boundingBox())?.height, what).toBeLessThan(120);
+    // The list and the ways out of it are still there.
+    await expect(rowOf(page, "Example Cup")).toBeInViewport();
+    await expect(page.getByTestId("career-names-load")).toBeInViewport({ ratio: 1 });
   }
+});
+
+test("what is written stays while the player looks elsewhere, until it is saved", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await open(page, "career-names");
+  const list = page.getByTestId("career-names-list").getByRole("option");
+  const last = page.getByTestId("career-name-last");
+  const hint = page.getByTestId("career-named-hint");
+  await list.nth(0).click();
+  const was = await last.inputValue();
+  await last.fill("Unfinished");
+  await expect(hint).toBeHidden();
+  // Somebody else, another tab, a search and another page.
+  await list.nth(1).click();
+  await expect(last).not.toHaveValue("Unfinished");
+  await list.nth(0).click();
+  await expect(last).toHaveValue("Unfinished");
+  await expect(hint).toHaveText("This isn't saved yet.");
+  await page.getByTestId("career-names-tab-events").click();
+  await settle(page);
+  await page.getByTestId("career-names-tab-people").click();
+  await find(page, "nobody at all");
+  await find(page, "");
+  await list.nth(0).click();
+  await expect(last).toHaveValue("Unfinished");
+  await list.nth(0).press("Escape");
+  await settle(page);
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await page.getByTestId("career-nav-history").click();
+  await settle(page);
+  await page.getByTestId("career-to-names").click();
+  await settle(page);
+  await list.nth(0).click();
+  await expect(last).toHaveValue("Unfinished");
+  await expect(count(page)).toHaveText("Every name is the game's own.");
+  // Saved or put back, there is nothing left of it.
+  await page.getByTestId("career-name-keep").click();
+  await settle(page);
+  await expect(count(page)).toHaveText("1 person renamed.");
+  await expect(hint).toBeHidden();
+  await last.fill("Something else");
+  await page.getByTestId("career-name-back").click();
+  await settle(page);
+  await expect(last).toHaveValue(was);
+});
+
+/** The game itself, with a career that is saved, open at its names. */
+async function openSaved(page: Page): Promise<void> {
+  await page.goto("/?seed=names");
+  await waitForReady(page);
+  await toNames(page);
+}
+
+async function toNames(page: Page): Promise<void> {
+  await page.getByTestId("open-career").click();
+  // The career's script may still be on its way.
+  await expect(async () => {
+    await settle(page);
+    await expect(page.getByTestId("career-office")).toBeVisible({ timeout: 100 });
+  }).toPass();
+  await page.getByTestId("career-nav-history").click();
+  await settle(page);
+  await page.getByTestId("career-to-names").click();
+  await settle(page);
+}
+
+/** Puts a career into the browser's storage before the game starts. */
+async function putCareer(page: Page): Promise<void> {
+  const save = await readFile(
+    new URL("../src/scenarios/career/saved/pub.txt", import.meta.url),
+    "utf8",
+  );
+  await page.context().addInitScript((text) => {
+    if (localStorage.getItem("oche.save.career") === null) {
+      localStorage.setItem("oche.save.career", text);
+    }
+  }, save);
+}
+
+async function rename(page: Page, at: number, last: string): Promise<void> {
+  await page.getByTestId("career-names-list").getByRole("option").nth(at).click();
+  await page.getByTestId("career-name-last").fill(last);
+  await page.getByTestId("career-name-keep").click();
+  await settle(page);
+}
+
+test("names that can't be saved last until the game is closed, also by way of the title", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await putCareer(page);
+  await page.addInitScript(() => {
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.includes("career-names") && document.documentElement.dataset.room !== "yes") {
+        throw new Error("the disk is full");
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  await openSaved(page);
+  await rename(page, 0, "Unkept");
+  await expect(news(page)).toContainText("They last until you close the game.");
+  await page.getByTestId("career-nav-office").click();
+  await settle(page);
+  await page.getByTestId("career-leave").click();
+  await settle(page);
+  await expect(page.getByTestId("open-career")).toBeVisible();
+  await toNames(page);
+  await expect(count(page)).toHaveText("1 person renamed.");
+  await expect(rowOf(page, "Unkept")).toHaveCount(1);
+  // Once there is room they are saved without another word.
+  await page.evaluate(() => {
+    document.documentElement.dataset.room = "yes";
+  });
+  await page.getByTestId("career-nav-office").click();
+  await settle(page);
+  await page.getByTestId("career-nav-history").click();
+  await settle(page);
+  await page.getByTestId("career-to-names").click();
+  await settle(page);
+  await expect(news(page)).toBeHidden();
+  const kept = await page.evaluate(() => localStorage.getItem("oche.save.career-names"));
+  expect(kept).toContain("Unkept");
+});
+
+test("a file that is damaged in the meantime stops a change, which is still written there", async ({
+  page,
+}) => {
+  await putCareer(page);
+  await openSaved(page);
+  await rename(page, 0, "Before");
+  await page.evaluate(() => localStorage.setItem("oche.save.career-names", "{ damaged"));
+  await rename(page, 1, "After");
+  await expect(news(page)).toContainText("was damaged");
+  await expect(count(page)).toHaveText("1 person renamed.");
+  await expect(rowOf(page, "Before")).toHaveCount(1);
+  await expect(page.getByTestId("career-name-last")).toHaveValue("After");
+  expect(await textFaults(page)).toEqual([]);
+  await page.getByTestId("career-name-keep").click();
+  await settle(page);
+  await expect(news(page)).toHaveText("Renamed. The new name shows everywhere.");
+  await expect(count(page)).toHaveText("2 people renamed.");
+});
+
+test("a question is about the names as they are now, whatever another window does", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await putCareer(page);
+  await openSaved(page);
+  await rename(page, 0, "One");
+  const other = await context.newPage();
+  await openSaved(other);
+  await rename(other, 1, "Two");
+  await page.getByTestId("career-names-reset").click();
+  await expect(question(page)).toContainText("2 people renamed.");
+  expect((await saved(page, "career-answer-save-first")).text).toContain('"last": "Two"');
+  // One more while the question is open: it isn't among those the player has said yes to.
+  await rename(other, 2, "Three");
+  await page.getByTestId("career-answer-reset").click();
+  await settle(page);
+  await expect(question(page)).toContainText("3 people renamed.");
+  await page.getByTestId("career-answer-reset").click();
+  await settle(page);
+  await expect(news(page)).toHaveText("All original names are back.");
+  await expect(count(page)).toHaveText("Every name is the game's own.");
 });
 
 test("another career's names are handed out only when the player says so", async ({ page }) => {
@@ -319,6 +506,8 @@ test("another career's names are handed out only when the player says so", async
   await load(page, text.replace(/"world": "[0-9a-f]{8}"/, '"world": "00000000"'));
   await expect(question(page)).toContainText("from another career");
   await expect(question(page)).toContainText("2 names go to somebody from the same country");
+  // There are others without a name yet, so those the player has given people stay.
+  await expect(question(page)).not.toContainText("will be replaced");
   expect(await textFaults(page)).toEqual([]);
   await page.getByTestId("career-ask-close").click();
   await expect(count(page)).toHaveText("1 event and 2 people renamed.");

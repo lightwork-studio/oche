@@ -3,6 +3,7 @@ import { button, el, text } from "../menu-parts";
 import { withThe } from "./format";
 import {
   type MessageRow,
+  noOpensText,
   type OfficeView,
   officeOf,
   type TipView,
@@ -124,7 +125,7 @@ function openTip(
     part.append(heading(asks));
     actions.append(
       button("career-link", "career-tip-no", "Not in this break", () =>
-        decide(TURNED_DOWN, (c) => api.turnDownOpens(c)),
+        decide(`Fine. ${noOpensText(hands.source())}`, (c) => api.turnDownOpens(c)),
       ),
     );
   }
@@ -137,8 +138,6 @@ function noOpen({ tooDear }: OfficeView): HTMLElement | string {
   if (tooDear === null) return "";
   return box("career-tip", line(tooDear, "career-tip-text", "career-too-dear"));
 }
-
-const TURNED_DOWN = "Fine. Nobody asks again before the league is back.";
 
 function entered({ name, price }: TipView): string {
   return `You're in ${withThe(name)}. ${price} paid.`;
@@ -171,7 +170,7 @@ export function askOpen(hands: Hands, playOn: () => void): boolean {
       {
         id: "no",
         name: "Play on without one",
-        text: "Nobody asks again before the league is back.",
+        text: noOpensText(hands.source()),
         pick() {
           if (hands.change((c) => api.turnDownOpens(c))) playOn();
         },

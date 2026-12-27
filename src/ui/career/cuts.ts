@@ -33,6 +33,18 @@ export function pubLeague(called: Called): string {
   return name === "Pub League" ? "The pub league" : name;
 }
 
+/** Its nights. A name of the player's is left as it is. */
+export function pubNights(called: Called): string {
+  const name = called.series("pub");
+  return name === "Pub League" ? "Pub nights" : name;
+}
+
+/** The league in the middle of a sentence that has said which one is meant, or needn't. */
+export function theLeague(called: Called): string {
+  const name = called.series("pub");
+  return name === "Pub League" ? "the league" : name.replace(/^The /, "the ");
+}
+
 /** All the floor events together. A name of the player's is left as it is. */
 export function floorEvents(called: Called): string {
   const name = called.series("floor");
@@ -146,6 +158,38 @@ function word(name: string): string {
   return /^(The )?(.{4}\S*|.*)/.exec(name)?.[2] ?? name;
 }
 
+/** The lists that go by the name of a series, and by what else they can be told apart. */
+const SERIES_LISTS = [
+  ["continental", "Road"],
+  ["challenge", "No card"],
+  ["next", "Up to 24"],
+] as const;
+const PLAIN_TABS = ["World", "Tour", "Floor"] as const;
+
+/**
+ * What the tabs of those lists say: as many words of the series' name as it takes to tell it from every other
+ * tab. Whoever calls two of them the same gets what they are for instead.
+ */
+function tabNames(called: Called): ReadonlyMap<RankingName, string> {
+  const names = SERIES_LISTS.map(([list, plain]) => {
+    const name = shortWith(called)(list);
+    return { list, plain, words: name.split(" "), shown: word(name).split(" ").length };
+  });
+  type Tab = (typeof names)[number];
+  const text = ({ words, shown }: Tab): string => words.slice(0, shown).join(" ");
+  const isTaken = (one: Tab): boolean => {
+    const own = text(one).toLowerCase();
+    const others = names.filter((other) => other !== one).map(text);
+    return [...PLAIN_TABS, ...others].some((other) => other.toLowerCase() === own);
+  };
+  for (;;) {
+    const longer = names.filter((one) => one.shown < one.words.length && isTaken(one));
+    if (longer.length === 0) break;
+    for (const one of longer) one.shown++;
+  }
+  return new Map(names.map((one) => [one.list, isTaken(one) ? one.plain : text(one)]));
+}
+
 export interface ListText {
   readonly id: RankingName;
   readonly name: string;
@@ -155,6 +199,7 @@ export interface ListText {
 /** The rankings, in the order of their tabs. */
 export function listsOf(called: Called): readonly ListText[] {
   const eventName = shortWith(called);
+  const tabs = tabNames(called);
   return [
     {
       id: "world",
@@ -173,15 +218,15 @@ export function listsOf(called: Called): readonly ListText[] {
     },
     {
       id: "continental",
-      name: word(eventName("continental")),
+      name: tabs.get("continental") ?? "",
       about: `The ${eventName("continental")} of the last twelve months.`,
     },
     {
       id: "challenge",
-      name: word(eventName("challenge")),
+      name: tabs.get("challenge") ?? "",
       about: `The ${eventName("challenge")}, for everybody without a Circuit Card.`,
     },
-    { id: "next", name: word(eventName("next")), about: `The ${eventName("next")}, up to age 24.` },
+    { id: "next", name: tabs.get("next") ?? "", about: `The ${eventName("next")}, up to age 24.` },
   ];
 }
 

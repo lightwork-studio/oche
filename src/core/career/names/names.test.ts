@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { everybodyNamed, LONG_NAMES } from "../../../scenarios/career/names";
 import { sampleCareer } from "../../../scenarios/career/sample";
+import { createRng } from "../../rng";
 import { encodeSaveFile, NewerSaveError, SaveError } from "../../save-file";
 import { CAREER, TOUR } from "../game";
 import { encodeCareer } from "../save/save";
@@ -8,24 +9,27 @@ import { newPlayer } from "../testing/careers";
 import { careerManager, plainManager } from "../testing/manager";
 import { calendar, planOf } from "../tour/calendar";
 import type { Career } from "../types";
+import { drawNameOf, firstNameKind } from "../world/names";
+import type { Person } from "../world/types";
 import { NAMED_EVENTS, namedEvent, nameKeyOf } from "./events";
 import { decodeNames, encodeNames, readNamesFile, writeNamesFile } from "./file";
 import {
   byStanding,
+  carryOver,
   countOf,
   inventedName,
   leftOver,
+  type NamedPerson,
   type Names,
   NO_NAMES,
   nameEvent,
   namePerson,
   peopleIn,
-  putAllBack,
   takeIn,
   toShare,
 } from "./names";
 import { asInvented, calledWith, INVENTED, namedApi, namedTour } from "./show";
-import { LONGEST, nameFault, tidyName } from "./text";
+import { briefly, LONGEST, nameFault, tidyName } from "./text";
 
 const tour = sampleCareer("tour");
 const { world } = tour;
@@ -40,6 +44,9 @@ describe("a name", () => {
     expect(tidyName("  Some   Body ")).toBe("Some Body");
     // An "e" with its accent beside it is the one letter.
     expect(tidyName("Rene\u0301")).toBe("Ren\u00e9");
+    // However wide a space is, it is one.
+    expect(tidyName("\u3000Some\u2003\u00a0Body\u2009")).toBe("Some Body");
+    expect(nameFault(tidyName("\u2003\u3000"), 9)).toBe("empty");
   });
 
   it("can be written with the letters and marks that names have", () => {
@@ -82,14 +89,33 @@ describe("a name", () => {
       "a private letter": "\ue000",
       "a letter there isn't": "\u0378",
       "a tag": "\u{e0041}",
+      "a Hangul filler": "\u3164",
+      "a Hangul filler of half the width": "\uffa0",
+      "a Hangul filler in front": "\u115f",
+      "a Hangul filler in the middle": "\u1160",
+      "a joiner of marks": "\u034f",
+      "a choice of a picture": "\ufe0f",
+      "a braille sign without a dot": "\u2800",
     };
     for (const [what, letter] of Object.entries(unseen)) {
       expect(nameFault(`a${letter}b`, 9), what).toBe("unseen");
+      expect(nameFault(letter, 9), what).toBe("unseen");
     }
     for (const letter of ["\u05d0", "\u0627", "\u0710", "\ufb1d", "\u{1e900}"]) {
       expect(nameFault(`a${letter}b`, 9), letter).toBe("leftward");
     }
     expect(nameFault("a\u0330\u0331\u0332\u0333", 9)).toBe("piled");
+    // It would strike out what stands before the name.
+    expect(nameFault("\u0338\u0338 Bob", 9)).toBe("mark-first");
+    expect(nameFault("B\u0338ob", 9)).toBeNull();
+  });
+
+  it("of a stranger's is only quoted as far as it can be seen, and never at length", () => {
+    expect(briefly("file.x is missing")).toBe("file.x is missing");
+    expect(briefly("a\u202e\u0338\u05d0\n b\0")).toBe("a b");
+    const long = briefly(`file.${"\u{1D538}".repeat(5e5)} isn't a known field`);
+    expect([...long].length).toBeLessThan(130);
+    expect(long).toMatch(/^file\..*…\p{L}+ isn't a known field$/u);
   });
 
   it("is never taken for anything but text", () => {
@@ -159,7 +185,6 @@ describe("the people", () => {
     expect(countOf(two, world)).toEqual({ events: 1, people: 2 });
     const one = namePerson(two, world, first.id, null);
     expect([...peopleIn(one, world).keys()]).toEqual([second.id]);
-    expect(putAllBack(two, world)).toEqual(NO_NAMES);
     // The name the game gave them isn't one of the player's.
     expect(namePerson(names, world, first.id, first)).toEqual(NO_NAMES);
   });
@@ -266,15 +291,156 @@ describe("another career's names", () => {
     expect(given + left).toBe(sent.length);
     const here = byStanding(away.world).filter((p) => p.retired === null);
     for (const country of new Set(sent.map((p) => p.country))) {
-      const [names, owners] = [sent, here].map((l) => l.filter((p) => p.country === country));
+      const names = sent.filter((p) => p.country === country);
+      const owners = here.filter((p) => p.country === country);
       const got = people.filter((p) => p.country === country);
       // The rest of a country's names go to nobody, and to nobody from elsewhere.
-      expect(got.length, country).toBe(Math.min(names?.length ?? 0, owners?.length ?? 0));
+      expect(got.length, country).toBe(Math.min(names.length, owners.length));
       const order = new Map(got.map((p) => [p.id, p.last]));
-      expect(owners?.slice(0, got.length).map((p) => order.get(p.id))).toEqual(
-        names?.slice(0, got.length).map((p) => p.last),
-      );
+      for (const kind of ["man", "woman"] as const) {
+        const theirs = names.filter((p) => firstNameKind(p.was.split(" ")[0] ?? "") === kind);
+        const them = owners.filter((p) => firstNameKind(p.first) === kind);
+        const both = Math.min(theirs.length, them.length);
+        expect(them.slice(0, both).map((p) => order.get(p.id))).toEqual(
+          theirs.slice(0, both).map((p) => p.last),
+        );
+      }
     }
+  });
+
+  /** The names of some people there, by what the game calls them and what they are called. */
+  const fileFor = (people: readonly Partial<NamedPerson>[]): Names => ({
+    events: new Map(),
+    careers: [
+      {
+        world: "00000000",
+        people: people.map((p, i) => ({
+          ...{ id: i + 1, was: "Nobody Known", country: "ENG" as const },
+          ...{ first: "Example", last: `Number ${i}`, nickname: "", ...p },
+        })),
+      },
+    ],
+  });
+  const english = byStanding(away.world).filter((p) => p.country === "ENG" && p.retired === null);
+  const kindOf = ({ first }: Pick<Person, "first">) => firstNameKind(first);
+  const women = english.filter((p) => kindOf(p) === "woman");
+  const got = (names: Names) => peopleIn(names, away.world);
+  const rng = createRng("kinds");
+  const wasA = (kind: "man" | "woman") => {
+    const { first, last } = drawNameOf(kind, "ENG", rng);
+    return `${first} ${last}`;
+  };
+
+  it("go to a face of their kind, as long as there is one without a name", () => {
+    expect(women.length).toBeGreaterThan(3);
+    // The women's names come last, so the men's would have had the first pick of everybody.
+    const file = [
+      ...english.filter((p) => kindOf(p) === "man").map(() => wasA("man")),
+      ...women.map(() => wasA("woman")),
+    ];
+    const all = got(takeIn(NO_NAMES, away.world, fileFor(file.map((was) => ({ was })))).names);
+    expect(all.size).toBe(english.length);
+    for (const person of english) {
+      const at = Number(all.get(person.id)?.last.split(" ")[1]);
+      expect(firstNameKind(file[at]?.split(" ")[0] ?? "")).toBe(kindOf(person));
+    }
+  });
+
+  it("go to the other kind once there is nobody left of theirs", () => {
+    const names = Array.from({ length: women.length + 2 }, () => ({ was: wasA("woman") }));
+    const all = got(takeIn(NO_NAMES, away.world, fileFor(names)).names);
+    expect(all.size).toBe(names.length);
+    for (const { id } of women) expect(all.has(id)).toBe(true);
+    const others = english.filter((p) => kindOf(p) === "man");
+    expect([...all.keys()].filter((id) => others.some((p) => p.id === id))).toEqual(
+      others.slice(0, 2).map((p) => p.id),
+    );
+  });
+
+  it("go by the new first name where the old one says nothing, and else to who is left over", () => {
+    const [woman] = women;
+    const [man] = english.filter((p) => kindOf(p) === "man");
+    if (woman === undefined || man === undefined) throw new Error("nobody is there");
+    const known = drawNameOf("woman", "ENG", rng).first;
+    const only = got(takeIn(NO_NAMES, away.world, fileFor([{ first: known }])).names);
+    expect([...only.keys()]).toEqual([woman.id]);
+    // The first is of no kind the game knows, but the ones after it have a claim.
+    const claims = english.map((p) => ({ was: wasA(kindOf(p) ?? "man") }));
+    const names = [{}, ...claims.slice(1)];
+    const all = got(takeIn(NO_NAMES, away.world, fileFor(names)).names);
+    const nobodys = [...all.values()].filter((p) => p.last === "Number 0");
+    expect(nobodys).toHaveLength(1);
+    const kinds = [...all.values()].filter((p) => {
+      const at = Number(p.last.split(" ")[1]);
+      return (
+        at > 0 &&
+        kindOf({ first: claims[at]?.was.split(" ")[0] ?? "" }) !==
+          kindOf({ first: p.was.split(" ")[0] ?? "" })
+      );
+    });
+    expect(kinds).toEqual([]);
+  });
+
+  it("that could be either's have the last place left before one of the other kind", () => {
+    const men = english.length - women.length;
+    const names = [
+      ...Array.from({ length: men - 1 }, () => ({ was: wasA("man") })),
+      ...Array.from({ length: women.length + 1 }, () => ({ was: wasA("woman") })),
+      { last: "Either" },
+    ];
+    const taking = takeIn(NO_NAMES, away.world, fileFor(names));
+    expect(taking).toMatchObject({ people: english.length, left: 1 });
+    const owner = [...got(taking.names).values()].find((p) => p.last === "Either");
+    expect(firstNameKind(owner?.was.split(" ")[0] ?? "")).toBe("man");
+  });
+
+  it("leave the player's own alone while anybody else is left in that country", () => {
+    const [best, next] = women;
+    if (best === undefined || next === undefined) throw new Error("nobody is there");
+    const yours = namePerson(NO_NAMES, away.world, best.id, NAME);
+    const one = takeIn(yours, away.world, fileFor([{ was: wasA("woman") }]));
+    expect(one.replaced).toEqual({ events: 0, people: 0 });
+    expect(got(one.names).get(best.id)).toMatchObject(NAME);
+    expect(got(one.names).get(next.id)?.last).toBe("Number 0");
+    // A man without a name comes before a woman who has one.
+    const some = takeIn(yours, away.world, fileFor(women.map(() => ({ was: wasA("woman") }))));
+    expect(some.replaced.people).toBe(0);
+    expect(some.people).toBe(women.length);
+    // With as many names as people somebody has to give way, and that is said.
+    const all = takeIn(yours, away.world, fileFor(english.map(() => ({ was: wasA("man") }))));
+    expect(all).toMatchObject({ people: english.length, left: 0, replaced: { people: 1 } });
+    expect(got(all.names).get(best.id)?.last).not.toBe(NAME.last);
+  });
+
+  it("find their person once, though a file has the same one twice", () => {
+    const once = takeIn(NO_NAMES, away.world, fileFor([{ was: wasA("man") }])).names;
+    const [first] = got(once).values();
+    if (first?.from === undefined) throw new Error("nobody has got it");
+    const twice = fileFor([
+      { id: 8, was: first.was, last: "The First", from: first.from },
+      { id: 9, was: first.was, last: "The Second", from: first.from },
+    ]);
+    const taking = takeIn(once, away.world, twice);
+    expect(taking.people).toBe(2);
+    expect([...got(taking.names).values()].map((p) => p.last).sort()).toEqual([
+      "The First",
+      "The Second",
+    ]);
+    expect(got(taking.names).get(first.id)?.last).toBe("The First");
+  });
+
+  it("aren't offered again once the original one is back", () => {
+    const names: Names = { ...NO_NAMES, careers: fileFor([{}, {}]).careers };
+    const all = leftOver(names, away.world)?.names ?? NO_NAMES;
+    expect(got(all).size).toBe(2);
+    const [one] = got(all).keys();
+    const less = namePerson(all, away.world, one ?? 0, null);
+    expect(got(less).size).toBe(1);
+    expect(leftOver(less, away.world)).toBeNull();
+    // One the player has thought up themselves takes nothing along.
+    const [other] = english.filter((p) => !got(all).has(p.id));
+    const own = namePerson(names, away.world, other?.id ?? 0, NAME);
+    expect(namePerson(own, away.world, other?.id ?? 0, null)).toEqual(names);
   });
 
   it("count those that a country has nobody for", () => {
@@ -327,6 +493,32 @@ describe("another career's names", () => {
     expect(peopleIn(taking.names, world).size).toBe(world.people.length - 1);
     expect(toShare(taking.names, away.world).careers).toHaveLength(1);
     expect(leftOver(NO_NAMES, away.world)).toBeNull();
+  });
+});
+
+describe("names that couldn't be kept", () => {
+  const cup = (names: Names, name: string | null) => nameEvent(names, "seaside", name);
+  const finals = (names: Names, name: string | null) => nameEvent(names, "world", name);
+  const one = namePerson(cup(NO_NAMES, "Example Cup"), world, first.id, NAME);
+
+  it("go over what somebody else has kept, which else stays as it is", () => {
+    const mine = finals(namePerson(cup(one, null), world, first.id, null), "Mine");
+    const theirs = nameEvent(namePerson(one, world, second.id, NAME), "floor", "Theirs");
+    const both = carryOver(one, mine, theirs);
+    expect(Object.fromEntries(both.events)).toEqual({ world: "Mine", floor: "Theirs" });
+    expect([...peopleIn(both, world).keys()]).toEqual([second.id]);
+    // The same name changed by both is this window's.
+    expect(carryOver(one, cup(one, "Mine"), cup(one, "Theirs")).events.get("seaside")).toBe("Mine");
+    const other = namePerson(one, world, first.id, { ...NAME, last: "Mine" });
+    const third = namePerson(one, world, first.id, { ...NAME, last: "Theirs" });
+    expect(peopleIn(carryOver(one, other, third), world).get(first.id)?.last).toBe("Mine");
+  });
+
+  it("are nothing where nothing has changed", () => {
+    const theirs = finals(NO_NAMES, "Theirs");
+    expect(carryOver(one, one, theirs)).toBe(theirs);
+    expect(carryOver(one, one, NO_NAMES)).toBe(NO_NAMES);
+    expect(carryOver(NO_NAMES, one, NO_NAMES)).toEqual(one);
   });
 });
 
@@ -430,6 +622,53 @@ describe("a file of names", () => {
     const proto = text.replace("{", '{ "__proto__": { "events": [] },');
     expect(() => readNamesFile(proto)).toThrow(/__proto__/);
     expect(() => readNamesFile(text.replace('"was"', '"__proto__"'))).toThrow(/__proto__/);
+  });
+
+  it("with a megabyte of text anywhere in it is refused in few words", () => {
+    const FULL = 990_000;
+    const wrap = (value: string, at: string, name = "x") => {
+      const event = { event: "seaside", was: "", name: "Example Cup" };
+      const person = { ...parsed().careers[0].people[0], from: "12345678:1" };
+      const career = { world: "12345678", people: [person] };
+      const file = { ...parsed(), events: [event], careers: [career] };
+      const parts = { file, event, career, person };
+      const [part, field = ""] = at.split(".");
+      Object.assign(parts[part as keyof typeof parts], { [field || name]: value });
+      return JSON.stringify(file);
+    };
+    const fields = {
+      file: ["format", "version", "events", "careers"],
+      event: ["event", "was", "name"],
+      career: ["world", "people"],
+      person: ["id", "was", "country", "first", "last", "nickname", "from"],
+    };
+    const huge = ["\u202e", "\u0338", "W", "\n"].map((c) => c.repeat(Math.floor(FULL / 8)));
+    for (const [part, names] of Object.entries(fields)) {
+      const files = [
+        ...names.flatMap((field) =>
+          [...huge, "x".repeat(FULL)].map((text) => wrap(text, `${part}.${field}`)),
+        ),
+        // The name of a field can be as long as anything else.
+        ...[...huge, "x".repeat(FULL)].map((name) => wrap("", part, name)),
+      ];
+      for (const file of files) {
+        expect(file.length).toBeLessThan(1_000_000);
+        let why = "";
+        try {
+          readNamesFile(file);
+        } catch (error) {
+          why = String(error);
+        }
+        expect(why, part).not.toBe("");
+        expect([...briefly(why)].length, part).toBeLessThan(130);
+        expect(briefly(why), part).not.toMatch(/\u202e|\u0338|\n/);
+      }
+      // What the game reads itself says no more than it has to, either.
+      for (const field of names) {
+        const file = wrap("x".repeat(FULL), `${part}.${field}`);
+        expect(() => readNamesFile(file), field).toThrow(/^.{1,200}$/s);
+      }
+    }
   });
 
   it("from a newer game is told from a damaged one, whatever else is in it", () => {

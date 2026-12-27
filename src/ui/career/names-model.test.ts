@@ -23,6 +23,7 @@ import {
   namesake,
   namesOf,
   problemsIn,
+  resetText,
   staying,
 } from "./names-model";
 
@@ -182,8 +183,29 @@ describe("a file that is opened", () => {
     expect(fileOf({ status: "refused" }, one, world).text).toMatch(/mouse and the keyboard/);
   });
 
+  it("never has more than a line of its own in what the page says", () => {
+    const text = `{"format":"oche-names","version":1,"events":[],"careers":[],"${"\u202ex".repeat(3e5)}":1}`;
+    const view = fileOf(read(text), one, world);
+    expect(view.ok).toBe(false);
+    expect(view.text.length).toBeLessThan(260);
+    expect(view.text).not.toContain("\u202e");
+    expect(view.text).toMatch(/isn't a known field\. Nothing has changed\.$/);
+  });
+
+  it("says what is lost with all original names back, another career's among it", () => {
+    expect(resetText(one, world)).toBe("1 event and 1 person renamed. Those names are gone then.");
+    expect(resetText({ ...one, events: new Map() }, away)).toBe(
+      "1 name from another career is kept. Those names are gone then.",
+    );
+    expect(resetText(one, away)).toMatch(/^1 event renamed\. 1 name from another career is kept/);
+  });
+
   it("isn't what a career ends with: the names stay", () => {
     expect(staying(NO_NAMES)).toBe("");
-    expect(staying(one)).toMatch(/names you have given stay/);
+    const events = nameEvent(NO_NAMES, "seaside", "Example Cup");
+    expect(staying(events)).toBe(" The names you have given stay.");
+    // Nobody in the next one is who they are here, so theirs wait to be handed out, and it says where.
+    expect(staying(one)).toMatch(/events stay.*people can be handed out.*Names on the tour/);
+    expect(staying({ ...one, events: new Map() })).toMatch(/^ The names.*handed out/);
   });
 });

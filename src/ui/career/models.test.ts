@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INVENTED } from "../../core/career/names/show";
+import { calledWith, INVENTED } from "../../core/career/names/show";
 import type { RankingName } from "../../core/career/ranking/types";
 import { sampleSource } from "../../scenarios/career/sample";
 import { automaticOf, calendarOf, eventOf } from "./calendar-model";
@@ -271,6 +271,24 @@ describe("the rankings", () => {
         .find((p) => p.kind === "continental")
         ?.name.replace(/ \d+$/, "") ?? "-",
     );
+  });
+
+  it("tell their tabs apart, however alike the series are called", () => {
+    const tabs = (continental: string, challenge: string, next: string) => {
+      const events = new Map(Object.entries({ continental, challenge, next }));
+      const lists = listsOf(calledWith({ events, careers: [] }));
+      const names = lists.map(({ name }) => name);
+      expect(new Set(names.map((name) => name.toLowerCase())).size).toBe(lists.length);
+      return names.slice(3);
+    };
+    expect(tabs("Early Tour", "Other Series", "Third Series")).toEqual(["Early", "Other", "Third"]);
+    expect(tabs("Very Early Tour", "The Very Other", "Very Early Days")).toEqual([
+      "Very Early Tour",
+      "Very Other",
+      "Very Early Days",
+    ]);
+    expect(tabs("Very", "Very Same", "very same")).toEqual(["Very", "No card", "Up to 24"]);
+    expect(tabs("World Series", "World", "Tours")).toEqual(["World Series", "No card", "Tours"]);
   });
 
   it("say what drops out, and how far it is to a line", () => {

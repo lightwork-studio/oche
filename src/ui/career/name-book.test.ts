@@ -1,15 +1,36 @@
 import { describe, expect, it } from "vitest";
 import { decodeNames, encodeNames } from "../../core/career/names/file";
 import { type Names, NO_NAMES, nameEvent } from "../../core/career/names/names";
+import { createRng } from "../../core/rng";
 import { encodeSaveFile } from "../../core/save-file";
 import { memorySaveStorage, type SaveStorage } from "../../platform/save-slot";
-import { NAMES_SLOT, nameBook } from "./name-book";
+import { NAMES_SLOT, type NameBook, nameBook } from "./name-book";
 
 const cup = (name: string) => (names: Names) => nameEvent(names, "seaside", name);
 const ONE = cup("Example Cup")(NO_NAMES);
 const TWO = cup("Another Cup")(NO_NAMES);
 const BACKUP = `${NAMES_SLOT}.backup`;
 const cupIn = ({ names }: { names: Names }) => names.events.get("seaside");
+const finals = (name: string) => (names: Names) => nameEvent(names, "world", name);
+const NEWER = encodeSaveFile({ format: "oche-names", version: 2 }, {});
+
+/** Files that refuse to be read, or written, while the test says so. */
+function troubled(initial: Readonly<Record<string, string>> = {}) {
+  const { files, ...storage } = memorySaveStorage(initial);
+  const now = { held: false, full: false };
+  const slow: SaveStorage = {
+    read(name) {
+      if (now.held) throw new Error("busy");
+      return storage.read(name);
+    },
+    write(name, text) {
+      if (now.held || now.full) throw new Error("the disk is full");
+      storage.write(name, text);
+    },
+  };
+  return { files, now, storage: slow };
+}
+
 const keptIn = (files: ReadonlyMap<string, string>) =>
   decodeNames(files.get(NAMES_SLOT) ?? "").events.get("seaside");
 
@@ -128,5 +149,178 @@ describe("the file of the names", () => {
     });
     there.look();
     expect(there.names).toEqual(here.names);
+  });
+});
+
+describe("names that couldn't be saved", () => {
+  it("are saved as soon as that works again, whenever somebody looks", () => {
+    const { files, now, storage } = troubled();
+    const book = nameBook(storage);
+    now.full = true;
+    expect(book.change(cup("Example Cup"))).toMatch(/until you close the game/);
+    book.look();
+    expect(book.trouble).toMatch(/until you close the game/);
+    now.full = false;
+    book.look();
+    expect(book.trouble).toBeNull();
+    expect(keptIn(files)).toBe("Example Cup");
+  });
+
+  it("stay when another window has saved others since, and are saved with them", () => {
+    const { files, now, storage } = troubled();
+    const [here, there] = [nameBook(storage), nameBook(storage)];
+    now.full = true;
+    here.change(cup("Example Cup"));
+    now.full = false;
+    there.change(finals("Example Finals"));
+    expect(here.change((names) => nameEvent(names, "floor", "Example Day"))).toBeNull();
+    const all = { seaside: "Example Cup", world: "Example Finals", floor: "Example Day" };
+    expect(Object.fromEntries(here.names.events)).toEqual(all);
+    expect(Object.fromEntries(decodeNames(files.get(NAMES_SLOT) ?? "").events)).toEqual(all);
+    there.look();
+    expect(Object.fromEntries(there.names.events)).toEqual(all);
+  });
+
+  it("stay on show while another program holds the file, and while a newer game has one there", () => {
+    const { files, now, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+    const book = nameBook(storage);
+    now.held = true;
+    book.look();
+    // What this window has is better than nothing.
+    expect(cupIn(book)).toBe("Example Cup");
+    expect(book).toMatchObject({ open: false, trouble: expect.stringMatching(/another program/) });
+    now.held = false;
+    files.set(NAMES_SLOT, NEWER);
+    expect(book.change(cup("Another Cup"))).toMatch(/newer version.*you see last until/);
+    expect(cupIn(book)).toBe("Example Cup");
+    expect(files.get(NAMES_SLOT)).toBe(NEWER);
+    // Whoever puts the old one back can go on.
+    files.set(NAMES_SLOT, encodeNames(TWO));
+    expect(book.change(finals("Example Finals"))).toBeNull();
+    expect(cupIn(book)).toBe("Another Cup");
+  });
+
+  it("never go over a newer game's backup, nor its file", () => {
+    for (const initial of [
+      { [NAMES_SLOT]: NEWER, [BACKUP]: encodeNames(ONE) },
+      { [NAMES_SLOT]: "{", [BACKUP]: NEWER },
+      { [BACKUP]: NEWER },
+    ]) {
+      const { files, storage } = troubled(initial);
+      const book = nameBook(storage);
+      expect(book.change(cup("Another Cup"))).toMatch(/newer version/);
+      expect([files.get(NAMES_SLOT), files.get(BACKUP)]).toEqual([
+        initial[NAMES_SLOT],
+        initial[BACKUP],
+      ]);
+    }
+  });
+});
+
+describe("a file that is damaged while the game is open", () => {
+  const again = /was damaged.*in it again/;
+
+  it("stops a change and says so, and has the names of this window again", () => {
+    // With no backup, one that is older, and one that can't be read either.
+    for (const backup of [null, encodeNames(TWO), "{"]) {
+      const { files, storage } = troubled({
+        [NAMES_SLOT]: encodeNames(ONE),
+        ...(backup === null ? {} : { [BACKUP]: backup }),
+      });
+      const book = nameBook(storage);
+      files.set(NAMES_SLOT, "{ damaged");
+      expect(book.change(finals("Example Finals"))).toMatch(again);
+      expect(Object.fromEntries(book.names.events)).toEqual({ seaside: "Example Cup" });
+      expect(keptIn(files)).toBe("Example Cup");
+      expect([...files.values()]).toContain("{ damaged");
+      // Then it goes on.
+      expect(book.change(finals("Example Finals"))).toBeNull();
+      expect(book.trouble).toBeNull();
+      expect(cupIn(nameBook(storage))).toBe("Example Cup");
+    }
+  });
+
+  it("keeps the names while it can't be written either", () => {
+    const { files, now, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+    const book = nameBook(storage);
+    files.set(NAMES_SLOT, "{");
+    now.full = true;
+    book.look();
+    expect(book.trouble).toMatch(/until you close the game/);
+    expect(cupIn(book)).toBe("Example Cup");
+    now.full = false;
+    book.look();
+    expect(keptIn(files)).toBe("Example Cup");
+  });
+
+  it("gives what another window has kept in the backup since", () => {
+    const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+    const [here, there] = [nameBook(storage), nameBook(storage)];
+    there.change(cup("Another Cup"));
+    there.change(finals("Example Finals"));
+    files.set(NAMES_SLOT, "{");
+    expect(here.change(finals("Mine"))).toMatch(/ones before it/);
+    expect(Object.fromEntries(here.names.events)).toEqual({ seaside: "Another Cup" });
+  });
+
+  it("doesn't bring back names that were put back", () => {
+    const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+    const book = nameBook(storage);
+    expect(book.change(() => NO_NAMES)).toBeNull();
+    files.set(NAMES_SLOT, "{");
+    book.look();
+    expect(book.names.events.size).toBe(0);
+  });
+});
+
+describe("two windows", () => {
+  it("never lose a name to each other, whatever happens to the file in between", () => {
+    const KEYS = [
+      ["seaside", "world", "floor"],
+      ["double-in", "winter-masters", "next"],
+    ] as const;
+    for (let run = 0; run < 300; run++) {
+      const rng = createRng(`windows:${run}`);
+      const { files, now, storage } = troubled();
+      const books: NameBook[] = [nameBook(storage), nameBook(storage)];
+      /** What each window has called the events that only it names. */
+      const mine = [new Map<string, string>(), new Map<string, string>()];
+      const log: string[] = [];
+      for (let step = 0; step < 24; step++) {
+        const at = rng.int(0, 1);
+        const [book, own] = [books[at], mine[at]];
+        if (book === undefined || own === undefined) throw new Error("no window");
+        const what = rng.int(0, 5);
+        if (what === 0) now.full = !now.full;
+        else if (what === 1) now.held = !now.held;
+        else if (what === 2) book.look();
+        else {
+          const key = KEYS[at]?.[rng.int(0, 2)] ?? "";
+          const name = rng.next() < 0.2 ? null : `Name ${step}`;
+          let done = false;
+          const says = book.change((names) => {
+            done = true;
+            return nameEvent(names, key, name);
+          });
+          // What isn't done is said.
+          if (!done) expect(says, log.join()).not.toBeNull();
+          else if (name === null) own.delete(key);
+          else own.set(key, name);
+        }
+        log.push(`${at}:${what}:${now.held ? "held" : ""}${now.full ? "full" : ""}`);
+        const shown = Object.fromEntries(
+          [...book.names.events].filter(([key]) => KEYS[at]?.includes(key as never)),
+        );
+        expect(shown, `${run}: ${log.join()}`).toEqual(Object.fromEntries(own));
+      }
+      Object.assign(now, { held: false, full: false });
+      for (const book of [...books, ...books]) book.look();
+      const all = Object.fromEntries([...(mine[0] ?? []), ...(mine[1] ?? [])]);
+      for (const book of [...books, nameBook(storage)]) {
+        expect(Object.fromEntries(book.names.events), `${run}: ${log.join()}`).toEqual(all);
+        expect(book.trouble).toBeNull();
+      }
+      expect([...files.keys()].filter((name) => name.includes("corrupt"))).toEqual([]);
+    }
   });
 });

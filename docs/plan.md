@@ -505,21 +505,35 @@ names back. These choices go with it:
   name stays with its person when they stop, and in old results.
 - **Another career's names.** Its events are taken as they are. For its people the page says that they are
   others here, and hands their names out if the player wants that: within each country, the best to the best by
-  the World Ranking of the day. What a country has nobody for is left over and counted. Whose name it was is
-  kept with it (`from`), so the same names handed out again find the same people, wherever the ranking has
+  the World Ranking of the day. People without a name of the player's come first. Among them a man's name goes to
+  a man's face and a woman's to a woman's, by what the game called whoever had it, or else by the new first
+  name. No first name in the game is both. One that says neither goes to who is left after that, and only then
+  does a name go to the other kind. A name the player has given gives way when nobody without one is left in that
+  country, and the page says how many do. What a country has nobody for is left over and counted. Whose name it
+  was is kept with it (`from`), so the same names handed out again find the same people, wherever the ranking has
   taken them since, and find their own people again when they come home. The names of the last career are
   kept, and offered in the next one the same way, to those who have none yet. So a career that ends, or makes
-  room for another, leaves the names alone.
+  room for another, leaves the names alone. One that was handed out and is put back isn't offered again, and all
+  original names back takes those of the other career along, too.
 - **Taking names in.** The page first says in numbers what a file would do. Where both have a name the
-  file's counts, and all others stay. Before any are lost it asks, and offers to save them as a file.
+  file's counts, and all others stay. Before any are lost it asks, and offers to save them as a file. The
+  game isn't told whether the player has gone through with that, so it says to look for the file. If another
+  window has changed the names while a question was open, it is asked again.
+- **When the file can't be read or written.** The game has one list of names for as long as it is open. What
+  couldn't be saved stays in it and is tried again whenever the names' page or the career is opened, and with the
+  next change. What another window has saved meanwhile stays, too. Where both have named the same one, it is the
+  name that couldn't be saved. If the file turns out to be damaged or a newer game's, a change stops and the page
+  says so first. A damaged one is copied, and gets the names this window still knows. Another window shows the old
+  names until its names page or its career is opened.
 - **The file to hand on** (`src/core/career/names/file.ts`) is plain JSON that can be read and written by hand,
   with a version. It comes from anybody, so it may have 1 MB, 1,000 events, 8 careers and 2,000 people in
   each, and all of it is checked before any of it is used. One thing wrong refuses the whole file and says
-  where: a field the game doesn't know, something that is in it twice, or a name that can't be one. A newer
+  where, with no more than a line of the file's own words: a field the game doesn't know, something that is in it twice, or a name that can't be one. A newer
   game's file is told from a damaged one. Nothing goes over a network.
 - **What a name may be.** 16 letters for a first name, 18 for a last name, 24 for a nickname and 32 for an
   event, which fit in every size of the writing and every window, if need be over two lines or smaller. It has
-  a letter in it, and nothing that can't be seen. Names are only ever shown as text. Writing from right to left
+  a letter in it, doesn't begin with a mark that belongs on one, and has nothing in it that can't be seen. A wide
+  space counts as a plain one. Names are only ever shown as text. Writing from right to left
   is refused, since the scoreboards and tables only go the other way. Letters that the game's fonts don't have
   come from the computer's own, and the page says so.
 

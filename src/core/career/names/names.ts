@@ -1,5 +1,6 @@
 import { checksum } from "../../checksum";
 import { ranking } from "../ranking/ranking";
+import { type FirstNameKind, firstNameKind } from "../world/names";
 import type { CountryCode, Person, PersonId, World } from "../world/types";
 
 /**
@@ -90,7 +91,23 @@ function withPeople(names: Names, world: World, people: ReadonlyMap<PersonId, Na
   return { ...names, careers: [...own, ...others].slice(0, KEPT_CAREERS) };
 }
 
-/** Gives somebody a name, or with null their own back. */
+/** Whose name it was first, in whichever career that was. */
+const originOf = (world: string, { id, from }: Pick<NamedPerson, "id" | "from">): string =>
+  from ?? `${world}:${id}`;
+
+/** `names` without one that has been handed out, and without what it was handed out from. */
+function forget(names: Names, origin: string): Names {
+  const careers = names.careers.flatMap(({ world, people }) => {
+    const rest = people.filter((p) => originOf(world, p) !== origin);
+    return rest.length === 0 ? [] : [{ world, people: rest }];
+  });
+  return { ...names, careers };
+}
+
+/**
+ * Gives somebody a name, or with null their own back. One that was handed out is gone for good then, and isn't
+ * offered again.
+ */
 export function namePerson(
   names: Names,
   world: World,
@@ -100,15 +117,16 @@ export function namePerson(
   const person = world.people.find((p) => p.id === id);
   if (person === undefined || id === world.playerId) return names;
   const people = new Map(peopleIn(names, world));
-  if (name === null || isSame(person, name)) people.delete(id);
-  else {
-    const { first, last, nickname } = name;
-    const from = people.get(id)?.from;
-    people.set(id, {
-      ...{ id, was: inventedName(person), country: person.country, first, last, nickname },
-      ...(from === undefined ? {} : { from }),
-    });
+  const from = people.get(id)?.from;
+  if (name === null || isSame(person, name)) {
+    people.delete(id);
+    return withPeople(from === undefined ? names : forget(names, from), world, people);
   }
+  const { first, last, nickname } = name;
+  people.set(id, {
+    ...{ id, was: inventedName(person), country: person.country, first, last, nickname },
+    ...(from === undefined ? {} : { from }),
+  });
   return withPeople(names, world, people);
 }
 
@@ -120,9 +138,42 @@ export function nameEvent(names: Names, key: string, name: string | null): Names
   return { ...names, events };
 }
 
-/** The invented names again, for all events and for this career's people. */
-export function putAllBack(names: Names, world: World): Names {
-  return { ...withPeople(names, world, new Map()), events: new Map() };
+/** Whether there isn't a name of the player's at all. */
+export const isNone = ({ events, careers }: Names): boolean => events.size + careers.length === 0;
+
+/**
+ * `theirs` with all that has become different from `before` to `mine`: what one window has changed and couldn't
+ * keep, over what another one has kept since. Where both have changed the same name, it is `mine`.
+ */
+export function carryOver(before: Names, mine: Names, theirs: Names): Names {
+  if (mine === before) return theirs;
+  const peopleOf = ({ careers }: Names, world: string): ReadonlyMap<PersonId, NamedPerson> =>
+    new Map((careers.find((c) => c.world === world)?.people ?? []).map((p) => [p.id, p]));
+  const worlds = new Set([...mine.careers, ...theirs.careers].map(({ world }) => world));
+  const careers = [...worlds].flatMap((world) => {
+    const [was, is, others] = [before, mine, theirs].map((names) => peopleOf(names, world));
+    const people = [...changedIn(was, is, others, isSameEntry).values()];
+    return people.length === 0 ? [] : [{ world, people }];
+  });
+  return {
+    events: changedIn(before.events, mine.events, theirs.events, Object.is),
+    careers: careers.slice(0, KEPT_CAREERS),
+  };
+}
+
+function changedIn<K, V>(
+  before: ReadonlyMap<K, V> = new Map(),
+  mine: ReadonlyMap<K, V> = new Map(),
+  theirs: ReadonlyMap<K, V> = new Map(),
+  isEqual: (a: V, b: V) => boolean,
+): ReadonlyMap<K, V> {
+  const all = new Map(theirs);
+  for (const [key, value] of mine) {
+    const was = before.get(key);
+    if (was === undefined || !isEqual(was, value)) all.set(key, value);
+  }
+  for (const key of before.keys()) if (!mine.has(key)) all.delete(key);
+  return all;
 }
 
 /** How many names there are for this career. */
@@ -225,10 +276,26 @@ function strangers(file: Names, world: World): number {
 const isSame = (a: PersonName, b: PersonName | undefined): boolean =>
   b !== undefined && a.first === b.first && a.last === b.last && a.nickname === b.nickname;
 
+const isSameEntry = (a: NamedPerson, b: NamedPerson): boolean =>
+  isSame(a, b) && a.was === b.was && a.from === b.from;
+
+/**
+ * Whether a name was given to a man or a woman. What the game called them says so, and their face goes by it.
+ * Where a file says something else there, the new first name may still be one the game knows. Null if neither is.
+ */
+function kindOf({ was, first }: NamedPerson): FirstNameKind | null {
+  return firstNameKind(was.split(" ")[0] ?? "") ?? firstNameKind(first);
+}
+
 /**
  * Hands the names of another career's people to this one's, since nobody in it is who they were there. Each
  * goes to somebody from the same country who still plays, the best to the best by the World Ranking of the day.
  * Nobody gets one from elsewhere: where a country has more names than people, the last ones are left over.
+ *
+ * Those without a name of the player's come first, and among them a man's name goes to a man and a woman's to a
+ * woman (`kindOf`). Names that could be either's go to who is left then, and only after that those there is
+ * nobody of their kind for. Names the player has given give way last, when nobody without one is left in that
+ * country, and not at all with `yoursStay`.
  *
  * Whoever has got a name that way keeps it for good. It says where it is from (`NamedPerson.from`), so the same
  * names handed out again find the same people, wherever the ranking has taken them since.
@@ -253,25 +320,43 @@ function handOut(
     }),
   ]);
   const named = people.map((name) => {
-    const from = name.from ?? `${elsewhere}:${name.id}`;
+    const from = originOf(elsewhere, name);
     const owner = owners.get(from);
     // The same one twice in a file: the second has to look for somebody, too.
     owners.delete(from);
-    return { name, from, owner };
+    return { name, from, owner, kind: kindOf(name) };
   });
+  type Given = (typeof named)[number];
+  const found = new Map<Given, Person>();
+  for (const one of named) if (one.owner !== undefined) found.set(one, one.owner);
   const taken = new Set(named.map(({ owner }) => owner?.id));
-  const stays = (id: PersonId): boolean => yoursStay && before.has(id);
-  const free = everybody.filter((p) => p.retired === null && !taken.has(p.id) && !stays(p.id));
+  const free = everybody.filter((p) => p.retired === null && !taken.has(p.id));
+  const without = free.filter((p) => !before.has(p.id));
+  const rounds: readonly ((one: Given, person: Person) => boolean)[] = [
+    ({ kind }, person) => kind !== null && firstNameKind(person.first) === kind,
+    ({ kind }) => kind === null,
+    () => true,
+  ];
+  for (const some of yoursStay ? [without] : [without, free.filter((p) => before.has(p.id))]) {
+    for (const suits of rounds) {
+      for (const one of named) {
+        if (found.has(one)) continue;
+        const at = some.findIndex((p) => p.country === one.name.country && suits(one, p));
+        const [person] = at < 0 ? [] : some.splice(at, 1);
+        if (person !== undefined) found.set(one, person);
+      }
+    }
+  }
   const after = new Map(before);
   let [given, left] = [0, 0];
-  for (const { name, from, owner } of named) {
-    const at = owner === undefined ? free.findIndex((p) => p.country === name.country) : -1;
-    const person = owner ?? (at < 0 ? undefined : free.splice(at, 1)[0]);
+  for (const one of named) {
+    const { name, from } = one;
+    const person = found.get(one);
     if (person === undefined) {
       left++;
       continue;
     }
-    if (stays(person.id)) continue;
+    if (yoursStay && before.has(person.id)) continue;
     const { id, country } = person;
     const { first, last, nickname } = name;
     after.set(id, { id, was: inventedName(person), country, first, last, nickname, from });
