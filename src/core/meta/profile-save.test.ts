@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../content/game";
 import { STYLES } from "../content/styles";
+import { encodeRunSave, v14ToV15 } from "../run/save";
 import { MAX_ATTEMPTS, TERM_LIMITS } from "../run/terms";
 import { checksumOf, type Migration, NewerSaveError, SaveError } from "../save-file";
 import { legLost, legWon, runWith } from "./fixtures";
@@ -14,6 +15,7 @@ import {
   v1ToV2,
   v2ToV3,
   v3ToV4,
+  v4ToV5,
 } from "./profile-save";
 import { track } from "./track";
 import { openStyles, openUpgrades } from "./unlocks";
@@ -41,12 +43,40 @@ import { openStyles, openUpgrades } from "./unlocks";
  *   hints in its second leg, and are three legs into another try at the daily run of the 24th
  *   (`daily/daily-v1.save` of the runs): 30 legs won and 7 lost, 835 darts, 17 unlocks and 11 achievements.
  *   The simulator's bot played these.
+ * - `profile-v5.save` was written by version 5, the first that knows the runs by their IDs. Its player lost
+ *   a run on the seed `friends` and typed the same seed in again, for a run they left in its second leg.
+ *   They have two tries at the daily run of the 25th of December 2026, and are in the third leg of run 5
+ *   (`run-v15.save`): 13 legs won and 2 lost, 235 darts, 12 unlocks and 10 achievements. The test player
+ *   (`autoplay`) played these.
  */
 const FIXTURES = import.meta.glob<string>("./fixtures/*.save", {
   query: "?raw",
   import: "default",
   eager: true,
 });
+
+/** What is in `profile-v5.save`, as far as it is new. */
+const V5 = {
+  counted: {
+    floor: 0,
+    runs: [
+      { run: 1, id: "3f9a1c0b7d5e42688e21f04ac6b793d5", legs: 9, over: "lost", lostOn: 9 },
+      { run: 2, id: "c81e07f25ba94d3690f7ae12d4586b3c", legs: 1, over: null, left: { darts: 9 } },
+      { run: 5, id: "0b96fe4318d74ac5927be03c6fa58d71", legs: 2, over: null },
+    ],
+  },
+  daily: {
+    counted: {
+      floor: 0,
+      runs: [
+        { run: 3, id: "62d4b9e80f1a4c75a3560e9bd7c12f48", legs: 1 },
+        { run: 4, id: "e5703ad61c9f4b82b6d8470f9e2a15bc", legs: 0 },
+      ],
+    },
+    days: [{ day: "2026-12-25", tries: 2, best: { legs: 1, points: 1695 } }],
+  },
+  totals: { runs: 5, runsLost: 1, legsWon: 13, legsLost: 2, darts: 235 },
+};
 
 function fixture(version: number): string {
   const text = FIXTURES[`./fixtures/profile-v${version}.save`];
@@ -120,8 +150,8 @@ describe("the profile's file", () => {
       bests: { visit: 180, checkout: 161, leg: 9, run: 9, score: 13328, level: 3, set: 3 },
       opponents: { "ferry-captain": { won: 1, lost: 1 }, "avalanche-warden": { won: 2, lost: 0 } },
     });
-    expect(v1.counted.runs.map((r) => r.seed)).toEqual(
-      [3, 4, 5, 6, 7, 8].map((n) => `fixture-profile-${n}`),
+    expect(v1.counted.runs.map((r) => r.id)).toEqual(
+      [3, 4, 5, 6, 7, 8].map((n) => `${n} fixture-profile-${n}`),
     );
     expect(v1.finishes).toMatchObject({ D8: 8, BULL: 2 });
     expect(v1.unlocks).toHaveLength(13);
@@ -197,9 +227,9 @@ describe("the profile's file", () => {
         counted: {
           floor: 0,
           runs: [
-            { run: 2, seed: "daily-2026-12-23", legs: 8, over: "lost" },
-            { run: 3, seed: "daily-2026-12-24", legs: 10, over: "lost" },
-            { run: 5, seed: "daily-2026-12-24", legs: 3, over: null },
+            { run: 2, id: "2 daily-2026-12-23", legs: 8, over: "lost" },
+            { run: 3, id: "3 daily-2026-12-24", legs: 10, over: "lost" },
+            { run: 5, id: "5 daily-2026-12-24", legs: 3, over: null },
           ],
         },
         days: [
@@ -219,7 +249,49 @@ describe("the profile's file", () => {
     });
     expect(v4.unlocks).toHaveLength(17);
     expect(v4.achievements).toHaveLength(11);
-    expect(encodeProfile(v4)).toBe(fixture(4));
+
+    const v5 = decodeProfile(fixture(5));
+    expect(v5).toMatchObject(V5);
+    expect(encodeProfile(v5)).toBe(fixture(5));
+  });
+
+  it("brings version 4 to version 5: what was counted of a run is kept under its ID", () => {
+    const { data } = JSON.parse(fixture(4));
+    const before = JSON.stringify(data);
+    const v5 = v4ToV5(data) as typeof data;
+    expect(JSON.stringify(data)).toBe(before);
+    const ids = (counted: { runs: { run: number; seed?: string }[] }) => ({
+      ...counted,
+      runs: counted.runs.map(({ seed, ...r }) => ({ ...r, id: `${r.run} ${seed}` })),
+    });
+    expect(v5).toEqual({
+      ...data,
+      counted: ids(data.counted),
+      daily: { ...data.daily, counted: ids(data.daily.counted) },
+    });
+    // The run's own file gets the same ID, so what comes after the update counts on.
+    const [first] = data.counted.runs;
+    const run = runWith([], { number: first.run }, first.seed);
+    const save = encodeRunSave({ run, leg: null });
+    const { id: _, ...old } = JSON.parse(save).data.run;
+    expect(v14ToV15({ run: old, leg: null })).toMatchObject({ run: { id: v5.counted.runs[0].id } });
+    // What version 4 never wrote is refused, for either kind of run.
+    const odd = { ...data.counted, runs: [{ ...first, id: "x" }] };
+    expect(() => decodeProfile(file(4, { ...data, counted: odd }))).toThrow(
+      /counted\.runs\[0\]\.id: version 4 has no such field/,
+    );
+    const daily = { ...data.daily, counted: odd };
+    expect(() => decodeProfile(file(4, { ...data, daily }))).toThrow(
+      /daily\.counted\.runs\[0\]\.id: version 4 has no such field/,
+    );
+    // What isn't version 4's shape passes on as it is, for the reader to reject.
+    expect(v4ToV5([4])).toEqual([4]);
+    expect(v4ToV5({ daily: null })).toEqual({ daily: null });
+    for (const runs of ["none", [4], [{ run: 1 }]]) {
+      const counted = { ...data.counted, runs };
+      expect(v4ToV5({ ...data, counted })).toMatchObject({ counted });
+      expect(() => decodeProfile(file(4, { ...data, counted }))).toThrow(SaveError);
+    }
   });
 
   it("brings version 3 to version 4: no daily run yet, and nothing else changes", () => {
@@ -300,7 +372,7 @@ describe("the profile's file", () => {
       const counted = { floor: 0, runs: [{ ...run, ...change }] };
       return decodeProfile(file(2, { ...data, counted })).counted.runs[0];
     };
-    const same = { run: 1, seed: "one", legs: 3 };
+    const same = { run: 1, id: "1 one", legs: 3 };
     expect(up({})).toEqual({ ...same, over: null, lostOn: null, left: null, losses: [] });
     expect(up({ left })).toEqual({ ...same, over: null, lostOn: null, left, losses: [] });
     expect(up({ over: "won" })).toEqual({
@@ -370,7 +442,7 @@ describe("the profile's file", () => {
 
   it("is brought up to date one version at a time, when there are more", () => {
     // Two versions that never were, each filling in a field the one before lacked.
-    const { totals, bests, ...early } = JSON.parse(fixture(4)).data;
+    const { totals, bests, ...early } = JSON.parse(fixture(5)).data;
     const migrations: Record<number, Migration> = {
       1: (data) => ({ ...(data as object), bests }),
       2: (data) => {
@@ -379,8 +451,8 @@ describe("the profile's file", () => {
       },
     };
     const three = { version: 3, migrations };
-    expect(decodeProfile(file(1, early), three)).toEqual(decodeProfile(fixture(4)));
-    expect(decodeProfile(file(2, { ...early, bests }), three)).toEqual(decodeProfile(fixture(4)));
+    expect(decodeProfile(file(1, early), three)).toEqual(decodeProfile(fixture(5)));
+    expect(decodeProfile(file(2, { ...early, bests }), three)).toEqual(decodeProfile(fixture(5)));
     // Without a step it says so, and doesn't guess.
     expect(() => decodeProfile(file(0, early))).toThrow(/no way to read a version 0 save/);
   });

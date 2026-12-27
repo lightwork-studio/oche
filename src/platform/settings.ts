@@ -1,3 +1,4 @@
+import { CONTROLS } from "./bindings";
 import type { Scheme } from "./controls";
 import { onLeave } from "./leaving";
 import { createPatience } from "./patience";
@@ -12,7 +13,12 @@ import { type Haste, pageStorage, SAVE_WAIT_MS, type TextStorage, waitBudget } f
  * different version or a store that can't be read gives the defaults, and a field that is out of
  * range or the wrong type falls back to its own default while the valid ones are kept. Writing
  * never throws either: when storage is full or blocked, the settings still apply for the session,
- * and `kept` says that they won't outlast it.
+ * and `kept` says that they won't outlast it. Settings of a newer version of the game are left as
+ * they are, as a newer save is: nothing is written over them, and `newer` says so.
+ *
+ * The game may be open in two tabs. So a change is stored on top of what the file holds by then, and not of
+ * what this tab knows: neither tab undoes what the other one changed. What the other one changed holds here
+ * too from then on.
  */
 export interface Settings {
   /** Master volume, a whole number from 0 to 100. */
@@ -102,18 +108,34 @@ export const SETTINGS_FILE = "settings";
  */
 export const SETTINGS_VERSION = 1;
 
-/** Reads stored settings. Never throws: anything unusable gives the defaults (see above). */
-export function parseSettings(raw: string | null): Settings {
-  if (raw === null) return DEFAULT_SETTINGS;
+/** The fields of stored settings, or null when `raw` holds none. */
+function fieldsOf(raw: string | null): Readonly<Record<string, unknown>> | null {
+  if (raw === null) return null;
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
-    return DEFAULT_SETTINGS;
+    return null;
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) return DEFAULT_SETTINGS;
-  const stored = data as Record<string, unknown>;
-  if (stored.version !== SETTINGS_VERSION) return DEFAULT_SETTINGS;
+  const isObject = typeof data === "object" && data !== null && !Array.isArray(data);
+  return isObject ? (data as Record<string, unknown>) : null;
+}
+
+/** Whether a newer version of the game stored these settings. */
+export function isNewerSettings(raw: string | null): boolean {
+  const version = fieldsOf(raw)?.version;
+  return typeof version === "number" && version > SETTINGS_VERSION;
+}
+
+/** Reads stored settings. Never throws: anything unusable gives the defaults (see above). */
+export function parseSettings(raw: string | null): Settings {
+  return usableSettings(raw) ?? DEFAULT_SETTINGS;
+}
+
+/** The settings `raw` holds, or null when it is of no use as a whole. */
+function usableSettings(raw: string | null): Settings | null {
+  const stored = fieldsOf(raw);
+  if (stored === null || stored.version !== SETTINGS_VERSION) return null;
   return {
     volume: storedVolume(stored.volume, DEFAULT_SETTINGS.volume),
     effects: storedVolume(stored.effects, DEFAULT_SETTINGS.effects),
@@ -153,6 +175,7 @@ function storedVolume(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? clampVolume(value) : fallback;
 }
 
+/** All settings as the text to store, for a file that holds none that can be used. */
 export function serializeSettings(settings: Settings): string {
   return JSON.stringify({
     version: SETTINGS_VERSION,
@@ -171,6 +194,31 @@ export function serializeSettings(settings: Settings): string {
     runSummary: settings.runSummary,
     dailySummary: settings.dailySummary,
   });
+}
+
+/**
+ * The text to store when only `changed` of the settings did, on top of the file's text `stored`. The rest stays
+ * as it is in the file, also what this game doesn't know: a page may still be open from before an update.
+ */
+function patchStored(
+  stored: string | null,
+  settings: Settings,
+  changed: readonly (keyof Settings)[],
+): string {
+  const fields = usableSettings(stored) === null ? null : fieldsOf(stored);
+  if (fields === null) return serializeSettings(settings);
+  const next: Record<string, unknown> = { ...fields };
+  for (const key of changed) next[key] = settings[key];
+  if (changed.includes("seen") && Array.isArray(fields.seen)) {
+    next.seen = [...new Set([...fields.seen, ...settings.seen])];
+  }
+  const { bindings } = fields;
+  if (changed.includes("bindings") && typeof bindings === "object" && bindings !== null) {
+    const known: readonly string[] = CONTROLS;
+    const others = Object.entries(bindings).filter(([control]) => !known.includes(control));
+    next.bindings = { ...Object.fromEntries(others), ...settings.bindings };
+  }
+  return JSON.stringify(next);
 }
 
 /** A volume rounded to a whole number from 0 to 100. Anything that isn't a number gives 0. */
@@ -228,10 +276,14 @@ export interface SettingsStore {
   see(what: Seen): void;
   /** Notes that the player saw the summary of the run `key` names. It is stored as `see` is. */
   sawSummary(slot: SummarySlot, key: string): void;
+  /** Goes on from what the file holds by now, without waiting for it: another tab may have changed it. */
+  refresh(): void;
   /** Stores what isn't stored yet, for example because the page is being left. */
   flush(): void;
   /** Whether the settings outlast the page: there is storage, and it took them last time. */
   kept(): boolean;
+  /** Whether a newer version of the game stored settings, which are left as they are. */
+  newer(): boolean;
   /** Calls `listener` after every change, including a change of the system's setting. */
   subscribe(listener: () => void): () => void;
   /** Stores what isn't stored yet and stops. */
@@ -251,9 +303,9 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
   const { storage } = options;
   const system = options.systemMotion ?? null;
   const page = options.page ?? null;
-  /** Whether there are stored settings that couldn't be read yet, so they aren't written over. */
-  let unread = false;
-  let settings = load();
+  /** Whether a newer version's settings are stored. Nothing is written over them. */
+  let newer = false;
+  let settings = DEFAULT_SETTINGS;
   /** The changes that aren't stored yet. */
   let changes: Partial<Settings> = {};
   let kept = storage !== null;
@@ -265,48 +317,55 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
   };
   system?.addEventListener("change", notify);
 
-  function load(haste?: Haste): Settings {
-    try {
-      const stored = parseSettings(storage?.read(SETTINGS_FILE, haste) ?? null);
-      unread = false;
-      return stored;
-    } catch {
-      unread = true;
-      return DEFAULT_SETTINGS;
-    }
+  /**
+   * Goes on from what the file holds, with the changes that aren't stored yet on top, and gives the file's
+   * text. Throws if it is held.
+   */
+  function read(haste?: Haste): string | null {
+    const text = storage?.read(SETTINGS_FILE, haste) ?? null;
+    newer = isNewerSettings(text);
+    const stored = usableSettings(text);
+    if (stored === null) return text;
+    // What the player has seen only ever grows, so what both have counts.
+    const seen = [...stored.seen, ...(changes.seen ?? [])];
+    settings = withPatch(stored, { ...changes, seen });
+    return text;
+  }
+  try {
+    read();
+  } catch {
+    // Another program holds the file. The first change to be stored reads it again.
   }
 
   /**
-   * Stores the changes that aren't stored yet, and says whether `kept` changed or stored settings came in
-   * that couldn't be read before. After waiting in vain for the file, the page doesn't stand still for it
-   * at every change. `leftMs` is for the last chance to store them, which always waits, as long as it says.
+   * Stores the changes that aren't stored yet, and says whether that changed anything else: `kept`, `newer`,
+   * or settings that came in from the file. After waiting in vain for the file, the page doesn't stand still
+   * for it at every change. `leftMs` is for the last chance to store them, which always waits, as long as it
+   * says.
    */
   function store(leftMs?: () => number): boolean {
     clearTimeout(timer);
-    if (storage === null || Object.keys(changes).length === 0) return false;
-    const before = kept;
+    if (storage === null || newer || Object.keys(changes).length === 0) return false;
+    const before = now();
     const usual = patience.haste();
     const haste = (): Haste | undefined => (leftMs === undefined ? usual : leftMs());
-    // Another program held the file when the page started. The changes go on top of what is in it.
-    // What the player has seen only ever grows, so what both have counts.
-    const late = unread;
-    if (unread) {
-      const stored = load(haste());
-      const seen = [...stored.seen, ...(changes.seen ?? [])];
-      settings = withPatch(stored, { ...changes, seen });
-    }
     try {
-      if (unread) throw new Error("the stored settings can't be read yet");
-      storage.write(SETTINGS_FILE, serializeSettings(settings), haste());
+      // Settings that can't be read aren't written over.
+      const text = read(haste());
+      if (newer) return true;
+      const changed = Object.keys(changes) as (keyof Settings)[];
+      storage.write(SETTINGS_FILE, patchStored(text, settings, changed), haste());
       changes = {};
       kept = true;
     } catch {
-      // Storage is full or blocked. The settings still hold for this session.
+      // Storage is held, full or blocked. The settings still hold for this session.
       if (Object.keys(changes).some((key) => !NOTES.includes(key))) kept = false;
     }
     patience.tried(haste(), Object.keys(changes).length === 0);
-    return kept !== before || (late && !unread);
+    return now() !== before;
   }
+  /** Everything a subscriber could want to know of. */
+  const now = (): string => `${kept} ${newer} ${serializeSettings(settings)}`;
   const apply = (patch: Partial<Settings>): void => {
     settings = withPatch(settings, patch);
     changes = { ...changes, ...patch };
@@ -341,8 +400,18 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       const field = slot === "run" ? "runSummary" : "dailySummary";
       if (settings[field] !== key) apply({ [field]: key });
     },
+    refresh() {
+      const before = now();
+      try {
+        read("quick");
+      } catch {
+        // Another program holds the file. What the page knows of it still holds.
+      }
+      if (now() !== before) notify();
+    },
     flush,
-    kept: () => kept,
+    kept: () => kept && !newer,
+    newer: () => newer,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

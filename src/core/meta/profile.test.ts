@@ -12,7 +12,6 @@ import {
   MAX_ENTRIES,
   NEW_PROFILE,
   nextRunNumber,
-  numberTaken,
   ownNumber,
   type Profile,
   readProfile,
@@ -31,7 +30,7 @@ describe("counting a run", () => {
     expect(started.counted).toEqual({
       floor: 0,
       runs: [
-        { run: 1, seed: "profile", legs: 0, over: null, lostOn: null, left: null, losses: [] },
+        { run: 1, id: "1 profile", legs: 0, over: null, lostOn: null, left: null, losses: [] },
       ],
     });
 
@@ -94,7 +93,7 @@ describe("counting a run", () => {
     expect(two.counted.runs).toEqual([
       {
         run: 1,
-        seed: "profile",
+        id: "1 profile",
         legs: 1,
         over: "lost",
         lostOn: 1,
@@ -164,7 +163,7 @@ describe("counting a run", () => {
     expect(count(profile, runWith([legWon(), legWon()], { number: 2 }))).toBe(profile);
     const third = count(profile, runWith([legWon(), legWon()], { number: 3 }));
     expect(third.totals).toMatchObject({ runs: 10, legsWon: 11 });
-    expect([1, 2, 3, 11].map((number) => stillCounts(profile, { number }))).toEqual([
+    expect([1, 2, 3, 11].map((number) => stillCounts(profile, runWith([], { number })))).toEqual([
       false,
       false,
       true,
@@ -250,22 +249,41 @@ describe("counting a run", () => {
     expect(won.counted.runs.at(-1)).toMatchObject({ over: null, left: null, losses: [] });
   });
 
-  it("tells two runs with the same number apart by their seeds, and counts neither as the other", () => {
-    const one = count(NEW_PROFILE, runWith([legWon(), legWon()], { number: 1 }, "one"));
-    const other = runWith([legWon(), legWon(), legWon()], { number: 1 }, "other");
+  it("tells two runs with the same number apart by their IDs, and counts neither as the other", () => {
+    // On the same seed, as when the player types it in again.
+    const first = runWith([legWon(), legWon()], { id: "one", number: 1 });
+    const one = count(NEW_PROFILE, first);
+    const other = runWith([legWon(), legWon(), legWon()], { id: "other", number: 1 });
     expect(count(one, other)).toEqual(one);
     expect(countLeft(one, other, legLost())).toEqual(one);
     expect(withLegInPlay(one, other, legLost())).toEqual(one);
-    expect(numberTaken(one, other)).toBe(true);
-    expect(numberTaken(one, { number: 1, seed: "one" })).toBe(false);
     // It gets the next number, and counts under that.
-    expect(ownNumber(one, { number: 1, seed: "one" })).toBe(1);
+    expect(ownNumber(one, first)).toBe(1);
     expect(ownNumber(one, other)).toBe(2);
     const both = count(one, { ...other, number: 2 });
     expect(both.totals).toMatchObject({ runs: 2, legsWon: 5 });
     // Should its file still say 1, it is known all the same, also after more runs.
     const later = count(both, runWith([], { number: 3 }, "three"));
     expect(ownNumber(later, other)).toBe(2);
+    expect(count(later, other)).toEqual(later);
+  });
+
+  it("counts a run once that got two numbers, or a stand-in, under the one it was first counted with", () => {
+    const run = (number: number, provisional: boolean, legs: number) =>
+      runWith(Array(legs).fill(legWon()), { id: "one", number, provisional });
+    const before = count(NEW_PROFILE, runWith([], { number: 6 }, "before"));
+    const once = count(before, run(7, false, 1));
+    for (const same of [run(9, false, 1), run(1, true, 1), run(3, false, 1)]) {
+      expect(ownNumber(once, same)).toBe(7);
+      expect(stillCounts(once, same)).toBe(true);
+      expect(count(once, same)).toEqual(once);
+      expect(countLeft(once, same, legLost()).counted.runs).toMatchObject([{}, { run: 7 }]);
+    }
+    const on = count(once, run(9, false, 2));
+    expect(on.totals).toMatchObject({ runs: 2, legsWon: 2 });
+    expect(on.counted.runs).toMatchObject([{ run: 6 }, { run: 7, legs: 2 }]);
+    // Another run with a stand-in gets the next number, also when its stand-in is free.
+    expect(ownNumber(once, runWith([], { id: "two", number: 20, provisional: true }))).toBe(8);
   });
 
   it("counts a leg once when it is won, then lost, then won again from older saves", () => {

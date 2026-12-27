@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test";
+import { bossRuleStatus } from "../src/core/content/boss-rules";
 import { CAST } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { HAZARD_CONTENT } from "../src/core/content/hazards";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { OLD_BUSINESS, oldBusinessDetail } from "../src/core/content/old-business";
+import { quirkStatus } from "../src/core/content/quirks";
 import { UPGRADE_CONTENT } from "../src/core/content/upgrades";
 import { BINDINGS, useBindings } from "../src/platform/bindings";
 import type { ControlsView } from "../src/platform/controls";
@@ -18,9 +20,6 @@ import { drawNothing } from "./gpu-work";
 import { advance, expect, resizeTo, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
 
-/** How far out the board goes, its numbers included. */
-const BOARD_MM = 225;
-
 const WINDOWS = [
   [800, 600],
   [1080, 720],
@@ -34,7 +33,11 @@ const WINDOWS = [
   [900, 900],
   [768, 1024],
   [600, 900],
+  [600, 901],
   [600, 1000],
+  // Between a ratio of 749/1000 and 3/4.
+  [768, 1025],
+  [768, 1366],
 ] as const;
 
 /** What to look at: a scenario, played on to the moment it is here for. */
@@ -53,6 +56,8 @@ interface Screen {
   readonly clear?: string;
   /** Has the last boss at the oche, whose rule has more to say than any habit. A boss brings no twist. */
   readonly lastBoss?: boolean;
+  /** Whether it also has to have room for a notice. */
+  readonly withNotice?: boolean;
 }
 
 /** The screens with the most to say. Every other screen has the same parts with less in them. */
@@ -100,11 +105,13 @@ const SCREENS: readonly Screen[] = [
     scenario: "run-summary-earned",
     shows: [".hud-summary-earned", 1],
     prompts: { back: false, pages: false },
+    withNotice: true,
   },
   {
     scenario: "daily-summary",
     shows: [".hud-summary-earned", 1],
     prompts: { back: false, pages: false },
+    withNotice: true,
   },
   {
     scenario: "daily-question",
@@ -133,6 +140,7 @@ const SCREENS: readonly Screen[] = [
       "settings-tab-controls",
     ],
     prompts: { back: true, pages: true },
+    withNotice: true,
   },
 ];
 
@@ -228,6 +236,9 @@ async function fillLeg(page: Page, hint: string, notice: string | null): Promise
       const line = get("banter");
       line.hidden = false;
       line.textContent = banter;
+      // As it stands once it is in: until then nothing of it is to be seen.
+      line.style.setProperty("--enter", "1");
+      line.style.setProperty("--leave", "0");
       get("save-notice").hidden = notice === null;
       get("save-notice-text").textContent = notice;
       [...document.querySelectorAll(".hud-slot")].forEach((slot, i) => {
@@ -268,22 +279,10 @@ async function write(page: Page, testId: string, text: string): Promise<void> {
   }, text);
 }
 
-/** How far `selector` keeps from the middle of the board with the largest writing, in the board's millimetres. */
-async function clearOfBoard(page: Page, selector: string): Promise<number> {
-  return page.locator(selector).evaluate((e) => {
-    const root = document.querySelector<HTMLElement>("[data-text-size]");
-    const hook = window.__oche;
-    if (root === null || hook === undefined) throw new Error("no game on the page");
-    const set = root.dataset.textSize;
-    root.dataset.textSize = "largest";
-    const { left, top, right, bottom } = e.getBoundingClientRect();
-    root.dataset.textSize = set;
-    const middle = hook.boardToViewport({ x: 0, y: 0 });
-    const across = hook.boardToViewport({ x: 100, y: 0 });
-    const [x, y] = [middle.x * innerWidth, middle.y * innerHeight];
-    const away = Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
-    return (away * 100) / (across.x * innerWidth - x);
-  });
+async function setHidden(page: Page, testId: string, hidden: boolean): Promise<void> {
+  await page.getByTestId(testId).evaluate((e: HTMLElement, hidden) => {
+    e.hidden = hidden;
+  }, hidden);
 }
 
 /**
@@ -292,11 +291,6 @@ async function clearOfBoard(page: Page, selector: string): Promise<number> {
  */
 async function paintNothing(page: Page): Promise<void> {
   await page.addStyleTag({ content: "html { opacity: 0 }" });
-}
-
-/** Expects `selector` to keep off the board and its numbers in the window `where`. */
-async function expectClear(page: Page, selector: string, where: string): Promise<void> {
-  expect.soft(await clearOfBoard(page, selector), where).toBeGreaterThan(BOARD_MM);
 }
 
 /** Shows the gamepad's buttons under a screen, beside the keys' caps, which they come instead of. */
@@ -323,7 +317,8 @@ async function showPrompts(page: Page, on: NonNullable<Screen["prompts"]>): Prom
 }
 
 for (const screen of SCREENS) {
-  const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear, lastBoss } = screen;
+  const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } = screen;
+  const { lastBoss = false, withNotice = false } = screen;
   test(`${scenario}${lastBoss ? " with the last boss" : ""} fits its writing in every size and window`, async ({
     page,
   }) => {
@@ -342,8 +337,7 @@ for (const screen of SCREENS) {
       await resizeTo(page, { width, height });
       if (clear !== undefined) {
         await fillLeg(page, longest(HINTS), null);
-        expect.soft(await textFaults(page), where).toEqual([]);
-        await expectClear(page, clear, where);
+        expect.soft(await textFaults(page, clear), where).toEqual([]);
         continue;
       }
       if (prompts === undefined) {
@@ -380,12 +374,144 @@ for (const screen of SCREENS) {
         }
         await showPrompts(page, prompts);
         expect.soft(await textFaults(page), `${tab} at ${where}`).toEqual([]);
+        if (tab === "" && withNotice) {
+          await write(page, "save-notice-text", NOTICE);
+          await setHidden(page, "save-notice", false);
+          expect.soft(await textFaults(page), `with a notice at ${where}`).toEqual([]);
+          await setHidden(page, "pad-prompts", true);
+          expect
+            .soft(await textFaults(page), `with a notice and the mouse at ${where}`)
+            .toEqual([]);
+          await setHidden(page, "save-notice", true);
+        }
       }
       // The title is the next window's first look again.
       if (scenario === "menu-title") await page.keyboard.press("Escape");
     }
   });
 }
+
+/** What the panel beside the leg says somebody does their own way, and what that is doing now. */
+interface Quirk {
+  readonly name: string;
+  readonly rule: boolean;
+  readonly status: readonly string[];
+}
+
+/**
+ * The most the bosses' rules say while a hazard is still new, which is for the player's first two visits. At the
+ * end of the second, Hortense has a quarter shut and is fed, or has the tide for the quarter, by whom the run
+ * met. What she brings back in the third round starts after that. Odile has a number under the snow and another
+ * that is close to it.
+ */
+const BUSIEST_RULES = ((): readonly Quirk[] => {
+  const hers = GAME_CONTENT.get(OLD_BUSINESS);
+  const now = { rounds: 2, taken: 0, fed: true };
+  const shutAndFed = quirkStatus(hers, now, now, { follows: false, lostMs: 0, headStart: 0 });
+  const snow = GAME_CONTENT.get("snowed-under");
+  const lies = { hits: [[19, 2]], buried: [{ number: 20, dug: [19] }], waits: 0 } as const;
+  return [
+    { name: hers.name, rule: true, status: shutAndFed },
+    { name: hers.name, rule: true, status: [...shutAndFed.slice(1), TIDE_NOW] },
+    { name: snow.name, rule: true, status: bossRuleStatus(snow, lies, lies) ?? [] },
+  ];
+})();
+
+/** Has that panel say `quirk`. */
+async function sayQuirk(page: Page, quirk: Quirk): Promise<void> {
+  await page.getByTestId("quirk").evaluate((panel: HTMLElement, { name, rule, status }) => {
+    panel.dataset.rule = String(rule);
+    panel.querySelector(".hud-quirk-name")?.replaceChildren(name);
+    const doing = panel.querySelector<HTMLElement>(".hud-quirk-status");
+    if (doing === null) throw new Error("the panel has no status");
+    doing.hidden = status.length === 0;
+    doing.replaceChildren(
+      ...status.map((line) => {
+        const e = document.createElement("div");
+        e.textContent = line;
+        return e;
+      }),
+    );
+  }, quirk);
+}
+
+/** Has the hazards' notes say the tallest texts any hazard has, with the largest writing in this window. */
+async function sayTallest(page: Page): Promise<void> {
+  await setSize(page, "largest");
+  await page.locator(".hud-hazard-about").evaluateAll(
+    (notes, hazards) => {
+      const write = (note: Element, [name, description]: readonly [string, string]): number => {
+        note.querySelector("strong")?.replaceChildren(name);
+        note.querySelector("span")?.replaceChildren(description);
+        return note.getBoundingClientRect().height;
+      };
+      // Of those as tall as each other, the one with the most to say takes another line first.
+      const tallest = hazards
+        .map((says) => ({ says, height: Math.max(...notes.map((note) => write(note, says))) }))
+        .sort((a, b) => b.height - a.height || b.says[1].length - a.says[1].length);
+      notes.forEach((note, i) => {
+        const next = tallest[i];
+        if (next !== undefined) write(note, next.says);
+      });
+    },
+    HAZARD_CONTENT.map((h) => [h.name, h.description] as const),
+  );
+}
+
+test("the longest notes of two hazards have room in a squarer and in a tall window", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("habit-shuts-up-shop", "1"));
+  await waitForReady(page);
+  await advance(page, 600);
+  await paintNothing(page);
+  await expect(page.locator(".hud-hazard-about")).toHaveCount(2);
+  const habit: Quirk = {
+    name: await page.getByTestId("quirk-name").innerText(),
+    rule: false,
+    status: [await page.getByTestId("quirk-status").innerText()],
+  };
+  for (const [width, height] of [
+    [800, 600],
+    [1024, 768],
+    [1080, 810],
+    [1280, 1024],
+    [1080, 900],
+    [1000, 900],
+    [900, 900],
+    [768, 1024],
+    [600, 900],
+    [600, 901],
+    [600, 910],
+    [600, 1000],
+    [600, 1028],
+    [600, 1029],
+    [768, 1366],
+    [1080, 1920],
+  ] as const) {
+    await resizeTo(page, { width, height });
+    await fillLeg(page, longest(HINTS), null);
+    await sayTallest(page);
+    // The habit is doing something, or it says what to do about it. A boss's rule says up to three things at once.
+    for (const quirk of [...BUSIEST_RULES, { ...habit, status: [] }, habit]) {
+      await sayQuirk(page, quirk);
+      const where = `${width}x${height}, "${[quirk.name, ...quirk.status].join(" / ")}"`;
+      expect.soft(await textFaults(page, ".hud-hazard-notes"), where).toEqual([]);
+    }
+    // Where there is no room for both, the opponent makes way and never the notes.
+    expect
+      .soft(await page.getByTestId("banter").isVisible(), `a line at ${width}x${height}`)
+      .toBe(width / height <= 7 / 12);
+    // Over a notice about the save they stand elsewhere, and other texts may be the tallest there.
+    await fillLeg(page, longest(HINTS), NOTICE);
+    await sayTallest(page);
+    expect
+      .soft(await textFaults(page, ".hud-hazard-notes"), `${width}x${height}, with a notice`)
+      .toEqual([]);
+  }
+});
 
 // The card at its end has the parts of the pause's, with less in them.
 test("the lesson fits its writing in every size and window", async ({ page }) => {
@@ -412,8 +538,7 @@ test("the lesson fits its writing in every size and window", async ({ page }) =>
   for (const [width, height] of WINDOWS) {
     const where = `the leg at ${width}x${height}`;
     await resizeTo(page, { width, height });
-    expect.soft(await textFaults(page), where).toEqual([]);
-    await expectClear(page, ".hud-lesson", where);
+    expect.soft(await textFaults(page, ".hud-lesson"), where).toEqual([]);
   }
   await expect(page.getByTestId("lesson-text")).toHaveText(LESSON_LINE);
 });

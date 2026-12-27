@@ -276,7 +276,7 @@ describe("a damaged profile", () => {
       "profile.corrupt.1": text,
     });
     // It counts on from the backup, which the broken file never replaces.
-    keeper.track({ ...FINISHED, number: 2, seed: "after the damage" }, null);
+    keeper.track({ ...FINISHED, id: "after the damage", number: 2 }, null);
     expect(decodeProfile(files.get("profile") ?? "")).toEqual(keeper.profile);
     expect(keeper.profile.totals.runs).toBe(2);
     expect(files.get("profile.backup")).toBe(PROFILE_BEFORE);
