@@ -73,6 +73,11 @@ export interface Question {
   readonly text: string;
   /** What the button says that puts it away. */
   readonly close?: string;
+  /**
+   * The player didn't ask for it: it comes up over something they pressed for another reason. So for a moment
+   * it takes no answer, or the second of two quick presses puts it away unread.
+   */
+  readonly unasked?: boolean;
   readonly answers: readonly {
     readonly id: string;
     readonly name: string;

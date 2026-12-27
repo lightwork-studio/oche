@@ -300,6 +300,12 @@ describe("a player with held and damaged files, and windows that crash", () => {
     check(playHistory("392", { windows: 2, damage: false, sameSeed: false, daily: true }), false);
   });
 
+  it("counts a lost leg of a history in which the run comes back from before it", () => {
+    // Found among 1,600: the leg is lost while the profile can't be written, and another window's older save of
+    // the run is opened in its place.
+    check(playHistory("n201", { windows: 3, damage: false, sameSeed: true, daily: true }), false);
+  });
+
   function check(history: History, damage: boolean): void {
     const { log, started, lost, legsLost, excused, twice, overwritten, numbers, profile } = history;
     const what = log.join("\n");

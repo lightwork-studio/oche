@@ -44,6 +44,7 @@ export function walkOn(files: (world: World) => SaveStorage | null = () => null)
         called,
       ),
       keep: () => ({ note: null }),
+      overtaken: () => false,
       unsaved: false,
       prove: () => null,
       pace: () => "normal",

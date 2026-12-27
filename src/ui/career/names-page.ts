@@ -142,7 +142,8 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
   }
   /**
    * Changes the names as the player has said to, if they are still those that were `asked` about. If another
-   * window has changed them since, it asks `again`.
+   * window has changed them since, it asks `again`, which the player hasn't asked for: a second quick press was
+   * meant for the first question (`Question.unasked`).
    */
   function changeAsked(
     asked: Names,
@@ -192,13 +193,14 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
   const reset = button("career-link", "career-names-reset", "All original names back", () =>
     askReset(),
   );
-  const askReset = (sent = false): void => {
+  const askReset = (sent = false, unasked = sent): void => {
     const asked = current();
     if (!hands.names.open) return;
     const view = resetOf(asked, world());
     if (view === null) return;
     hands.ask({
       title: view.title,
+      unasked,
       text: sent ? `${view.text} ${FILE_SENT}` : view.text,
       answers: [
         ...(view.loses ? [saveFirst(() => askReset(true))] : []),
@@ -212,18 +214,19 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
                 return names;
               },
               done,
-              askReset,
+              () => askReset(false, true),
             ),
         })),
       ],
     });
   };
-  const askOthers = (): void => {
+  const askOthers = (unasked = false): void => {
     const asked = current();
     const taking = leftOver(asked, world());
     if (taking === null || !hands.names.open) return;
     hands.ask({
       title: "Names from another career",
+      unasked,
       text: leftOverText(taking),
       answers: [
         {
@@ -234,13 +237,13 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
               asked,
               () => taking.names,
               `${plural(taking.people, "name")} handed out.`,
-              askOthers,
+              () => askOthers(true),
             ),
         },
       ],
     });
   };
-  const others = button("career-link", "career-names-others", "", askOthers);
+  const others = button("career-link", "career-names-others", "", () => askOthers());
 
   /** Says what a file would do, and asks. Nothing changes before the player has said so. */
   const askAboutFile = (opened: OpenedFile, sent = false): void => {
@@ -261,6 +264,8 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
       );
     hands.ask({
       title: "Take these names?",
+      // It comes up once the file has been read, and a press may still be meant for the window it was picked in.
+      unasked: true,
       text: sent ? `${view.text} ${FILE_SENT}` : view.text,
       close: "Back",
       answers: [

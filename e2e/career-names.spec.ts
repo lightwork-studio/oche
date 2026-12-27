@@ -3,9 +3,11 @@ import type { Page } from "@playwright/test";
 import { NAMED_EVENTS } from "../src/core/career/names/events";
 import { decodeNames, encodeNames } from "../src/core/career/names/file";
 import { firstNameKind } from "../src/core/career/world/names";
+import { lookAt, openCareer } from "./career-script";
 import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
 import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
-import { textFaults, WINDOWS } from "./text-fit";
+import { textFaults } from "./text-fit";
+import { WINDOWS } from "./windows";
 
 /** The player's own names for the people and events of a career (`src/core/career/names`). */
 
@@ -236,6 +238,9 @@ async function load(page: Page, text: string, name = "names.json"): Promise<void
   await settle(page);
 }
 
+/** Lets the player see a question that has come up without their asking. */
+const look = (page: Page) => lookAt(page, "career-question");
+
 const question = (page: Page) => page.getByTestId("career-question");
 
 test("the names go into a file and come back from it, and nothing is lost without asking", async ({
@@ -263,6 +268,10 @@ test("the names go into a file and come back from it, and nothing is lost withou
   // Nobody can tell the game whether the file was written.
   await expect(question(page)).toContainText("Look whether the file is there.");
   expect(await textFaults(page)).toEqual([]);
+  // The second of two quick presses isn't an answer to it.
+  await page.getByTestId("career-answer-reset").click();
+  await expect(question(page)).toBeVisible();
+  await look(page);
   await page.getByTestId("career-answer-reset").click();
   await settle(page);
   await expect(news(page)).toHaveText("All original names are back.");
@@ -271,13 +280,16 @@ test("the names go into a file and come back from it, and nothing is lost withou
   // Nothing is taken before the player has said so.
   await load(page, file.text);
   await expect(question(page)).toContainText("Names for 1 event and 2 people.");
+  await look(page);
   await page.getByTestId("career-ask-close").click();
   await expect(count(page)).toHaveText("Every name is the game's own.");
   await load(page, file.text);
+  await look(page);
   await page.getByTestId("career-answer-events").click();
   await settle(page);
   await expect(count(page)).toHaveText("1 event renamed.");
   await load(page, file.text);
+  await look(page);
   await page.getByTestId("career-answer-take").click();
   await settle(page);
   await expect(count(page)).toHaveText("1 event and 2 people renamed.");
@@ -288,6 +300,7 @@ test("the names go into a file and come back from it, and nothing is lost withou
     "1 of your 3 names will be replaced. All others stay.",
   );
   await expect(page.getByTestId("career-answer-save-first")).toBeVisible();
+  await look(page);
   expect(await textFaults(page)).toEqual([]);
   await page.getByTestId("career-answer-take").click();
   await settle(page);
@@ -401,12 +414,8 @@ async function openSaved(page: Page): Promise<void> {
 }
 
 async function toNames(page: Page): Promise<void> {
-  await page.getByTestId("open-career").click();
-  // The career's script may still be on its way.
-  await expect(async () => {
-    await settle(page);
-    await expect(page.getByTestId("career-office")).toBeVisible({ timeout: 100 });
-  }).toPass();
+  await openCareer(page);
+  await expect(page.getByTestId("career-office")).toBeVisible();
   await page.getByTestId("career-nav-history").click();
   await settle(page);
   await page.getByTestId("career-to-names").click();
@@ -566,11 +575,17 @@ test("a question is about the names as they are now, whatever another window doe
   await page.getByTestId("career-names-reset").click();
   await expect(question(page)).toContainText("2 people renamed.");
   expect((await saved(page, "career-answer-save-first")).text).toContain('"last": "Two"');
+  await look(page);
   // One more while the question is open: it isn't among those the player has said yes to.
   await rename(other, 2, "Three");
   await page.getByTestId("career-answer-reset").click();
   await settle(page);
   await expect(question(page)).toContainText("3 people renamed.");
+  // A second quick press was meant for the question before, with two of them.
+  await page.getByTestId("career-answer-reset").click();
+  await settle(page);
+  await expect(question(page)).toContainText("3 people renamed.");
+  await look(page);
   await page.getByTestId("career-answer-reset").click();
   await settle(page);
   await expect(news(page)).toHaveText("All original names are back.");
@@ -586,6 +601,7 @@ test("another career's names are handed out only when the player says so", async
   await expect(question(page)).toContainText("2 names go to somebody from the same country");
   // There are others without a name yet, so those the player has given people stay.
   await expect(question(page)).not.toContainText("will be replaced");
+  await look(page);
   expect(await textFaults(page)).toEqual([]);
   await page.getByTestId("career-ask-close").click();
   await expect(count(page)).toHaveText("1 event and 2 people renamed.");
@@ -628,6 +644,7 @@ test("another career's names stay with all original names back, unless the playe
   const { text } = await saved(page, "career-answer-save-first");
   expect(text).not.toContain("Waiting");
   await expect(question(page)).toContainText("Look whether the file is there.");
+  await look(page);
   await fits();
   await page.getByTestId("career-answer-reset").click();
   await settle(page);

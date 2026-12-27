@@ -816,6 +816,9 @@ test("keeps the player's own names beside the career, and takes a file of them",
     const file = { format: "oche-names", version: 1, events, careers: [] };
     const buffer = Buffer.from(JSON.stringify(file), "utf8");
     await (await chooser).setFiles({ name: "x.json", mimeType: "application/json", buffer });
+    // A question that comes up by itself takes no press for a moment.
+    await expect(page.getByTestId("career-question")).toBeVisible(FRAME);
+    await expect(page.getByTestId("hud")).toHaveAttribute("data-unread", "false", FRAME);
     await page.getByTestId("career-answer-take").click(FRAME);
     const both = "1 event and 1 person renamed.";
     await expect(page.getByTestId("career-names-count")).toHaveText(both, FRAME);

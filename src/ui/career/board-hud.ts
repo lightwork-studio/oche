@@ -7,8 +7,8 @@ import { createFocusSystem } from "../focus";
 import type { Hud, HudOptions } from "../hud";
 import type { HudModel } from "../hud-model";
 import { button, el, overlay, text } from "../menu-parts";
-import { choice } from "../setting-rows";
-import { createSettingsPanel } from "../settings-panel";
+import { choice, settingNote } from "../setting-rows";
+import { createSettingsPanel, whyNotKept } from "../settings-panel";
 import { type BoardCard, type BoardModel, type BoardRow, boardModel } from "./board-model";
 import { box } from "./parts";
 import "./board-hud.css";
@@ -86,6 +86,9 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     const picked = pace.picked();
     if (picked !== undefined) settings.update({ opponentPace: picked });
   });
+  // It is a setting like those in the panel, so it says the same as the panel where it isn't kept.
+  const notKept = settingNote("", "opponent-pace-not-kept");
+  notKept.classList.add("hud-settings-not-kept");
   const resume = menuButton("resume", "Back to the board", () => options.onResume?.());
   const openSettings = menuButton("pause-settings", "Settings", () => panel.open(), true);
   const away = menuButton(
@@ -121,6 +124,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     problem,
     resume,
     pace.row,
+    notKept,
     openSettings,
     away,
     simulate,
@@ -220,6 +224,9 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     root.dataset.colours = colours;
     root.dataset.textSize = textSize;
     pace.pick(opponentPace ?? OPPONENT_PACES[0]);
+    const why = whyNotKept(settings);
+    notKept.hidden = why === null;
+    text(notKept, why ?? "");
   };
   showLooks();
   const unsubscribe = settings.subscribe(showLooks);

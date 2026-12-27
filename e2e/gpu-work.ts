@@ -78,10 +78,19 @@ export async function onlyCount(page: Page, on: boolean): Promise<void> {
  * From the page's next load on, its draw calls draw nothing. For the tests that look only at the HUD, at
  * what the game says or at where things are: the game does all of its own work, and the software GPU's
  * share, which is most of what a load and a new window size cost, falls away.
+ *
+ * The browser doesn't paint the page either. While Playwright keeps a trace, a page doesn't wait for its
+ * painting, so a test with many window sizes left up to 48 s of it to the software GPU, and the next page to
+ * link a shader waited for all of that. Everything still has its place, and counts as visible.
  */
 export async function drawNothing(page: Page): Promise<void> {
   await countGpuWork(page);
-  await page.addInitScript(() => void Object.assign(window, { onlyCounts: true }));
+  await page.addInitScript(() => {
+    Object.assign(window, { onlyCounts: true });
+    const unpainted = new CSSStyleSheet();
+    unpainted.replaceSync(":root { opacity: 0 !important; }");
+    document.adoptedStyleSheets = [unpainted];
+  });
 }
 
 /** Moves on by `ms`, and says what the page has made on the GPU by then and what the frame drew. */

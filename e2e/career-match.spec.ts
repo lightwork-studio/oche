@@ -1,7 +1,10 @@
 import type { Page } from "@playwright/test";
 import type { DisplayState } from "../src/platform/desktop";
+import { SETTINGS_VERSION } from "../src/platform/settings";
 import { dailyLine, keepNumbers } from "../src/ui/daily-model";
+import { lookAt, openCareer } from "./career-script";
 import { focused, PAD, plugIn, tap } from "./gamepad";
+import { drawNothing } from "./gpu-work";
 import {
   advance,
   drawFrame,
@@ -12,7 +15,8 @@ import {
   test,
   waitForReady,
 } from "./support";
-import { textFaults } from "./text-fit";
+import { longestNotice, showNotice, textFaults } from "./text-fit";
+import { SQUARE_WINDOWS, WINDOWS } from "./windows";
 
 /** A career's matches at the board, on the real tour (`src/scenarios/career/board.ts`). */
 
@@ -113,6 +117,7 @@ test("a short match, from the throw at the bull to the result and on in the tour
   await expect(page.getByTestId("career-match-result")).toBeVisible();
   await expect(page.getByTestId("career-final-score")).toHaveText(score ?? "");
   // From there the week goes on.
+  await lookAt(page, "career-match-result");
   await page.getByRole("button", { name: "Go on" }).click();
   await expect(page.getByTestId("career-office")).toBeVisible();
 });
@@ -311,6 +316,7 @@ test("the gamepad leaves the match and comes back, and no press counts twice", a
   await expect(page.getByTestId("career-match")).toBeVisible();
   await expect(page.getByTestId("career-take-play")).toHaveText("Back to the board");
   expect(await focused(page)).toBe("career-take-play");
+  await lookAt(page, "career-match");
   await press(PAD.a);
   await expect(page.getByTestId("scoreboard")).toBeVisible();
   await expect(menu).toBeHidden();
@@ -323,6 +329,70 @@ test("the gamepad leaves the match and comes back, and no press counts twice", a
   await expect(page.getByTestId("career-match-result")).toBeVisible();
 });
 
+test("the second of two quick presses doesn't take a result away unread", async ({ page }) => {
+  test.setTimeout(120_000);
+  await plugIn(page);
+  await openMatch(page, "g1");
+  const result = page.getByTestId("career-match-result");
+  const press = async (button: number): Promise<void> => {
+    await tap(page, button);
+    await settle(page);
+  };
+  await press(PAD.a);
+  await press(PAD.menu);
+  await page.getByTestId("career-board-give-up").click();
+  await page.getByTestId("career-board-yes").focus();
+  await press(PAD.a);
+  await expect(result).toBeVisible();
+  expect(await focused(page)).toBe("career-result-on");
+  await advance(page, 60);
+  for (const button of [PAD.a, PAD.b]) {
+    await press(button);
+    await expect(result).toBeVisible();
+  }
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("career-result-on").click();
+  await expect(result).toBeVisible();
+  // A moment later a press is meant for it.
+  await advance(page, 300);
+  await press(PAD.a);
+  await expect(result).toBeHidden();
+  await expect(page.getByTestId("career-office")).toBeVisible();
+});
+
+test("the match's menu says that the opponent's pace isn't kept, where no setting is", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await drawNothing(page);
+  const note = page.getByTestId("opponent-pace-not-kept");
+  const pause = async (): Promise<void> => {
+    await open(page, "career-board");
+    await page.keyboard.press("Escape");
+    await settle(page);
+    await expect(page.getByTestId("pause-menu")).toBeVisible();
+  };
+  await pause();
+  await page.getByTestId("opponent-pace").selectOption("quick");
+  await expect(note).toBeHidden();
+
+  const newer = JSON.stringify({ version: SETTINGS_VERSION + 1 });
+  await page.evaluate((text) => localStorage.setItem("oche.settings", text), newer);
+  await pause();
+  await page.getByTestId("opponent-pace").selectOption("instant");
+  await expect(note).toBeVisible();
+  await expect(note).toContainText("from a newer version");
+  expect(await page.evaluate(() => localStorage.getItem("oche.settings"))).toBe(newer);
+  const faults: string[] = [];
+  for (const [width, height] of WINDOWS) {
+    await page.setViewportSize({ width, height });
+    await drawFrame(page);
+    faults.push(...(await textFaults(page)).map((fault) => `${width}x${height}, ${fault}`));
+  }
+  expect(faults).toEqual([]);
+});
+
 test("a match that can't be saved says so, and isn't dropped on the way to the title", async ({
   page,
 }) => {
@@ -332,8 +402,7 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
       document.documentElement.dataset.files = now;
     }, now);
   await open(page, "career-trouble");
-  await page.getByTestId("open-career").click();
-  await settle(page);
+  await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
   // Through the week to its league night, and then to the match.
@@ -355,6 +424,7 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await settle(page);
   await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
   // Back at the board it still isn't, though nothing has happened there since.
+  await lookAt(page, "career-match");
   await page.getByTestId("career-take-play").click();
   await settle(page);
   await page.keyboard.press("Escape");
@@ -365,12 +435,12 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await page.getByTestId("career-leave").click();
   await expect(page.getByTestId("career-question")).toBeVisible();
   await files("");
+  await lookAt(page, "career-question");
   await page.getByTestId("career-answer-again").click();
   await settle(page);
   await expect(page.getByTestId("title")).toBeVisible();
   // It goes on after that dart.
-  await page.getByTestId("open-career").click();
-  await settle(page);
+  await openCareer(page);
   await page.getByTestId("career-take-play").click();
   await settle(page);
   await expect(slot).toHaveText(thrown);
@@ -385,6 +455,7 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await page.getByTestId("career-board-leave").click();
   await settle(page);
   await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
+  await lookAt(page, "career-question");
   await page.getByTestId("career-answer-replace").click();
   await settle(page);
   await page.getByTestId("career-go-on").click();
@@ -392,11 +463,86 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await expect(page.getByTestId("career-take-play")).toHaveText("Back to the board");
 });
 
+test("nobody throws on in a match left in the middle of a leg that has ended in another window", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const files = (now: "other" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  const back = page.getByTestId("career-take-play");
+  await open(page, "career-trouble");
+  await openCareer(page);
+  await files("");
+  await page.getByTestId("career-again").click();
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await back.click();
+  await settle(page);
+  await play(page, "dart");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  await expect(back).toHaveText("Back to the board");
+  await lookAt(page, "career-match");
+  await files("other");
+  await back.click();
+  await settle(page);
+  await expect(page.getByTestId("career-note")).toContainText("another window");
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await expect(page.getByTestId("scoreboard")).toHaveCount(0);
+});
+
+test("a second press for the board doesn't go on with the other window's career behind it", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const files = (now: "other" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  await open(page, "career-trouble");
+  await openCareer(page);
+  await files("");
+  await page.getByTestId("career-again").click();
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("resume").focus();
+  await files("other");
+  await page.keyboard.press("Enter");
+  await settle(page);
+  const office = page.getByTestId("career-office");
+  await expect(office).toBeVisible();
+  const theirs = await office.textContent();
+  // The frame that made the office took its time as well. That isn't time to see it in.
+  await advance(page, 100);
+  await advance(page, 250);
+  await page.keyboard.press("Enter");
+  await settle(page);
+  await expect(page.getByTestId("career-note")).toContainText("another window");
+  await expect(office).toHaveText(theirs ?? "");
+  await lookAt(page, "career-office");
+  await page.keyboard.press("Enter");
+  await settle(page);
+  await expect(page.getByTestId("career-note")).toBeHidden();
+});
+
 test("the career behind the game's title leaves the run, its save and its seeds alone", async ({
   page,
 }) => {
   test.setTimeout(240_000);
   /** The game itself, without a scenario, on the seed the address says. */
+  await drawNothing(page);
   await page.goto("/?seed=typed");
   await waitForReady(page);
   const seedOfRun = async () => (await readState(page)).run?.seed;
@@ -431,6 +577,7 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   await expect(page.getByTestId("start-lesson")).toBeFocused();
   await career.click();
   await settle(page);
+  await lookAt(page, "career-create");
   await page.getByTestId("career-start").click();
   await expect(page.getByTestId("career-office")).toBeVisible();
   // Whatever the title kept writing with would write as the page goes or is hidden. It is gone.
@@ -460,11 +607,17 @@ test("the career behind the game's title leaves the run, its save and its seeds 
     await page.getByTestId("daily-line").evaluate((line, text) => {
       line.textContent = text;
     }, longest);
-    for (const [width, height] of WINDOWS) {
-      await page.setViewportSize({ width, height });
-      await drawFrame(page);
-      faults.push(...(await textFaults(page)).map((fault) => `${width}x${height}, ${fault}`));
+    // Whatever is wrong with the save may stand beside it.
+    for (const notice of [null, longestNotice()]) {
+      await showNotice(page, notice);
+      for (const [width, height] of [...WINDOWS, ...SQUARE_WINDOWS]) {
+        await page.setViewportSize({ width, height });
+        await drawFrame(page);
+        const where = `${width}x${height}${notice === null ? "" : " with a notice"}`;
+        faults.push(...(await textFaults(page)).map((fault) => `${where}, ${fault}`));
+      }
     }
+    await showNotice(page, null);
     return faults;
   };
   await expect(page.getByTestId("start-lesson")).toBeVisible();
@@ -488,8 +641,7 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   await settle(page);
   await page.getByTestId("quit-to-menu").click();
   await advance(page, 400);
-  await page.getByTestId("open-career").click();
-  await settle(page);
+  await openCareer(page);
   await page.getByTestId("career-leave").click();
   await settle(page);
   await advance(page, 400);
@@ -533,13 +685,14 @@ test("the line at the throw for the start leaves the scoreboard free in every si
   page,
 }) => {
   test.setTimeout(120_000);
+  await drawNothing(page);
   await open(page, "career-bull");
   for (const size of ["normal", "large", "largest"]) {
     await page.evaluate((now) => {
       const root = document.querySelector(".hud")?.parentElement;
       if (root) root.dataset.textSize = now;
     }, size);
-    for (const [width, height] of [...WINDOWS, [720, 1280]] as const) {
+    for (const [width, height] of [...WINDOWS, ...SQUARE_WINDOWS, [720, 1280]] as const) {
       await page.setViewportSize({ width, height });
       await drawFrame(page);
       const line = await page.getByTestId("career-board-line").boundingBox();
@@ -551,18 +704,10 @@ test("the line at the throw for the start leaves the scoreboard free in every si
   }
 });
 
-const WINDOWS = [
-  [800, 600],
-  [1024, 768],
-  [1280, 720],
-  [1920, 1080],
-  [3440, 1440],
-  [900, 900],
-] as const;
-
 for (const scenario of ["career-bull", "career-board", "career-sets", "career-decider"]) {
   test(`${scenario} has room for its writing in every size and window`, async ({ page }) => {
     test.setTimeout(240_000);
+    await drawNothing(page);
     await open(page, scenario);
     const faults: string[] = [];
     const look = async (what: string): Promise<void> => {

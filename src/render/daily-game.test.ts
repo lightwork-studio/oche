@@ -29,7 +29,7 @@ import { PROFILE_RETRY_MS, PROFILE_SLOT } from "../platform/profile-save";
 import { DAILY_SLOT, RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
 import { createSettingsStore, SETTINGS_FILE, SETTINGS_VERSION } from "../platform/settings";
-import { type Haste, SAVE_WAIT_MS, type TextStorage } from "../platform/storage";
+import { type Haste, SAVE_WAIT_MS, type TextStorage, waitBudget } from "../platform/storage";
 import { pickStyle } from "../testing/pick-style";
 import { createDailyGame, type DailyGame } from "./daily-game";
 import {
@@ -2105,6 +2105,13 @@ describe("a save that failed and is tried again", () => {
       free();
       close();
     },
+    // The title goes away with it, and nothing of it is left to try again.
+    "goes to the career": (tab, free) => {
+      tab.quitToMenu?.();
+      free();
+      tab.leave(waitBudget(SAVE_WAIT_MS));
+      tab.dispose?.();
+    },
   };
   const all = kinds.flatMap((kind) =>
     Object.keys(ways).flatMap((way) =>
@@ -2129,7 +2136,7 @@ describe("a save that failed and is tried again", () => {
       expect([slot.save, slot.backup].map((name) => text(storage, name))).toEqual(files);
       expect(unsaved(kind, tab)).toBeNull();
       expect(savedProfile(storage).totals.runs).toBe(same ? 1 : 2);
-      if (way === "closes it") return;
+      if (way === "closes it" || way === "goes to the career") return;
       // The tab offers the other's run by then.
       if (tab.run()?.screen !== "title") tab.quitToMenu?.();
       idle(tab, SCREEN_GUARD_MS + STEP);
@@ -2150,6 +2157,42 @@ describe("a save that failed and is tried again", () => {
       const after = text(storage, slotOf(kind).save);
       expect(after).not.toBe(before);
       expect(savedOf(kind, storage).id).toBe(mine);
+    },
+  );
+
+  it.each(["written", "read"])(
+    "counts every run on the way to the career, when the profile couldn't be %s until then",
+    (what) => {
+      const storage = memorySaveStorage();
+      let failing = true;
+      const check = (name: string): void => {
+        if (failing && name.startsWith(PROFILE_SLOT)) throw new Error("EBUSY");
+      };
+      const files: Storage = {
+        ...storage,
+        read: (name) => {
+          if (what === "read") check(name);
+          return storage.read(name);
+        },
+        write: (name, content) => {
+          check(name);
+          storage.write(name, content);
+        },
+      };
+      const game = open(files);
+      // The saved run and its backup would be counted by the next title. The first one is only known here.
+      for (let runs = 0; runs < 3; runs++) {
+        startOther(game);
+        loseRun(game);
+      }
+      game.quitToMenu?.();
+      expect(game.run()?.screen).toBe("title");
+      failing = false;
+      game.leave(waitBudget(SAVE_WAIT_MS));
+      game.dispose?.();
+      expect(savedProfile(storage).totals).toMatchObject({ runs: 3, runsLost: 3 });
+      open(storage);
+      expect(savedProfile(storage).totals.runs).toBe(3);
     },
   );
 

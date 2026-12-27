@@ -311,6 +311,15 @@
   }
 }
 
+/* In a window that isn't quite as square, the larger writing makes the line with the controls two lines, and this
+   one stands over both. */
+@media (3 / 2 < aspect-ratio < 17 / 10) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    :is(.career-board-call, .career-board-line) {
+    bottom: calc(74 * var(--u));
+  }
+}
+
 /* The player walking on: their name low over the stage, with a bar in their colour. */
 .career-board-corner[hidden],
 .career-board-walk-on[hidden] {

@@ -227,6 +227,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     | "nextWidest"
     | "idle"
     | "flush"
+    | "leave"
     | "earnedShown"
     | "dispose"
     | "newRun"
@@ -257,6 +258,13 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     flush() {
       other.flush();
       daily.flush();
+    },
+    leave(leftMs) {
+      other.leave(leftMs);
+      daily.leave(leftMs);
+      // The runs get the numbers a profile read this late has for them, before it counts them.
+      if (keeper.read(leftMs())) for (const run of [otherRun, dailySaved]) run.settle(leftMs());
+      keeper.save(leftMs());
     },
     get earnedShown() {
       return (other.earnedShown ?? 0) + (daily.earnedShown ?? 0);

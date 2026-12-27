@@ -20,13 +20,15 @@ type SavedCareer = typeof import("./ui/career/saved-career");
 export function createGame(storage?: SaveStorage | null): SceneFactory {
   return (ctx) => {
     const saves = storage === undefined ? pageStorage(window).saves : storage;
-    // The title is made anew each time the player comes back to it, and goes on with its seeds.
+    // The title is made anew each time the player comes back to it. It goes on with its seeds, and doesn't
+    // tell them once more about their settings.
     const seeds = { used: 0 };
+    const settingsTold = { told: false };
     const code = onDemand(() => import("./ui/career/saved-career"));
     let careers: ReturnType<SavedCareer["savedCareers"]> | null = null;
     const careerTile = { plain: CAREER_PLAIN, read: () => careerLine(saves), code };
     return createCareerShell(
-      (onCareer) => createRunScene({ storage: saves, seeds, onCareer, careerTile }),
+      (onCareer) => createRunScene({ storage: saves, seeds, settingsTold, onCareer, careerTile }),
       (onQuit) => {
         // The title only goes there once it has been loaded.
         if (code.now === null) throw new Error("the career isn't loaded yet");
