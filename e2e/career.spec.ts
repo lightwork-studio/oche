@@ -1389,16 +1389,27 @@ const BOUGHT_ONCE: readonly {
   readonly scenario: string;
   readonly window: readonly [number, number];
   readonly size?: (typeof TEXT_SIZES)[number];
-  /** The offers after it move up or down with it, and something else to hire stands under the press. */
-  readonly moves?: boolean;
+  /** It moves with the press, and this is what the button says that stands there then. */
+  readonly moves?: "Hire" | "Buy";
+  /** How far the list is pushed down once it is there. No career here moves something that can be paid for. */
+  readonly pushed?: number;
 }[] = [
   { what: "Buy: Short stems", scenario: "career-pub", window: [1280, 720] },
   { what: "Buy: Slim flights", scenario: "career-money", window: [1024, 768], size: "largest" },
-  { what: "Say goodbye: No coach", scenario: "career-money", window: [1280, 720], moves: true },
+  { what: "Say goodbye: No coach", scenario: "career-money", window: [1280, 720], moves: "Hire" },
+  {
+    what: "Buy: Long stems",
+    scenario: "career-money",
+    window: [1280, 720],
+    moves: "Buy",
+    pushed: 54,
+  },
 ];
 
-for (const { what, scenario, window: size, size: writing, moves = false } of BOUGHT_ONCE) {
-  test(`a double click in a scrolled shop only does one thing: ${what}`, async ({ page }) => {
+for (const { what, scenario, window: size, size: writing, moves, pushed } of BOUGHT_ONCE) {
+  test(`a double click in a scrolled shop only does one thing: ${what}${pushed === undefined ? "" : ", which moves"}`, async ({
+    page,
+  }) => {
     const [width, height] = size;
     await page.setViewportSize({ width, height });
     const side = page.locator(".career-money-side");
@@ -1417,15 +1428,23 @@ for (const { what, scenario, window: size, size: writing, moves = false } of BOU
       expect(before).toBeGreaterThan(0);
       const box = await button.boundingBox();
       if (box === null) throw new Error(`${what} isn't there`);
+      if (pushed !== undefined) {
+        const there = what.replace("Buy", "In use");
+        const down = `.career-offers:has([aria-label="${there}"]) { margin-top: ${pushed}px; }`;
+        await page.addStyleTag({ content: down });
+      }
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       await page.mouse.click(x, y, { clickCount: times });
-      if (!moves) expect(await scrolled()).toBe(before);
+      if (moves === undefined) expect(await scrolled()).toBe(before);
       const under = await page.evaluate(
         ([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent,
         [x, y] as const,
       );
-      if (moves) expect(under).toBe("Hire");
-      else expect(under).not.toBe("Buy");
+      if (moves === undefined) expect(under).not.toBe("Buy");
+      else expect(under).toBe(moves);
+      // Where it moved the whole page waits, and otherwise only the button.
+      const career = page.locator(".career");
+      await expect(career).toHaveAttribute("data-unread", String(moves !== undefined));
       return [
         await page.getByTestId("career-account").textContent(),
         ...(await offers.evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")))),
