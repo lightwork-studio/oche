@@ -11,6 +11,7 @@ import {
   DEFAULT_PLAY_TIMING,
   HUMAN_SEAT,
   type PlayConfig,
+  roundsOf,
   routePlan,
   startPlay,
   summarizePlay,
@@ -107,7 +108,7 @@ function soFar({ match }: Leg) {
     visits: visits.filter((v) => v.player === player),
     darts: current?.player === player ? current.darts : [],
   }));
-  return { ...mine, rival };
+  return { ...mine, rounds: roundsOf(visits, 0), rival };
 }
 
 describe("Quiz Night", () => {

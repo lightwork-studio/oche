@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../../core/content/game";
 import { type Ladder, PLACEHOLDER_LADDER } from "../../core/content/ladder";
+import { OLD_BUSINESS } from "../../core/content/old-business";
 import { CONTENT_KINDS, type ContentKind, maxLevel } from "../../core/content/schema";
 import { SHOP } from "../../core/content/shop";
 import { FIRST_STYLE, STYLES } from "../../core/content/styles";
@@ -21,6 +22,7 @@ import {
   PROFILES,
   planOf,
   runWithLeg,
+  WAYS_TO_THE_LAST,
 } from "./legs";
 import { nothingSeen, type Played, playLeg, playRun, playTwins, type Seen, STEP_MS } from "./twins";
 
@@ -211,6 +213,32 @@ describe("a leg that is saved and loaded all the way goes as one that isn't", ()
       expect(missing()).toEqual([]);
     },
   );
+});
+
+describe("a leg in which somebody throws twice running saves and loads", () => {
+  const twists = GAME_CONTENT.ofKind("twist").filter((d) => d.tags.includes("order"));
+  const rules = GAME_CONTENT.ofKind("rule");
+
+  // The last one's is another rule for every way there.
+  const legs = rules.flatMap(({ id }) =>
+    (id === OLD_BUSINESS ? WAYS_TO_THE_LAST : ["none"]).map((met): [string, string] => [id, met]),
+  );
+
+  it.each(twists.map((d) => d.id))("with %s, against every boss's rule", TIMEOUT, (twist) => {
+    const wrong = legs.flatMap(([quirk, met]) =>
+      Array.from({ length: LONG ? 20 : 4 }, (_, i) => {
+        const seed = `running-${twist}-${quirk}-${met}-${i + 1}`;
+        const problem = problemWith(seed, [
+          ["twist", twist],
+          ["quirk", quirk],
+          ["bosses met", met],
+          ["starter", STARTERS[i % 2] ?? "player"],
+        ]);
+        return problem === null ? [] : [`${seed}: ${problem}`];
+      }).flat(),
+    );
+    expect(wrong).toEqual([]);
+  });
 });
 
 describe("a leg with somebody on 1 saves and loads", () => {

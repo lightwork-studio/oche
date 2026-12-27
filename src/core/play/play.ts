@@ -1614,6 +1614,16 @@ function legBeforeShown(match: MatchState, config: PlayConfig, phase: PlayPhase)
   return thrownBy(ownerOf(config), before ?? [], null);
 }
 
+/** The visits of `owner` among `visits`, by how many of anyone else's were over (`LegSoFar.rounds`). */
+export function roundsOf(visits: readonly Visit[], owner: number | null): Visit[][] {
+  const rounds: Visit[][] = [[]];
+  for (const visit of visits) {
+    if (visit.player === owner) rounds.at(-1)?.push(visit);
+    else rounds.push([]);
+  }
+  return rounds;
+}
+
 function thrownBy(
   owner: number | null,
   visits: readonly Visit[],
@@ -1623,7 +1633,7 @@ function thrownBy(
     visits: visits.filter((v) => (v.player === owner) === own),
     darts: current !== null && (current.player === owner) === own ? current.darts : [],
   });
-  return { ...by(true), rival: by(false) };
+  return { ...by(true), rounds: roundsOf(visits, owner), rival: by(false) };
 }
 
 /** A JSON-safe summary of play, for the HUD and the test hook. */
