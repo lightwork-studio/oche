@@ -3,6 +3,7 @@ import { TEXT_SIZES } from "../src/platform/settings";
 import { eventName } from "../src/ui/career/cuts";
 import { lookAt, openCareer, pressOn } from "./career-script";
 import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
+import { drawNothing } from "./gpu-work";
 import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
 import { WINDOWS } from "./windows";
@@ -1007,6 +1008,8 @@ test("a player is made with a name, a face and a level, and their career begins"
 test("the keys lead from the office through a match and the week to its result", async ({
   page,
 }) => {
+  // Every page it goes through is painted anew, which takes a software GPU a second or so each.
+  await drawNothing(page);
   await open(page, "career-office");
   await expect(page.getByTestId("career-race")).toBeVisible();
   await page.keyboard.press("Enter");
