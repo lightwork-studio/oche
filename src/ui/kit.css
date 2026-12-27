@@ -346,12 +346,14 @@
 }
 
 /*
- * A button that can't be pressed now, such as a buy the player can't pay for. Resume without a picture is only
- * marked as off, so it keeps the focus.
+ * A button that can't be pressed now, such as a buy the player can't pay for. Resume without a picture and an
+ * upgrade's Raise are only marked as off, so they keep the focus.
  */
 .hud-action:disabled,
 .hud-action:disabled:hover,
-.hud-menu-button[aria-disabled="true"] {
+.hud-menu-button[aria-disabled="true"],
+.hud-owned-raise[aria-disabled="true"],
+.hud-owned-raise[aria-disabled="true"]:hover {
   border: 1px dashed rgba(244, 234, 214, 0.3);
   background: transparent;
   color: var(--kit-ink-dim);

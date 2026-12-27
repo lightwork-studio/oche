@@ -983,6 +983,7 @@ describe("the HUD in a run", () => {
           maxLevel: 1,
           traits: [GOLD],
           refund: 27,
+          raise: null,
         },
         {
           id: "pint-money",
@@ -993,6 +994,12 @@ describe("the HUD in a run", () => {
           maxLevel: 3,
           traits: [GOLD, { id: "double", name: "Double Act" }],
           refund: 25,
+          raise: {
+            level: 3,
+            description: "Every double and bull you hit pays 8 more gold.",
+            price: 35,
+            blocked: null,
+          },
         },
       ],
       sets: [
@@ -1110,21 +1117,44 @@ describe("the HUD in a run", () => {
       owned: [
         {
           slot: 0,
+          id: "tip-jar",
           name: "Tip Jar",
           rarity: "rare",
           description: "A checkout pays 10% of the gold you hold, up to 30 more.",
           level: null,
           traits: [GOLD],
+          raise: null,
           sell: { text: "Pawn", gold: 27, label: "Pawn Tip Jar for 27 gold" },
+          sellSure: {
+            text: "Sure?",
+            gold: 27,
+            label: "Press again to pawn Tip Jar for 27 gold",
+          },
         },
         {
           slot: 1,
+          id: "pint-money",
           name: "Pint Money",
           rarity: "common",
           description: "Every double and bull you hit pays 5 more gold.",
           level: "Level 2 of 3",
           traits: [GOLD, { id: "double", name: "Double Act" }],
+          raise: {
+            text: "Raise",
+            gold: 35,
+            label: "Raise Pint Money to level 3 for 35 gold",
+            enabled: true,
+            next: {
+              level: "Level 3 of 3",
+              description: "Every double and bull you hit pays 8 more gold.",
+            },
+          },
           sell: { text: "Pawn", gold: 25, label: "Pawn Pint Money for 25 gold" },
+          sellSure: {
+            text: "Sure?",
+            gold: 25,
+            label: "Press again to pawn Pint Money for 25 gold",
+          },
         },
       ],
       free: 1,
@@ -1151,7 +1181,32 @@ describe("the HUD in a run", () => {
     });
   });
 
-  it("offers the next level of an upgrade the player has as a raise", () => {
+  it("keeps the button of an upgrade that can't be raised, and says why", () => {
+    const [, pint] = shop.view.owned;
+    if (pint?.raise == null) throw new Error("there is nothing to raise");
+    const raiseOf = (changed: Partial<typeof pint>) => {
+      const view = { ...shop.view, owned: [{ ...pint, ...changed }] };
+      const { screen } = hudModel(over, run({ screen: "shop", shop: { ...shop, view } }));
+      return screen?.kind === "shop" ? screen.owned[0]?.raise : undefined;
+    };
+    // What the next level does is still there to read.
+    expect(raiseOf({ raise: { ...pint.raise, blocked: "gold" } })).toEqual({
+      text: "Too dear",
+      gold: 35,
+      label: "Raising Pint Money to level 3 costs 35 gold, which is too dear",
+      enabled: false,
+      next: { level: "Level 3 of 3", description: pint.raise.description },
+    });
+    expect(raiseOf({ level: 3, raise: null })).toEqual({
+      text: "Top level",
+      gold: null,
+      label: "Pint Money is at its top level",
+      enabled: false,
+      next: null,
+    });
+  });
+
+  it("offers the next level of an upgrade the player has as a raise, on a counter from before", () => {
     const raise: HudShopInput = {
       ...shop,
       view: {

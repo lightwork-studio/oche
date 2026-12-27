@@ -1433,12 +1433,17 @@
   outline-offset: calc(-2 * var(--u));
 }
 
-/* The name shares its line with the sell button, which is on the right of the row. */
+/* The name and the level share their line with the sell button, which is on the right of the row. The level goes
+   under a long name. */
 .hud-owned-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: center;
+  column-gap: calc(8 * var(--u));
   min-height: calc(29 * var(--u));
-  padding-right: calc(100 * var(--u));
+  /* As wide as the button gets, with three digits on it. */
+  padding-right: calc(114 * var(--u));
 }
 
 .hud-owned-level {
@@ -1467,7 +1472,37 @@
 }
 
 .hud-owned .hud-traits {
+  align-items: center;
   margin-top: calc(2 * var(--u));
+}
+
+/* What an upgrade does now and what it does at its next level, one over the other. The next level shows while the
+   player is at the button that raises it, and the row keeps its height. */
+.hud-owned-now-next {
+  display: grid;
+}
+
+.hud-owned-now-next > * {
+  grid-area: 1 / 1;
+  align-self: start;
+}
+
+.hud-owned-next,
+.hud-owned:has(.hud-owned-raise:is(:hover, :focus)) .hud-owned-now-next:has(.hud-owned-next) > * {
+  visibility: hidden;
+}
+
+.hud-owned:has(.hud-owned-raise:is(:hover, :focus)) .hud-owned-now-next > .hud-owned-next {
+  visibility: visible;
+  color: var(--kit-gold);
+}
+
+/* Raise is on the left under the text, and Pawn on the right over it: a slip from one never hits the other. */
+.hud-shop .hud-owned-raise {
+  margin-top: 0;
+  padding: var(--kit-space-1) calc(10 * var(--u));
+  font-size: var(--kit-text-xs);
+  letter-spacing: 0.06em;
 }
 
 .hud-shop .hud-owned-sell {

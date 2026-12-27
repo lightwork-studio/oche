@@ -309,19 +309,22 @@ function climb(seed: string, start: NewRun | undefined, out: OldSave[], how: Cli
   }
 }
 
-/** Buys, sells and rerolls at random. Says whether anything changed. */
+/** Buys, raises, sells and rerolls at random. Says whether anything changed. */
 function shopAround(session: RunSession, rng: Rng): boolean {
   let changed = false;
   for (let i = 0; i < 8; i++) {
     const luck = rng.next();
+    const held = session.run.upgrades;
     const { ok } = session.shop(
-      luck < 0.6
-        ? { type: "buy", item: { offer: rng.int(0, 2) } }
-        : luck < 0.7
-          ? { type: "buy", item: { staple: luck < 0.65 ? "fresh-flights" : "bar-towel" } }
-          : luck < 0.85 || session.run.upgrades.length < 3
-            ? { type: "reroll" }
-            : { type: "sell", slot: rng.int(0, session.run.upgrades.length - 1) },
+      luck < 0.2 && held.length > 0
+        ? { type: "raise", id: held[rng.int(0, held.length - 1)] ?? "" }
+        : luck < 0.6
+          ? { type: "buy", item: { offer: rng.int(0, 2) } }
+          : luck < 0.7
+            ? { type: "buy", item: { staple: luck < 0.65 ? "fresh-flights" : "bar-towel" } }
+            : luck < 0.85 || held.length < 3
+              ? { type: "reroll" }
+              : { type: "sell", slot: rng.int(0, held.length - 1) },
     );
     changed ||= ok;
   }
@@ -334,10 +337,12 @@ function shopFor(session: RunSession, missing: ReadonlySet<string> = new Set()):
   for (let i = 0; i < 12; i++) {
     const { upgrades, shop } = session.run;
     const levels: Readonly<Record<string, number>> = session.run.levels ?? {};
-    const wants = (id: string | null): boolean =>
-      id !== null &&
-      (missing.has(id) || (upgrades.includes(id) && missing.has(`level ${(levels[id] ?? 1) + 1}`)));
-    const offer = shop?.offers.findIndex(wants) ?? -1;
+    const raise = upgrades.find((id) => missing.has(`level ${(levels[id] ?? 1) + 1}`));
+    if (raise !== undefined && session.shop({ type: "raise", id: raise }).ok) {
+      changed = true;
+      continue;
+    }
+    const offer = shop?.offers.findIndex((id) => id !== null && missing.has(id)) ?? -1;
     if (offer === -1) {
       if (missing.size === 0 || !session.shop({ type: "reroll" }).ok) return changed;
     } else if (!session.shop({ type: "buy", item: { offer } }).ok) {

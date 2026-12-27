@@ -28,6 +28,14 @@ async function open(page: Page, scenario: string): Promise<void> {
   await advance(page, GUARD_MS);
 }
 
+/** Pawns the first upgrade, which asks first. */
+async function pawnFirst(page: Page): Promise<void> {
+  await clickSlowly(page, page.getByTestId("shop-sell-0"));
+  // Longer than the system takes two clicks for one.
+  await page.waitForTimeout(600);
+  await clickSlowly(page, page.getByTestId("shop-sell-0"));
+}
+
 const upgrades = async (page: Page) => (await readState(page)).run?.upgrades ?? [];
 
 /** Presses Enter and expects the shop to be left with `kept`. */
@@ -68,7 +76,7 @@ test.describe("Enter after a click with the mouse", () => {
     await look(page);
     const first = await upgrades(page);
     expect(await focused(page)).toMatch(/^shop-/);
-    await clickSlowly(page, page.getByRole("button", { name: /^Pawn / }).first());
+    await pawnFirst(page);
     const kept = await upgrades(page);
     expect(kept).toHaveLength(first.length - 1);
     expect(await focused(page)).toBeNull();
@@ -82,7 +90,7 @@ test.describe("Enter after a click with the mouse", () => {
 
   test("leaves the shop, and sells nothing more", async ({ page }) => {
     await open(page, "run-shop-full");
-    await clickSlowly(page, page.getByRole("button", { name: /^Pawn / }).first());
+    await pawnFirst(page);
     const kept = await upgrades(page);
     expect(kept).toHaveLength(3);
     await leavesTheShop(page, kept);

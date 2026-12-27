@@ -2,9 +2,17 @@ import type { ShopAction } from "../core/run/shop";
 import { type Control, isKey, keyLabel, pickOf } from "../platform/bindings";
 import type { MenuPress } from "../platform/controls";
 import { count } from "./count";
-import { createDoublePress } from "./double-press";
+import { type Click, createDoublePress } from "./double-press";
 import type { FocusLayer } from "./focus";
-import type { HudOwned, HudPrice, HudSet, HudShop, HudShopCard, HudTrait } from "./hud-model";
+import type {
+  HudOwned,
+  HudPrice,
+  HudRaise,
+  HudSet,
+  HudShop,
+  HudShopCard,
+  HudTrait,
+} from "./hud-model";
 import { createSkip } from "./lesson-panel";
 import { traitIcon } from "./trait-icons";
 
@@ -16,8 +24,9 @@ import { traitIcon } from "./trait-icons";
  * - The counter: one card per offer, with its rarity, name, level, what it does, its set traits and
  *   a buy button with its price. A sold offer leaves an empty card.
  * - The staples, which never sell out, as smaller cards.
- * - The player's upgrades, one row per slot, each with its level and traits and a sell button that
- *   shows the gold it gives back, then the free slots.
+ * - The player's upgrades, one row per slot, each with its level and traits, a button that raises it to
+ *   the next level for its price, and, well apart from that, one that pawns it for the gold it shows; then the
+ *   free slots. While the pointer or the focus is on Raise, the row says what the next level does.
  * - Beside all that, or below in a portrait window, the sets: for every trait how many the player has, and
  *   its bonuses, those in force lit.
  * - Under the sets, Reroll with its price, and Continue to the next leg.
@@ -33,10 +42,19 @@ import { traitIcon } from "./trait-icons";
  * and a shop with more is bought from with the mouse or Tab past the ninth. A button clicked with
  * the mouse gives the focus back, so Enter after a click on Reroll continues rather than rerolling
  * again; a button reached with Tab keeps it, and Enter presses it. While `blocked` says so (the
- * settings are open over the shop), the shop's keys do nothing. The second press of a double click doesn't
- * buy, sell or reroll once more, nor does that of a key or a gamepad's button (`double-press.ts`). On a
- * focused button it does nothing at all, since the focus may be on another one by then: what was bought can be
- * sold out. Once the player has moved the focus themselves, a press is one they mean. A press on the shop never reaches
+ * settings are open over the shop), the shop's keys do nothing.
+ *
+ * **Presses by accident.** The second press of a double click doesn't buy, pawn or reroll once more, nor does
+ * that of a key or a gamepad's button (`double-press.ts`). A press can move what is under the pointer: a card
+ * gets smaller as it is sold, and the rows move up when one is pawned. So however often the player clicks at one
+ * place without a stop, only what they clicked first can happen. On a focused button a second press does nothing
+ * at all, since the focus may be on another one by then: what was bought can be sold out. Once the player has
+ * moved the focus themselves, a press is one they mean. Only Raise hears every press, for as many levels of its
+ * own upgrade, and it stays where it is at the top level and when the gold is gone, so no press meant for it
+ * reaches Pawn. Pawning, which can't be taken back, asks first: the button turns red and says so, and forgets it
+ * once the player goes elsewhere.
+ *
+ * A press on the shop never reaches
  * the game, so a click never throws a dart. Leaving the shop takes the focus off its buttons, so
  * Space steadies the breath again rather than pressing one.
  */
@@ -98,11 +116,11 @@ export function createShopPanel(
   sets.setAttribute("aria-label", "Sets");
 
   const foot = el("div", "hud-shop-foot");
-  const reroll = button("hud-action hud-action-quiet", "shop-reroll", (clicks) =>
-    act({ type: "reroll" }, clicks),
+  const reroll = button("hud-action hud-action-quiet", "shop-reroll", (press) =>
+    act({ type: "reroll" }, press),
   );
-  const leave = button("hud-action", "shop-continue", (clicks) => {
-    if (clicks === 0 && pressed.againOnFocus("onward")) return;
+  const leave = button("hud-action", "shop-continue", (press) => {
+    if (press === "focus" ? pressed.againOnFocus("onward") : pressed.again("onward", press)) return;
     // Either the shop is left now, or it didn't hear this yet.
     pressed.forget();
     leaveShop();
@@ -129,11 +147,24 @@ export function createShopPanel(
   parent.append(box);
 
   const pressed = createDoublePress(() => performance.now());
-  /** Does what a key, a button of the gamepad or a click asks for. `clicks` is 0 for a focused button's press. */
-  const act = (action: ShopAction, clicks?: number): void => {
-    const what = JSON.stringify(action);
-    const second = clicks === 0 ? pressed.againOnFocus(what) : pressed.again(what, clicks);
-    if (!second && !options.onShop(action)) pressed.forget();
+  const isSecond = (what: string, press?: Press): boolean =>
+    press === "focus" ? pressed.againOnFocus(what) : pressed.again(what, press);
+  /** Does what a press asks for: of a button, or without one of a key of the thing's own. */
+  const act = (action: ShopAction, press?: Press, what = JSON.stringify(action)): void => {
+    const ignored =
+      action.type === "raise" && press !== undefined
+        ? pressed.strays(what, press)
+        : isSecond(what, press);
+    if (ignored) return;
+    unask();
+    if (!options.onShop(action)) pressed.forget();
+  };
+  /** Puts the Pawn button that asks whether the player is sure back to how it was. */
+  let unask = (): void => {};
+  /** The player has moved on, so the next press is one they mean, on whatever it is. */
+  const moved = (): void => {
+    pressed.forget();
+    unask();
   };
 
   let current: HudShop | null = null;
@@ -181,7 +212,7 @@ export function createShopPanel(
   box.addEventListener("pointerdown", (e) => e.stopPropagation());
   const onKey = (e: KeyboardEvent): void => {
     const shop = current;
-    if (e.key === "Tab") pressed.forget();
+    if (e.key === "Tab") moved();
     if (shop === null || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
     if (options.blocked?.() === true) return;
     if (isKey(e, "reroll")) {
@@ -218,6 +249,7 @@ export function createShopPanel(
       const key = JSON.stringify(model);
       if (key === last) return;
       last = key;
+      unask = () => {};
       title.textContent = model.title;
       line.textContent = model.line;
       tip.hidden = model.tip === null;
@@ -248,7 +280,7 @@ export function createShopPanel(
       shown: () => current !== null,
       press(press) {
         // The arrows and the stick come by here before they move the focus.
-        if (MOVES.has(press)) pressed.forget();
+        if (MOVES.has(press)) moved();
         if (press === "reroll") act({ type: "reroll" });
         else if (press === "onward") leaveShop();
         else return false;
@@ -277,8 +309,8 @@ export function createShopPanel(
     const top = el("div", "hud-offer-top");
     top.append(text(el("span", "hud-offer-rarity"), c.rarityLabel));
     if (NUMBER_KEY.test(c.key)) top.append(keyCap(c.key));
-    const buy = button("hud-action hud-offer-buy", `shop-buy-${c.key}`, (clicks) =>
-      act({ type: "buy", item: c.item }, clicks),
+    const buy = button("hud-action hud-offer-buy", `shop-buy-${c.key}`, (press) =>
+      act({ type: "buy", item: c.item }, press),
     );
     fill(buy, c.action);
     buy.disabled = c.state !== "buy";
@@ -296,24 +328,77 @@ export function createShopPanel(
     const row = el("li", "hud-owned", `shop-owned-${o.slot}`);
     row.dataset.rarity = o.rarity;
     const about = el("div", "hud-owned-about");
-    // The row has room for two lines of it, so the full text shows on hover.
+    // The row has room for a few lines of it, so the full text shows on hover.
     about.title = `${o.name}: ${o.description}`;
     const line = el("div", "hud-owned-line");
     line.append(text(el("span", "hud-owned-name"), o.name));
-    about.append(line, text(el("div", "hud-owned-text"), o.description));
-    if (o.level !== null || o.traits.length > 0) {
+    if (o.level !== null) {
+      const levels = el("span", "hud-owned-now-next");
+      levels.append(text(el("span", "hud-owned-level"), o.level));
+      if (o.raise?.next != null) {
+        levels.append(text(el("span", "hud-owned-level hud-owned-next"), o.raise.next.level));
+      }
+      line.append(levels);
+    }
+    // What it does now and what the next level does are in one place, so the row keeps its height.
+    const texts = el("div", "hud-owned-now-next");
+    texts.append(text(el("div", "hud-owned-text"), o.description));
+    about.append(line, texts);
+    if (o.raise !== null || o.traits.length > 0) {
       const tags = traitTags(o.traits);
-      if (o.level !== null) tags.prepend(text(el("span", "hud-owned-level"), o.level));
+      if (o.raise !== null) tags.prepend(raiseButton(o, o.raise, texts));
       about.append(tags);
     }
-    const sell = button(
-      "hud-action hud-action-quiet hud-owned-sell",
-      `shop-sell-${o.slot}`,
-      (clicks) => act({ type: "sell", slot: o.slot }, clicks),
-    );
-    fill(sell, o.sell);
-    row.append(about, sell);
+    row.append(about, sellButton(o));
     return row;
+  }
+
+  /** The button that raises `o`. Off, it still takes the focus, so that doesn't go to Pawn. */
+  function raiseButton(o: HudOwned, raise: HudRaise, texts: HTMLElement): HTMLElement {
+    const b = button("hud-action hud-owned-raise", `shop-raise-${o.slot}`, (press) => {
+      if (raise.enabled) act({ type: "raise", id: o.id }, press);
+    });
+    fill(b, raise);
+    if (!raise.enabled) b.setAttribute("aria-disabled", "true");
+    if (raise.next === null) {
+      b.dataset.top = "";
+      return b;
+    }
+    const next = text(el("div", "hud-owned-text hud-owned-next"), raise.next.description);
+    next.id = `shop-next-${o.slot}`;
+    b.setAttribute("aria-describedby", next.id);
+    texts.append(next);
+    return b;
+  }
+
+  /** The button that pawns `o`, once it is pressed again. */
+  function sellButton(o: HudOwned): HTMLElement {
+    const quiet = "hud-action hud-action-quiet hud-owned-sell";
+    const action: ShopAction = { type: "sell", slot: o.slot };
+    // Another upgrade can be in the slot by the next press.
+    const what = `sell ${o.slot} ${o.id}`;
+    const sell = button(quiet, `shop-sell-${o.slot}`, (press) => {
+      if (sell.dataset.sure !== undefined) {
+        act(action, press, what);
+        return;
+      }
+      if (isSecond(what, press)) return;
+      unask();
+      sell.dataset.sure = "";
+      sell.className = "hud-action hud-action-danger hud-owned-sell";
+      fill(sell, o.sellSure);
+      unask = () => {
+        unask = () => {};
+        delete sell.dataset.sure;
+        sell.className = quiet;
+        fill(sell, o.sell);
+      };
+    });
+    fill(sell, o.sell);
+    sell.addEventListener("pointerleave", () => {
+      if (sell.dataset.sure !== undefined) unask();
+    });
+    return sell;
   }
 }
 
@@ -395,21 +480,24 @@ function keyCap(key: string): HTMLElement {
   return cap;
 }
 
+/** How a button was pressed: with a click of the mouse, or as it had the focus. */
+type Press = Click | "focus";
+
 /**
  * A button that takes the mouse, without the press reaching the game. A click with the mouse
  * (`detail` counts its clicks; a press from the keyboard has 0) gives the focus back, so the shop's
- * Enter continues after it. `onClick` is told that count.
+ * Enter continues after it. `onPress` is told which it was.
  */
 function button(
   className: string,
   testId: string,
-  onClick: (clicks: number) => void,
+  onPress: (press: Press) => void,
 ): HTMLButtonElement {
   const b = el("button", className, testId);
   b.type = "button";
   b.addEventListener("click", (e) => {
     if (e.detail > 0) b.blur();
-    onClick(e.detail);
+    onPress(e.detail > 0 ? { count: e.detail, x: e.clientX, y: e.clientY } : "focus");
   });
   b.addEventListener("pointerdown", (e) => e.stopPropagation());
   return b;

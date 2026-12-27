@@ -480,6 +480,15 @@
   padding-bottom: calc(7 * var(--u));
 }
 
+/* The room for the Pawn button beside an upgrade's name. */
+[data-text-size="large"] .hud-owned-line {
+  padding-right: calc(125 * var(--u));
+}
+
+[data-text-size="largest"] .hud-owned-line {
+  padding-right: calc(135 * var(--u));
+}
+
 /* What an upgrade does takes the lines it needs. */
 :is([data-text-size="large"], [data-text-size="largest"]) .hud-owned-text {
   -webkit-line-clamp: 6;
@@ -569,10 +578,6 @@
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-foot {
     margin-right: calc(44 * var(--u));
-  }
-
-  :is([data-text-size="large"], [data-text-size="largest"]) .hud-owned-line {
-    padding-right: calc(124 * var(--u));
   }
 }
 

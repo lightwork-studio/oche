@@ -301,9 +301,12 @@ The body, the numbers and the room fit the larger of the two, so nothing else mo
 
 **Upgrades, levels and sets.** The upgrades are data (`src/core/content/upgrades.ts`): an effect
 factory, its numbers, a rarity, one or two set traits and, for a few, the numbers of the higher
-levels. The shop sells the next level of an upgrade the player has like any other offer. It needs no
-slot, each level costs half the first price more than the one before, and pawning pays half of
-everything paid. The run keeps only the levels above the first (`RunState.levels`). The traits and
+levels. An upgrade with levels is raised in the dart case, at any visit to the shop and as often as the
+gold lasts. A level needs no slot, each one costs half the first price more than the one before, and pawning
+pays half of everything paid. The counter has only what the player doesn't own. A counter saved before that
+rule (M7.T6) can still have the next level of an owned upgrade: it is sold as it is there, and raising it in
+the case takes it off the counter, so no save needed a new version for it. The run keeps only the levels
+above the first (`RunState.levels`). The traits and
 their bonuses are in `src/core/content/traits.ts`, and `src/core/run/sets.ts` works out which are in
 force from the upgrades owned. A bonus is an effect in the same pipeline, in its place by priority,
 but without a state slot, so no save holds it and changing one never breaks a leg in play. A bonus that

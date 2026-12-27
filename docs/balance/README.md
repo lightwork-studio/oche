@@ -118,9 +118,9 @@ every time it costs too much: 22.3%. The bot the targets are measured with picks
 
 **Gold has something to buy to the end.** Skill 5 holds about 267 gold before the last leg and spends about
 120 a visit all the way. Income wasn't cut to get there: a legendary costs 120, and an upgrade that is
-held comes round five times as often for its next level. With M7's upgrades in the pool it is ten times, and
-what goes with a set the player has begun comes round four times as often, so that neither levels nor sets got
-rarer.
+held came round five times as often for its next level, ten times with M7's upgrades in the pool. Since M7.T6
+the next level is always for sale in the dart case instead. What goes with a set the player has begun comes
+round four times as often, so that M7's upgrades didn't make sets rarer.
 
 ## What rests on a guess
 

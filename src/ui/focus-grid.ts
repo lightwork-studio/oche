@@ -6,7 +6,8 @@
  * - **Left and right** go along the row. At its end they go on to the next row, as reading does, and from
  *   the last control round to the first.
  * - **Up and down** go to the nearest row that way, and in it to the control nearest across. From the last
- *   row they go round to the first.
+ *   row they go round to the first. In a list they go through all of it before they leave it: its next row can
+ *   be scrolled out of sight, behind what stands under the list.
  *
  * What is scrolled out of sight in a list lies behind what stands under the list, but not beside it: only what
  * is on show of a list is in a row with controls outside it.
@@ -50,8 +51,9 @@ export function nextInGrid(boxes: readonly Place[], from: number, to: Direction)
     ACROSS * gap(box.left, box.right, start.left, start.right) +
     Math.abs(midX(box) - midX(start)) / 100;
   if (ahead.length > 0) {
+    const inList = ahead.filter(({ box }) => start.list !== undefined && box.list === start.list);
     return nearest(
-      ahead,
+      inList.length > 0 ? inList : ahead,
       ({ box }) => gap(box.top, box.bottom, start.top, start.bottom) + across(box),
     );
   }

@@ -1,6 +1,7 @@
 # The bigger case (M7.T6): plan
 
-A plan, not built yet. Each PR below moves its rules into [plan.md](plan.md), and the last one deletes this file.
+A plan. Raising in the case is built (PR 1), the rest isn't yet. Each PR below moves its rules into
+[plan.md](plan.md), and the last one deletes this file.
 
 ## What is wrong today
 
@@ -12,8 +13,8 @@ level turns up on the counter. And after a lost leg the player replays the same 
 
 1. **Two more slots.** At the end of the case is a place that says "One more slot" and its price: 100 gold for the
    first, 200 for the second. They stay for the run.
-2. **Raise in the case.** Every upgrade in the case that has a level left has a Raise button beside Pawn, at the price
-   it has today. The counter only shows things the player doesn't have.
+2. **Raise in the case.** Every upgrade in the case that has a level left has a Raise button, at the price
+   it had on the counter. The counter only shows things the player doesn't have.
 3. **A shop before a lost leg is played again.** The player keeps the gold their darts earned in the lost leg and
    gets a new counter.
 
@@ -24,10 +25,8 @@ level turns up on the counter. And after a lost leg the player replays the same 
 | Slot prices | 100 and 200 | At 80 and 160 skill 5 wins 38% of its Thursdays, over the target of 25% to 35%. At 100 and 200 it is 35%, and the second slot is a choice: 68% of the runs buy it, not 85% |
 | Who can buy them | Every style, two each. The All-Weathers go from three to five | One rule for all, and the small tin stays the smallest |
 | Selling a slot | No | Nothing to gain but a mistake |
-| Price of a raise | As today: 1.5 and 2 times the first price. Pawning still pays half of everything | The player knows it, and raising alone moves the win rate little (19% to 24%) |
-| How often | Any number of raises and both slots in one visit | Gold is the limit. No rule to learn |
-| The counter and what is owned | Owned upgrades aren't rolled any more, so `ownedWeight` goes | A place on the counter for something the case sells anyway is wasted |
-| A counter in an old save that has an owned upgrade | It can still be bought there. Raising it in the case empties that place | Old saves load as they are, without a migration for it |
+| Price of a raise | As before: 1.5 and 2 times the first price. Pawning still pays half of everything | The player knows it, and raising alone moves the win rate little (19% to 24%) |
+| How often | Both slots in one visit, like any number of raises | Gold is the limit. No rule to learn |
 | Upgrades without levels | Stay so: the eight legendaries, House Rules, Last Gasp, All on Red, twelve that pay gold, and the staples | A rule has no number to raise. Levels for the gold ones would pay for themselves. New levels are content and belong to M7.T10 if gold is still left over |
 | What a lost leg pays | The gold of its darts, about 50. No run score, no card, no purse, and nothing for the later wage | Without it the shop would often have nothing to sell for the gold left (45). Losing on purpose never pays: a win brings the same gold, the card's on top and the same shop, and costs no spare leg |
 | Its counter | A new roll from a stream of its own, and rerolls start at 5 again | The counter the player has just turned down is no help |
@@ -64,14 +63,13 @@ It counts from the next leg on, and so in the replay. A leg in play never change
 
 ## Screens
 
-- **Shop.** The case shows up to six rows in two columns, each with Raise (brass, or "Too dear") and Pawn. While Raise
-  has the focus or the mouse, the row shows what the next level says. The last place is the slot for sale. It has to fit
+- **Shop.** The case shows up to six rows in two columns. The last place is the slot for sale. It has to fit
   1280x720 without scrolling, and be checked in every text size, in tall windows, and with keys and gamepad. No new
   keys: the numbers stay with the counter.
 - **Shop after a loss.** The line says "Leg 5 of 13 again, against Wick. 1 spare leg left."
 - **Result card of a covered loss.** It names the gold the player keeps.
 - **Style cards.** The All-Weathers lose the line "No full sets of 4".
-- **First shop and lesson.** The tip names raising. The lesson sells no slots.
+- **Lesson.** It sells no slots.
 
 ## Simulator
 
@@ -103,7 +101,7 @@ numbers set the direction and not the last word.
   files, and that a build of version 16 leaves a version 17 file alone: the run, its backup and the daily run. The ends
   of old saves in which a covered leg is lost move by that leg's gold, with the reason written down.
 - If `main` has taken version 17 by then, it is the next free one.
-- The daily run's edition rises, since the counter rolls differently.
+- The daily run's edition has risen with PR 1, once for all of this.
 
 ## Pull requests
 

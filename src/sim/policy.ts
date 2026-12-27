@@ -42,8 +42,8 @@
  * upgrade gets bought often enough to measure. On top, an upgrade is worth more with others of its
  * set traits: `SET_VALUES` for each trait, times the skill's `setSense`. The next level of an upgrade
  * it holds is rated `LEVEL_SHARE` of the upgrade itself. It then repeats, until nothing changes:
- * 1. With a slot free, buy the best-rated thing it can afford (an offer or a staple) rated at least
- *    `minValue`.
+ * 1. With a slot free, buy the best-rated thing it can afford (an offer, a staple or a level) rated at
+ *    least `minValue`.
  * 2. With every slot taken, and `sells` on, sell the worst-rated upgrade it holds for a new offer
  *    rated at least `sellMargin` higher that the refund makes affordable. Otherwise buy the
  *    best-rated level it can afford rated at least `minValue`, which needs no slot.
@@ -51,7 +51,7 @@
  *    after paying: at most `maxRerolls` times a visit, and past that as long as one costs no more than
  *    `rerollShare` of the gold it holds. A player with hundreds of gold and nothing to buy looks at more
  *    counters than one with fifty. Worth coming back for is an offer rated at least `rerollBelow` that
- *    fits: a slot is free, it raises an upgrade it holds, or it is worth a swap.
+ *    fits: a slot is free, or it is worth a swap. A level in the dart case is there at every visit.
  *
  * **The card.** On a leg with two opponent cards, the bot picks the riskier card with
  * `riskierChance`, drawn from its own stream. It is random on purpose, so both cards are played

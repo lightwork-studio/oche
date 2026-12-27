@@ -181,7 +181,7 @@ export function playRun(
 function toNextLeg({ straight, both }: Twins, luck: Rng): void {
   if (straight.run.shop !== null) {
     for (let i = 0; i < 6; i++) {
-      const action = browse(luck);
+      const action = browse(luck, straight.run.upgrades);
       both((s) => s.shop(action));
     }
     both((s) => s.leaveShop());
@@ -198,13 +198,16 @@ function toNextLeg({ straight, both }: Twins, luck: Rng): void {
   });
 }
 
-/** Something to do in the shop: buy, sell or reroll, whether it can be done or not. */
-function browse(luck: Rng): Parameters<RunSession["shop"]>[0] {
+/** Something to do in the shop: buy, raise, sell or reroll, whether it can be done or not. */
+function browse(luck: Rng, upgrades: readonly string[]): Parameters<RunSession["shop"]>[0] {
   const roll = luck.next();
   if (roll < 0.6) return { type: "buy", item: { offer: luck.int(0, 2) } };
   if (roll < 0.7) return { type: "buy", item: { staple: "fresh-flights" } };
   if (roll < 0.85) return { type: "reroll" };
-  return { type: "sell", slot: 0 };
+  const first = upgrades[0];
+  return roll < 0.92 && first !== undefined
+    ? { type: "raise", id: first }
+    : { type: "sell", slot: 0 };
 }
 
 /** What the player is shown of the leg that isn't in the save as it is. */

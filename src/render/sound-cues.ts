@@ -160,7 +160,8 @@ const NO: readonly ShopRefusal[] = ["gold", "slots", "rerolls"];
 
 /** What the shop's answer to an action sounds like, or null when nothing needs saying. */
 export function shopCue(action: ShopAction, result: ShopResult): SoundCue | null {
-  if (result.ok) return { name: action.type };
+  // A level is paid for like anything else.
+  if (result.ok) return { name: action.type === "raise" ? "buy" : action.type };
   // The other refusals are for buttons that aren't on show, or a press too soon.
   return NO.includes(result.reason) ? { name: "no-money" } : null;
 }

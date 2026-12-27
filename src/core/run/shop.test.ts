@@ -81,7 +81,6 @@ const LEVELLED: ContentRegistry = loadContent(
 const TABLE: ShopTable = {
   offers: 3,
   weights: { common: 50, uncommon: 30, rare: 15, legendary: 5 },
-  ownedWeight: 3,
   setWeight: 3,
   prices: { common: 20, uncommon: 30, rare: 50, legendary: 80 },
   levelStep: 0.5,
@@ -457,28 +456,68 @@ describe("levels", () => {
     return { ...result.run, shop: run.shop };
   };
 
-  it("raises an owned upgrade a level each time it is bought, in the slot it has, for more each time", () => {
+  const raise = (run: RunState, id = "grower"): ShopResult =>
+    shopAct(run, { type: "raise", id }, LEVELLED, TABLE);
+  const raised = (run: RunState, id?: string): RunState => {
+    const result = raise(run, id);
+    if (!result.ok) throw new Error(`refused: ${result.reason}`);
+    return result.run;
+  };
+
+  it("raises an owned upgrade in the slot it has, as often as the player can pay, for more each time", () => {
     const first = bought(shopWith(200, ["staple-a"]));
     expect(first).toMatchObject({ gold: 170, upgrades: ["staple-a", "grower"], levels: {} });
     // 30, then half of 30 more for each level: 45 and 60.
-    const second = bought(first);
+    const second = raised(first);
     expect(second).toMatchObject({ gold: 125, upgrades: first.upgrades, levels: { grower: 2 } });
-    const third = bought(second);
+    const third = raised(second);
     expect(third).toMatchObject({ gold: 65, upgrades: first.upgrades, levels: { grower: 3 } });
-    // At its top level it can't be bought again.
-    expect(buy(third)).toEqual(refused("owned"));
-    // An upgrade without levels can't be bought twice.
-    const rare = { ...shopWith(200, ["rare-a"]) };
-    expect(buy(rare, 1)).toEqual(refused("owned"));
+    // It takes nothing else from the shop.
+    expect(third.shop?.rerolls).toBe(0);
+    expect(third.shop?.offers.slice(1)).toEqual(first.shop?.offers.slice(1));
+    expect(raise(third)).toEqual(refused("owned"));
   });
 
-  it("sells a level with every slot taken, because it needs none, but never without the gold", () => {
+  it("raises with every slot taken, because it needs none, but never without the gold", () => {
     const full = shopWith(45, ["staple-a", "grower", "staple-b"]);
     expect(full.upgrades).toHaveLength(SLOTS);
     expect(buy(full, 1)).toEqual(refused("slots"));
-    expect(bought(full)).toMatchObject({ gold: 0, levels: { grower: 2 } });
-    expect(buy({ ...full, gold: 44 })).toEqual(refused("gold"));
-    expect(shopView(full, LEVELLED, TABLE)?.offers.map((o) => o?.blocked)).toEqual([
+    expect(raised(full)).toMatchObject({ gold: 0, levels: { grower: 2 } });
+    expect(raise({ ...full, gold: 44 })).toEqual(refused("gold"));
+  });
+
+  it("raises nothing that isn't owned or has no levels, and nothing with the shop shut", () => {
+    const run = shopWith(500, ["staple-a", "rare-a", "grower"]);
+    expect(raise(run, "common-a")).toEqual(refused("unknown"));
+    expect(raise(run, "nothing")).toEqual(refused("unknown"));
+    expect(raise(run, "rare-a")).toEqual(refused("owned"));
+    expect(raise(run, "staple-a")).toEqual(refused("owned"));
+    // Nor does a staple the content has given levels: its copies stack instead.
+    const table = { ...TABLE, staples: [{ id: "grower", price: 30 }] };
+    const staple = shopAct(run, { type: "raise", id: "grower" }, LEVELLED, table);
+    expect(staple).toEqual(refused("owned"));
+    const bare = { ...run, shop: { offers: [null], rerolls: 0 } };
+    expect(shopView(bare, LEVELLED, table)?.owned[2]?.raise).toBeNull();
+    expect(raise({ ...run, shop: null })).toEqual(refused("closed"));
+  });
+
+  it("still sells the next level from a counter rolled before levels were raised in the case", () => {
+    const old = shopWith(200, ["staple-a", "grower", "staple-b"], { grower: 2 });
+    expect(() => assertShopContent(old, LEVELLED, TABLE)).not.toThrow();
+    // Bought there, or raised in the case: the same, and it is off the counter.
+    const there = buy(old);
+    const inCase = raise(old);
+    expect(there).toEqual(inCase);
+    expect(there).toMatchObject({
+      ok: true,
+      run: { gold: 140, levels: { grower: 3 }, shop: { offers: [null, "rare-a", null] } },
+    });
+    if (!inCase.ok) throw new Error("refused");
+    expect(() => assertShopContent(inCase.run, LEVELLED, TABLE)).not.toThrow();
+    // An upgrade without levels can't be bought twice.
+    expect(buy(shopWith(200, ["rare-a"]), 1)).toEqual(refused("owned"));
+    // With the gold for it, a full case is no reason not to.
+    expect(shopView(old, LEVELLED, TABLE)?.offers.map((o) => o?.blocked)).toEqual([
       null,
       "slots",
       undefined,
@@ -505,35 +544,16 @@ describe("levels", () => {
     }
   });
 
-  it("rolls an owned upgrade while it has a level left, three times as likely, and never after", () => {
-    // Two uncommons: the one owned is picked `ownedWeight` in `ownedWeight + 1` times.
-    const only = {
-      ...TABLE,
-      offers: 1,
-      weights: { common: 0, uncommon: 1, rare: 0, legendary: 0 },
-    };
-    const share = (upgrades: string[], levels: Record<string, number>, table = only): number => {
-      const runs = 3000;
-      let n = 0;
-      for (let i = 0; i < runs; i++) {
-        const seed = `lvl${i}`;
-        const [id] = roll({ seed, leg: 1, upgrades, levels }, LEVELLED, table, 0);
-        if (id === "grower") n += 1;
-      }
-      return n / runs;
-    };
-    expect(Math.abs(share([], {}) - 1 / 2)).toBeLessThan(0.03);
-    expect(Math.abs(share(["grower"], {}) - 3 / 4)).toBeLessThan(0.03);
-    expect(Math.abs(share(["grower"], { grower: 2 }) - 3 / 4)).toBeLessThan(0.03);
-    expect(Math.abs(share(["grower"], {}, { ...only, ownedWeight: 1 }) - 1 / 2)).toBeLessThan(0.03);
-    expect(share(["grower"], { grower: 3 })).toBe(0);
-    // The odds of its rarity stay the same, and it is never on the counter twice.
+  it("never rolls an upgrade the player owns, at any level", () => {
     for (let i = 0; i < 200; i++) {
       const run = { seed: `once${i}`, leg: 1, upgrades: ["grower"], levels: {} };
       const offers = roll(run, LEVELLED, { ...TABLE, offers: 6 }, 0);
-      expect(new Set(offers).size).toBe(offers.length);
-      expect(offers).toContain("grower");
+      expect(offers).not.toContain("grower");
+      expect(offers).toHaveLength(5);
+      expect(new Set(offers).size).toBe(5);
     }
+    const pawned = { seed: "once", leg: 1, upgrades: [], levels: {} };
+    expect(roll(pawned, LEVELLED, { ...TABLE, offers: 6 }, 0)).toContain("grower");
   });
 
   it("plays an upgrade with the numbers of the level it has", () => {
@@ -563,7 +583,16 @@ describe("levels", () => {
       maxLevel: 3,
       refund: 37,
       description: "grower at level 2.",
+      raise: { level: 3, description: "grower at level 3.", price: 60, blocked: null },
     });
+    const owned = (gold: number, level: number) =>
+      shopView(
+        { ...shopWith(gold, ["grower"], { grower: level }), shop: { offers: [null], rerolls: 0 } },
+        LEVELLED,
+        TABLE,
+      )?.owned[0];
+    expect(owned(59, 2)?.raise).toMatchObject({ price: 60, blocked: "gold" });
+    expect(owned(500, 3)?.raise).toBeNull();
   });
 
   it("refuses a saved level the upgrade doesn't have, and an offer past its top", () => {
@@ -578,7 +607,7 @@ describe("levels", () => {
 });
 
 describe("what the counter can offer", () => {
-  it("is every upgrade but the staples, those at their top level and those never rolled", () => {
+  it("is every upgrade but the staples, those owned and those never rolled", () => {
     const ids = (run: Partial<Owned>, table = TABLE) =>
       offerPool(
         { upgrades: [], levels: {}, unlocked: allOf(LEVELLED), gear: PLAIN_GEAR, ...run },
@@ -588,9 +617,8 @@ describe("what the counter can offer", () => {
     const all = ["common-a", "common-b", "uncommon-a", "rare-a", "legendary-a", "grower"];
     expect(ids({})).toEqual(all);
     expect(ids({ upgrades: ["rare-a", "grower"], levels: { grower: 2 } })).toEqual(
-      all.filter((id) => id !== "rare-a"),
+      all.filter((id) => id !== "rare-a" && id !== "grower"),
     );
-    expect(ids({ upgrades: ["grower"], levels: { grower: 3 } })).not.toContain("grower");
     expect(ids({}, { ...TABLE, weights: { ...TABLE.weights, common: 0 } })).toEqual(all.slice(2));
   });
 
@@ -869,6 +897,7 @@ describe("the shop as the player sees it", () => {
           maxLevel: 1,
           traits: [],
           refund: 7,
+          raise: null,
         },
       ],
       sets: setProgress([], CONTENT, 3),

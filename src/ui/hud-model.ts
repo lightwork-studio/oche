@@ -8,7 +8,7 @@ import type { PlaySummary } from "../core/play/play";
 import type { Risk } from "../core/run/choice";
 import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
-import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
+import type { ShopBlock, ShopItem, ShopOfferView, ShopOwnedView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
 import type { LostPicture } from "../render/lost-picture";
 import { count } from "./count";
@@ -432,17 +432,30 @@ export interface HudShopCard {
   readonly action: HudPrice;
 }
 
-/** One of the player's upgrades, with its sell button. */
+/** The button that raises an upgrade in the dart case. It stays in its place when there is nothing to raise. */
+export interface HudRaise extends HudPrice {
+  /** Off when the player can't pay, and at the top level. */
+  readonly enabled: boolean;
+  /** What the next level is called and does, or null at the top one. */
+  readonly next: { readonly level: string; readonly description: string } | null;
+}
+
+/** One of the player's upgrades, with its buttons. */
 export interface HudOwned {
   readonly slot: number;
+  readonly id: string;
   readonly name: string;
   readonly rarity: Rarity;
   readonly description: string;
   /** Its level, `Level 2 of 3`, or null for an upgrade without levels. */
   readonly level: string | null;
   readonly traits: readonly HudTrait[];
+  /** The button for its next level, or null for an upgrade without levels. */
+  readonly raise: HudRaise | null;
   /** The sell button, with the gold it gives back. */
   readonly sell: HudPrice;
+  /** The sell button once it was pressed, which asks before it does it. */
+  readonly sellSure: HudPrice;
 }
 
 /** The open shop, with the leg it comes before. */
@@ -1052,7 +1065,37 @@ function levelLabel(level: number, maxLevel: number): string | null {
   return maxLevel > 1 ? `Level ${level} of ${maxLevel}` : null;
 }
 
-/** The button of an offer or a staple. An offer above level 1 raises the upgrade the player has. */
+/** The button for the next level of an upgrade in the case. */
+function raiseOf({ name, maxLevel, raise }: ShopOwnedView): HudRaise | null {
+  if (maxLevel === 1) return null;
+  if (raise === null) {
+    const label = `${name} is at its top level`;
+    return { text: "Top level", gold: null, label, enabled: false, next: null };
+  }
+  const { level, price: gold, description } = raise;
+  const costs = `${count(gold)} gold`;
+  const next = { level: levelLabel(level, maxLevel) ?? "", description };
+  return raise.blocked === null
+    ? {
+        text: "Raise",
+        gold,
+        label: `Raise ${name} to level ${level} for ${costs}`,
+        enabled: true,
+        next,
+      }
+    : {
+        text: "Too dear",
+        gold,
+        label: `Raising ${name} to level ${level} costs ${costs}, which is too dear`,
+        enabled: false,
+        next,
+      };
+}
+
+/**
+ * The button of an offer or a staple. An offer above level 1 raises the upgrade the player has: a counter saved
+ * before upgrades were raised in the case can have one.
+ */
 function buyAction(offer: ShopOfferView): HudPrice {
   const { name, level, price: gold } = offer;
   const costs = `${count(gold)} gold`;
@@ -1144,12 +1187,19 @@ export function shopOf(shop: HudShopInput, legs: number): HudShop {
     staples: view.staples.map((s) => card(s, { staple: s.id })),
     owned: view.owned.map((o, slot) => ({
       slot,
+      id: o.id,
       name: o.name,
       rarity: o.rarity,
       description: o.description,
       level: levelLabel(o.level, o.maxLevel),
       traits: o.traits,
+      raise: raiseOf(o),
       sell: { text: "Pawn", gold: o.refund, label: `Pawn ${o.name} for ${count(o.refund)} gold` },
+      sellSure: {
+        text: "Sure?",
+        gold: o.refund,
+        label: `Press again to pawn ${o.name} for ${count(o.refund)} gold`,
+      },
     })),
     free: Math.max(0, view.slots.total - view.slots.used),
     setsHint: `own ${countsInReach(view.sets).join(" or ")} of a kind`,

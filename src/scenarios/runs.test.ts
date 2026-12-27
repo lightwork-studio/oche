@@ -40,7 +40,7 @@ describe("the run-shop scenario", () => {
 });
 
 describe("the run-shop-full scenario", () => {
-  it("has a full case with a raised upgrade and two sets on the go, and levels on the counter", () => {
+  it("has a full case with a raised upgrade and two sets on the go, and gold for a level of each that has one", () => {
     const run = fullShopRun();
     expect(run).toMatchObject({ status: "playing", leg: 4, levels: { "wide-lane": 2 } });
     const view = shopView(run, GAME_CONTENT, SHOP);
@@ -51,10 +51,16 @@ describe("the run-shop-full scenario", () => {
       ["pint-money", 1],
       ["follow-your-nose", 1],
     ]);
-    expect(view?.offers.map((o) => o && [o.id, o.level, o.blocked])).toEqual([
-      ["pint-money", 2, null],
-      ["wide-lane", 3, null],
-      ["top-me-up", 1, "slots"],
+    expect(view?.owned.map((o) => o.raise && [o.raise.level, o.raise.blocked])).toEqual([
+      null,
+      [3, null],
+      [2, null],
+      [2, null],
+    ]);
+    expect(view?.offers.map((o) => o && [o.id, o.blocked])).toEqual([
+      ["chalked-fingers", "slots"],
+      ["fat-wire", "slots"],
+      ["top-me-up", "slots"],
     ]);
     expect(view?.sets.filter((s) => s.owned > 1).map((s) => [s.trait, s.owned])).toEqual([
       ["double", 2],
