@@ -3,6 +3,7 @@ import { bindingsRevision, type Control, isKey, keyLabel, padLabel } from "../..
 import type { ControlsView, MenuPress } from "../../platform/controls";
 import { onLeave } from "../../platform/leaving";
 import type { SettingsStore } from "../../platform/settings";
+import { FIXED_STEP_MS } from "../../render/loop";
 import { SCREEN_GUARD_MS } from "../../render/run-scene";
 import type { ListenPad } from "../binding-rows";
 import { promptsOf } from "../controls-model";
@@ -46,6 +47,8 @@ export interface Desk {
   /** Shows the controls of the device the player used last. Call it on every frame. */
   controls(view: ControlsView): void;
   press(press: MenuPress): void;
+  /** A new frame: the player has seen what the last one had. Call it before the frame's presses. */
+  seen(): void;
   /** Time goes by. */
   pass(dtMs: number): void;
   settingsOpen(): boolean;
@@ -103,6 +106,8 @@ const NAV: readonly { readonly page: Page; readonly name: string }[] = [
   { page: { kind: "history" }, name: "You" },
 ];
 
+/** For what has come up since the last frame. Its time only counts from the next one on (`seen`). */
+const UNSEEN = Number.NEGATIVE_INFINITY;
 /** What can have the focus on a page. */
 const CONTROLS = 'button, input, select, [tabindex="0"]';
 /** How far a press scrolls a page, as a share of what is in view. */
@@ -176,7 +181,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
         return moneyPage(hands, page);
     }
   };
-  /** How long what came up to be read has been on show. */
+  /** How long what came up to be read has been on show, or `UNSEEN`. */
   let upMs = SCREEN_GUARD_MS;
   const isUnread = (): boolean => upMs < SCREEN_GUARD_MS;
   /**
@@ -191,7 +196,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   /** Goes to a page to be read, which no press takes away again at once. */
   const bring = (page: Page): void => {
     go(page);
-    setUp(0);
+    setUp(UNSEEN);
   };
   // A press of the mouse, of a key or of the gamepad: they all end in a click. The bars stand where they
   // were, so a press on them is meant.
@@ -220,8 +225,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       unsaved = { career, fresh: over, from, ahead: kept.ahead === true };
     }
     if (kept.career === undefined) return true;
-    // Another window has the career. The player sees where it stands, and may have to choose.
+    // Another window has the career. The player sees where it stands, and may have to choose. A second press
+    // was meant for their own, and must not go on with this one.
     enter();
+    setUp(UNSEEN);
     if (kept.asks === true) askWhich(next);
     return false;
   };
@@ -389,9 +396,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     takeOn(mode: MatchMode) {
       if (career === null) return;
       const before = career;
-      // A match at the board already goes on there. It isn't taken on again.
+      // A match at the board already goes on there. It isn't taken on again, but another window may have
+      // played it since, which only a save finds out.
       const taken = mode !== "simulate" && career.match !== null;
-      if (!taken && !change((c) => api.takeOn(c, mode))) return;
+      if (taken ? !take(career, false) : !change((c) => api.takeOn(c, mode))) return;
       if (career.match !== null) options.onMatch?.(career);
       else arrive(before, true);
     },
@@ -513,7 +521,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     card.append(text(el("h2", "career-heading"), question.title), line(question.text), list, close);
     ask.replaceChildren(card);
     ask.hidden = false;
-    if (question.unasked === true) setUp(0);
+    if (question.unasked === true) setUp(UNSEEN);
     (list.querySelector<HTMLElement>("[data-picked=true]:not(:disabled)") ?? close).focus();
   };
   const closeQuestion = (): void => {
@@ -588,7 +596,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   };
   /** The key for the way on, in the office only: elsewhere it belongs to the page. */
   const onward = (): boolean => {
-    if (trail.length !== 1 || career === null) return false;
+    if (trail.length !== 1 || career === null || isUnread()) return false;
     hands.goOn();
     return true;
   };
@@ -700,6 +708,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
           ),
         ),
       );
+    },
+    seen() {
+      // The step under way may have begun before.
+      if (upMs === UNSEEN) setUp(-FIXED_STEP_MS);
     },
     pass(dtMs) {
       if (isUnread()) setUp(upMs + dtMs);

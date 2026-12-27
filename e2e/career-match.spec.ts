@@ -461,6 +461,39 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await expect(page.getByTestId("career-take-play")).toHaveText("Back to the board");
 });
 
+test("nobody throws on in a match left in the middle of a leg that has ended in another window", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const files = (now: "other" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  const back = page.getByTestId("career-take-play");
+  await open(page, "career-trouble");
+  await openCareer(page);
+  await files("");
+  await page.getByTestId("career-again").click();
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await back.click();
+  await settle(page);
+  await play(page, "dart");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  await expect(back).toHaveText("Back to the board");
+  await files("other");
+  await back.click();
+  await settle(page);
+  await expect(page.getByTestId("career-note")).toContainText("another window");
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await expect(page.getByTestId("scoreboard")).toHaveCount(0);
+});
+
 test("the career behind the game's title leaves the run, its save and its seeds alone", async ({
   page,
 }) => {

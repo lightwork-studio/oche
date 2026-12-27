@@ -298,6 +298,13 @@
   [data-text-size="largest"] .hud:has(> .hud-notice:not([hidden])) .hud-title-card {
     width: min(calc(400 * var(--u)), calc(100% - 116 * var(--u)));
   }
+
+  [data-text-size="largest"]
+    .hud:has(> .hud-notice:not([hidden]))
+    .hud-title-card
+    .hud-menu-button {
+    margin-top: calc(6 * var(--u));
+  }
 }
 
 @media (aspect-ratio < 3 / 4) {

@@ -31,11 +31,16 @@ export async function holdScript(page: Page) {
 /**
  * Lets the player see what has come up in the career, such as a result or a question. Until then it takes no
  * press, which may have been meant for what was there before. `up` is its test ID, or "hud" for whatever is
- * there: it can come up later than the press before it, and only from then on does the time count.
+ * there: it can come up later than the press before it, and the time only counts from the first frame after that.
  */
 export async function lookAt(page: Page, up: string): Promise<void> {
   await expect(page.getByTestId(up)).toBeVisible();
-  await advance(page, SCREEN_GUARD_MS + 20);
+  await page.evaluate(async (ms) => {
+    window.__oche?.advance(0);
+    // If a frame was drawn just now, that one waits for the next.
+    await new Promise((r) => requestAnimationFrame(r));
+    window.__oche?.advance(ms);
+  }, SCREEN_GUARD_MS + 40);
 }
 
 /**

@@ -500,6 +500,9 @@ test("the question which career goes on stays up, whatever the player did as ano
       await files("other");
       await act();
       await expect(question).toContainText("Which one goes on?");
+      // A second press was meant for what was there before.
+      await page.keyboard.press("Enter");
+      await expect(question).toContainText("Which one goes on?");
       expect(await focused(page)).toBe("career-ask-close");
       // Under it is the office of the other one's career.
       await expect(page.getByTestId("career-office")).toBeVisible();
@@ -514,6 +517,8 @@ test("the question which career goes on stays up, whatever the player did as ano
   await press("career-answer-replace");
   await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
   await press("career-leave");
+  await expect(question).toContainText("What is saved is at season 1, week");
+  await page.keyboard.press("Enter");
   await expect(question).toContainText("What is saved is at season 1, week");
   await expect(question).not.toContainText("Nothing of it is");
 });
@@ -570,6 +575,35 @@ test("leaving never promises a way back to a career that a newer game's save has
   // And so it is.
   await openCareer(page);
   await expect(page.getByTestId("career-trouble").first()).toContainText("ahead of this game");
+});
+
+test("a second press doesn't go on with another window's career that has just come up", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const files = (now: "other" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  const goOn = page.getByTestId("career-go-on");
+  await open(page, "career-trouble");
+  await openCareer(page);
+  await files("");
+  await page.getByTestId("career-again").click();
+  await files("other");
+  await goOn.click();
+  await expect(page.getByTestId("career-note")).toContainText("another window");
+  // Theirs is before a match, which the next press leads to.
+  await expect(goOn).toContainText("To the oche");
+  await goOn.click();
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await expect(page.getByTestId("career-match")).toBeHidden();
+  await lookAt(page, "career-office");
+  await goOn.click();
+  await expect(page.getByTestId("career-match")).toBeVisible();
 });
 
 test("an open is neither entered nor turned down in a career that another window has gone on with", async ({
@@ -726,13 +760,16 @@ test("the second of two quick presses takes nothing away that has just come up",
       e.dataset.same = "yes";
     });
     const heard = await page.locator(".career").ariaSnapshot();
+    // The first frame also counts what it took to work out what came up. Nobody has seen that yet.
+    await advance(page, 100);
+    await drawFrame(page);
     for (const key of ["Enter", "Escape", "Enter"]) {
       await page.keyboard.press(key);
       await expect(shown).toBeVisible();
       await advance(page, 80);
     }
     await expect(button).toHaveCSS("opacity", /^0\.[6-9]/);
-    await advance(page, 80);
+    await advance(page, 100);
     await expect(button).toHaveCSS("opacity", "1");
     await expect(button).toHaveAttribute("data-same", "yes");
     expect(await page.locator(".career").ariaSnapshot()).toBe(heard);
@@ -775,11 +812,13 @@ test("the second of two quick presses takes nothing away that has just come up",
   await page.getByTestId("career-skip").click();
   await expect(question).toBeVisible();
   const close = page.getByTestId("career-ask-close");
+  await advance(page, 0);
+  await drawFrame(page);
   await advance(page, 240);
   await expect(close).toHaveCSS("opacity", "0.45");
   // The page behind the question was there before.
   await expect(page.getByTestId("career-skip")).toHaveCSS("opacity", "1");
-  await advance(page, 80);
+  await advance(page, 100);
   await expect(close).toHaveCSS("opacity", "1");
 });
 

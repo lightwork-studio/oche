@@ -37,6 +37,8 @@ export function createCareerScene(
         desk.pass(FIXED_STEP_MS);
       },
       render() {
+        // Before the gamepad's presses: what they bring up is only seen in the next frame.
+        desk.seen();
         controls.poll();
         for (const press of controls.menu(true)) desk.press(press);
         controls.lost();
