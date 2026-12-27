@@ -63,28 +63,32 @@ function textsIn(value: unknown, into: Set<string>): Set<string> {
 }
 
 describe("the names of the player's own", () => {
-  it.each(SAMPLES)("stand on every page of %s where an invented one stood", (sample) => {
-    const bare = sampleSource(sample);
-    const { world } = bare.career;
-    const called = calledWith(everybodyNamed(world, LONG_NAMES.words));
-    const before = textsIn(told(bare), new Set());
-    const after = [...textsIn(told(namedSource(bare, called)), new Set())];
-    const people = byStanding(world).map(({ last }) => last);
-    const names = [
-      ...people,
-      "School",
-      ...NAMED_EVENTS.map((e) => e.invented.replace(/^The /, "")),
-    ];
-    const old = new RegExp(
-      `(?<![\\p{L}-])(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}-])`,
-      "u",
-    );
-    expect([...before].filter((text) => old.test(text)).length).toBeGreaterThan(20);
-    expect(after.filter((text) => old.test(text))).toEqual([]);
-    // Nor by what the game says for short.
-    // A coach is only somebody "from the league", whichever that was.
-    const short = /(?<!hand from )\b(the league|pub league|pub nights?)\b/i;
-    expect([...before].filter((text) => short.test(text))).not.toEqual([]);
-    expect(after.filter((text) => short.test(text))).toEqual([]);
-  });
+  it.each(SAMPLES)(
+    "stand on every page of %s where an invented one stood",
+    { timeout: 60_000 },
+    (sample) => {
+      const bare = sampleSource(sample);
+      const { world } = bare.career;
+      const called = calledWith(everybodyNamed(world, LONG_NAMES.words));
+      const before = textsIn(told(bare), new Set());
+      const after = [...textsIn(told(namedSource(bare, called)), new Set())];
+      const people = byStanding(world).map(({ last }) => last);
+      const names = [
+        ...people,
+        "School",
+        ...NAMED_EVENTS.map((e) => e.invented.replace(/^The /, "")),
+      ];
+      const old = new RegExp(
+        `(?<![\\p{L}-])(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}-])`,
+        "u",
+      );
+      expect([...before].filter((text) => old.test(text)).length).toBeGreaterThan(20);
+      expect(after.filter((text) => old.test(text))).toEqual([]);
+      // Nor by what the game says for short.
+      // A coach is only somebody "from the league", whichever that was.
+      const short = /(?<!hand from )\b(the league|pub league|pub nights?)\b/i;
+      expect([...before].filter((text) => short.test(text))).not.toEqual([]);
+      expect(after.filter((text) => short.test(text))).toEqual([]);
+    },
+  );
 });

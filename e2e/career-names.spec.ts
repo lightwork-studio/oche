@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { NAMED_EVENTS } from "../src/core/career/names/events";
+import { firstNameKind } from "../src/core/career/world/names";
 import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
 import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults, WINDOWS } from "./text-fit";
@@ -373,6 +374,22 @@ test("what is written stays while the player looks elsewhere, until it is saved"
   await page.getByTestId("career-name-back").click();
   await settle(page);
   await expect(last).toHaveValue(was);
+});
+
+test("a random name is of the kind that goes with the face", async ({ page }) => {
+  await open(page, "career-names");
+  const list = page.getByTestId("career-names-list").getByRole("option");
+  const first = page.getByTestId("career-name-first");
+  const names = await list.locator("span:first-child").allTextContents();
+  for (const kind of ["man", "woman"] as const) {
+    const at = names.findIndex((name) => firstNameKind(name.split(" ")[0] ?? "") === kind);
+    expect(at, kind).toBeGreaterThanOrEqual(0);
+    await list.nth(at).click();
+    for (let i = 0; i < 4; i++) {
+      await page.getByTestId("career-name-any").click();
+      expect(firstNameKind(await first.inputValue()), await first.inputValue()).toBe(kind);
+    }
+  }
 });
 
 /** The game itself, with a career that is saved, open at its names. */
