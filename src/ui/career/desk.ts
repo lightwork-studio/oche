@@ -16,13 +16,14 @@ import { createPage } from "./create-page";
 import { drawPage } from "./draw-page";
 import { createFades } from "./fades";
 import { isSameCareer, type Kept, leftBehind, type Trouble } from "./keeper";
+import { showCursor } from "./long-list";
 import { matchPage } from "./match-page";
 import { messagesPage } from "./messages-page";
 import { moneyPage } from "./money-page";
 import { stripOf } from "./office-model";
 import { askOpen, officePage } from "./office-page";
 import type { Hands, Page, PageView, Question } from "./page";
-import { box, face, keepScrolled, line } from "./parts";
+import { box, face, keepScrolled, line, rememberScrolled } from "./parts";
 import { historyPage, playerPage } from "./player-page";
 import { rankingsPage } from "./rankings-page";
 import { endedSince } from "./results-model";
@@ -381,12 +382,18 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       ],
     });
   };
+  /** Puts what scrolls on a page back to where it was as the page left the stage: the browser forgets it. */
+  const scrolled = new WeakMap<HTMLElement, () => void>();
   const showPage = (focus: boolean): void => {
     const now = trail.at(-1);
     if (now === undefined) return;
     const { view, page } = now;
-    if (view.element.parentElement !== stage) {
+    const comesUp = view.element.parentElement !== stage;
+    if (comesUp) {
+      const old = stage.firstElementChild;
+      if (old instanceof HTMLElement) scrolled.set(old, rememberScrolled(old));
       stage.replaceChildren(view.element);
+      scrolled.get(view.element)?.();
       setUp(UNSEEN);
     }
     const step = career?.step ?? 0;
@@ -396,6 +403,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       // It may have changed the career, and found another window's: then that one is on show already.
       if (trail.at(-1) !== now) return;
     }
+    if (comesUp) showCursor(view.element);
     hud.dataset.page = page.kind;
     drawTop(view.title);
     for (const [i, b] of tabs.entries()) {

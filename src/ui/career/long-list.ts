@@ -49,6 +49,20 @@ const FASTER: readonly (readonly [presses: number, by: number])[] = [
   [0, 1],
 ];
 
+const centre = (scroller: HTMLElement, { offsetTop, offsetHeight }: HTMLElement): void => {
+  scroller.scrollTop = offsetTop + (offsetHeight - scroller.clientHeight) / 2;
+};
+
+/** Brings the row the cursor is on to the middle of the page's list, if it isn't in view. */
+export function showCursor(page: HTMLElement): void {
+  const item = page.querySelector<HTMLElement>('.career-list-scroll [aria-selected="true"]');
+  const scroller = item?.closest<HTMLElement>(".career-list-scroll");
+  if (item == null || scroller == null) return;
+  const { scrollTop, clientHeight } = scroller;
+  const [top, bottom] = [item.offsetTop, item.offsetTop + item.offsetHeight];
+  if (top < scrollTop || bottom > scrollTop + clientHeight) centre(scroller, item);
+}
+
 export function createLongList(options: LongListOptions): LongList {
   const { testId, kind } = options;
   const element = el("div", `career-list ${kind}`);
@@ -87,7 +101,7 @@ export function createLongList(options: LongListOptions): LongList {
     const [top, bottom] = [item.offsetTop, item.offsetTop + item.offsetHeight];
     const { clientHeight, scrollTop } = scroller;
     const edge = item.offsetHeight;
-    if (block === "center") scroller.scrollTop = (top + bottom - clientHeight) / 2;
+    if (block === "center") centre(scroller, item);
     else if (top - edge < scrollTop) scroller.scrollTop = top - edge;
     else if (bottom + edge > scrollTop + clientHeight) {
       scroller.scrollTop = bottom + edge - clientHeight;

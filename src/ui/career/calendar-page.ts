@@ -11,7 +11,7 @@ import {
 } from "./calendar-model";
 import { createLongList } from "./long-list";
 import type { Hands, PageMaker } from "./page";
-import { box, createTabs, figures, line, table } from "./parts";
+import { box, createTabs, figures, fillCard, line, table } from "./parts";
 
 /** The season's calendar, and beside it the event the cursor is on, with the button that enters it. */
 export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
@@ -31,7 +31,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     onCursor: ({ id }) => {
       picked = id;
       const view = eventOf(hands.source(), id);
-      side.replaceChildren(...(view === null ? [] : eventCard(hands, view)));
+      fillCard(side, id, view === null ? [] : eventCard(hands, view));
     },
     // Enter on a row does what its button does: the way over to it is the arrow to the right.
     onOpen: () => hands.focus(side.querySelector<HTMLElement>("button")),
@@ -49,7 +49,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     empty.hidden = view.empty === null;
     empty.textContent = view.empty ?? "";
     rows.element.hidden = view.empty !== null;
-    side.replaceChildren();
+    if (view.rows.length === 0) side.replaceChildren();
     const at = view.rows.findIndex((r) => r.event === picked);
     rows.show(view.rows.map(listRow), at >= 0 ? at : view.now);
   };

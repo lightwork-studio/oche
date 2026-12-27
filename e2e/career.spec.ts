@@ -1493,6 +1493,101 @@ test("what scrolls stays where it is as the page is drawn anew", async ({ page }
   expect(await top(tree)).toBe(treeAt);
 });
 
+test("the way back leads to where a list was left", async ({ page }) => {
+  const [events, inbox] = [
+    page.getByTestId("career-events"),
+    page.getByTestId("career-inbox-list"),
+  ];
+  const top = (of: Locator): Promise<number> =>
+    of.locator(".hud-scrolls").evaluate((e) => e.scrollTop);
+  const cursor = (of: Locator): Locator => of.locator('[aria-selected="true"]');
+  const toDraw = async (): Promise<void> => {
+    await pressOn(page.getByTestId("career-event-draw"));
+    await expect(page.getByTestId("career-draw")).toBeVisible();
+    await lookAt(page, "hud");
+    await page.keyboard.press("Escape");
+    await expect(events).toBeVisible();
+  };
+  await open(page, "career-calendar");
+  await pressOn(page.getByTestId("career-filter-all"));
+  await pressOn(events.getByRole("option").filter({ hasText: /Floor Event 6/ }));
+  // Not in the middle, where it would be put otherwise.
+  await events.locator(".hud-scrolls").evaluate((e) => e.scrollBy(0, 60));
+  const before = await top(events);
+  expect(before).toBeGreaterThan(0);
+  await toDraw();
+  expect(await top(events)).toBe(before);
+  await expect(cursor(events)).toContainText("Floor Event 6");
+  await expect(cursor(events)).toBeInViewport({ ratio: 1 });
+  // Where the player had scrolled away from it, it is in view again.
+  await events.locator(".hud-scrolls").evaluate((e) => e.scrollTo(0, 0));
+  await toDraw();
+  await expect(cursor(events)).toBeInViewport({ ratio: 1 });
+
+  // The messages, though the career has changed since, and they are drawn anew. No career here has one about
+  // an event that is still to come so far down that the list scrolls, so there is an empty part over it.
+  await open(page, "career-opens");
+  const over = "content: ''; display: block; height: 300px;";
+  await page.addStyleTag({
+    content: `.career .career-inbox-list { flex: none; height: 160px; }
+      .career-inbox-list .career-list-scroll::before { ${over} }`,
+  });
+  await lookAt(page, "hud");
+  await pressOn(inbox.getByRole("option").last());
+  await pressOn(inbox.getByRole("option").first());
+  await inbox.locator(".hud-scrolls").evaluate((e) => e.scrollTo(0, 280));
+  const about = page.getByTestId("career-letter-event");
+  await expect(about).toHaveText("See the event");
+  const [at, letter] = [await top(inbox), await cursor(inbox).textContent()];
+  expect(at).toBeGreaterThan(200);
+  await pressOn(about);
+  await pressOn(events.getByRole("option").filter({ hasText: CAN_ENTER }).first());
+  await pressOn(page.getByTestId("career-enter"));
+  await expect(page.getByTestId("career-enter")).toHaveText("Withdraw");
+  await lookAt(page, "hud");
+  await page.keyboard.press("Escape");
+  await expect(inbox).toBeVisible();
+  expect(await top(inbox)).toBe(at);
+  await expect(cursor(inbox)).toHaveText(letter ?? "");
+  await expect(cursor(inbox)).toBeInViewport({ ratio: 1 });
+});
+
+test("a card beside a list starts at its top for another row, and stays for the same", async ({
+  page,
+}) => {
+  const top = (of: Locator): Promise<number> => of.evaluate((e) => e.scrollTop);
+  const scroll = async (of: Locator): Promise<number> => {
+    await of.evaluate((e) => e.scrollTo(0, 40));
+    expect(await top(of)).toBe(40);
+    return 40;
+  };
+  await open(page, "career-calendar");
+  await write(page, "largest");
+  await pressOn(page.getByTestId("career-filter-all"));
+  const events = page.getByTestId("career-events");
+  await pressOn(events.getByRole("option").filter({ hasText: CAN_ENTER }).first());
+  const card = page.getByTestId("career-event");
+  const at = await scroll(card);
+  await pressOn(page.getByTestId("career-enter"));
+  await expect(page.getByTestId("career-enter")).toHaveText("Withdraw");
+  expect(await top(card)).toBe(at);
+  await events.focus();
+  await page.keyboard.press("ArrowDown");
+  expect(await top(card)).toBe(0);
+  await expect(page.getByTestId("career-event-title")).toBeInViewport({ ratio: 1 });
+
+  // No letter is long enough to scroll in the windows the game has room in.
+  await open(page, "career-asks");
+  await page.addStyleTag({
+    content: ".career .career-letter { align-self: start; min-height: 0; height: 90px; }",
+  });
+  const letter = page.getByTestId("career-letter");
+  await scroll(letter);
+  await page.getByTestId("career-inbox-list").focus();
+  await page.keyboard.press("ArrowDown");
+  expect(await top(letter)).toBe(0);
+});
+
 test("every page has the focus on something of its own", async ({ page }) => {
   test.setTimeout(60_000);
   const own = page.locator(".career-stage :focus");
@@ -1505,6 +1600,11 @@ test("every page has the focus on something of its own", async ({ page }) => {
       await expect(own, `${kind} of ${scenario}`).toBeVisible();
     }
   }
+  // What only has it to be read says what it is.
+  await open(page, "career-money");
+  await expect(page.getByRole("region", { name: "The account", exact: true })).toBeVisible();
+  await open(page, "career-history");
+  await expect(page.getByTestId("career-curve-place")).toHaveAccessibleName("World Ranking");
   // It is there before anything was pressed, and nothing moves on from it.
   await open(page, "career-result");
   await lookAt(page, "hud");

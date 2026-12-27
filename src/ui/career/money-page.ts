@@ -17,6 +17,8 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
       ledger.append(...view.ledger.map((r) => sum(r, r.when)));
       const pages = el("div", "career-account-pages hud-scrolls career-fades");
       pages.tabIndex = 0;
+      pages.setAttribute("role", "region");
+      pages.setAttribute("aria-label", "The account");
       pages.append(season, label("The last weeks"), ledger);
       const offers = el("div", "career-offers", "career-offers");
       view.offers.forEach((offer, i) => {
