@@ -325,6 +325,8 @@ export interface EventView {
   readonly action: "enter" | "leave" | null;
   /** What the button says, or null without one. */
   readonly button: string | null;
+  /** The same for whoever only hears it: "Withdraw: Floor Event 11, 9 April". */
+  readonly label: string | null;
   /** Whether the button works now. */
   readonly can: boolean;
   /** What going there takes, or null when it is over. */
@@ -347,6 +349,7 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
       : state === "open" && weeksTo(source, plan) >= 0
         ? "enter"
         : null;
+  const button = buttonOf(action, check);
   return {
     event,
     name: plan.name,
@@ -366,7 +369,8 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
     state,
     text: textOf(source, plan, state, preview, leave),
     action,
-    button: buttonOf(action, check),
+    button,
+    label: button === null ? null : `${button}: ${plan.name}, ${datesOf(plan)}`,
     can: action === "leave" || preview.ok,
     cost:
       state === "entered"

@@ -9,7 +9,10 @@ import { createRng } from "../../rng";
 /** The drills that count every dart, each visit at a board of its own. */
 export type DartDrill = "clock" | "hundred-at-twenty" | "doubles-ladder" | "pressure";
 
-/** How long each drill is. All of them are over in one to three minutes. */
+/**
+ * How long each drill is. All of them are over in one to three minutes. A drill that waits is checked against
+ * it as the career loads: `save/format.ts` first.
+ */
 export const DRILL_LENGTH = Object.freeze({
   /** Round the Clock ends here if the 20 hasn't been reached. */
   clockDarts: 45,

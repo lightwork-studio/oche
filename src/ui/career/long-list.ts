@@ -10,6 +10,7 @@ export interface LongList {
   readonly element: HTMLElement;
   /** What takes the focus. */
   readonly control: HTMLElement;
+  /** Shows these rows. If they are those it has already, it stays where it is scrolled to. */
   show(rows: readonly ListRow[], cursor: number): void;
   /** Puts the cursor on a row, in the middle of the list. */
   find(index: number): void;
@@ -47,6 +48,20 @@ const FASTER: readonly (readonly [presses: number, by: number])[] = [
   [7, 2],
   [0, 1],
 ];
+
+const centre = (scroller: HTMLElement, { offsetTop, offsetHeight }: HTMLElement): void => {
+  scroller.scrollTop = offsetTop + (offsetHeight - scroller.clientHeight) / 2;
+};
+
+/** Brings the row the cursor is on to the middle of the page's list, if it isn't in view. */
+export function showCursor(page: HTMLElement): void {
+  const item = page.querySelector<HTMLElement>('.career-list-scroll [aria-selected="true"]');
+  const scroller = item?.closest<HTMLElement>(".career-list-scroll");
+  if (item == null || scroller == null) return;
+  const { scrollTop, clientHeight } = scroller;
+  const [top, bottom] = [item.offsetTop, item.offsetTop + item.offsetHeight];
+  if (top < scrollTop || bottom > scrollTop + clientHeight) centre(scroller, item);
+}
 
 export function createLongList(options: LongListOptions): LongList {
   const { testId, kind } = options;
@@ -86,7 +101,7 @@ export function createLongList(options: LongListOptions): LongList {
     const [top, bottom] = [item.offsetTop, item.offsetTop + item.offsetHeight];
     const { clientHeight, scrollTop } = scroller;
     const edge = item.offsetHeight;
-    if (block === "center") scroller.scrollTop = (top + bottom - clientHeight) / 2;
+    if (block === "center") centre(scroller, item);
     else if (top - edge < scrollTop) scroller.scrollTop = top - edge;
     else if (bottom + edge > scrollTop + clientHeight) {
       scroller.scrollTop = bottom + edge - clientHeight;
@@ -123,6 +138,11 @@ export function createLongList(options: LongListOptions): LongList {
     element,
     control,
     show(next, at) {
+      const same =
+        at === cursor &&
+        next.length === rows.length &&
+        next.every(({ id }, i) => id === rows[i]?.id);
+      const { scrollTop } = scroller;
       rows = next;
       cursor = -1;
       const all: HTMLElement[] = [];
@@ -151,7 +171,8 @@ export function createLongList(options: LongListOptions): LongList {
       items = made;
       scroller.replaceChildren(...all);
       control.hidden = rows.length === 0;
-      setCursor(at, "center");
+      if (same) scroller.scrollTop = scrollTop;
+      setCursor(at, same ? null : "center");
     },
     find: (index) => setCursor(index, "center"),
     press(press) {

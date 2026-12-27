@@ -14,7 +14,9 @@ export const drillPage: PageMaker<"drill"> = (hands, { slot }) => {
     draw() {
       const view = drillPreviewOf(hands.source(), slot);
       if (view === null) {
-        element.replaceChildren(line("There is nothing to practise here.", "career-empty"));
+        const none = line("There is nothing to practise here.", "career-empty");
+        none.tabIndex = 0;
+        element.replaceChildren(none);
         return;
       }
       const play = button(
@@ -25,8 +27,11 @@ export const drillPage: PageMaker<"drill"> = (hands, { slot }) => {
       );
       play.disabled = !hands.board;
       const sheet = el("section", "hud-cardstock career-drill-sheet");
+      const name = text(el("h2", "career-match-event", "career-drill-name"), view.name);
+      // Where nothing can be played there is only this to be read.
+      if (play.disabled) name.tabIndex = 0;
       sheet.append(
-        text(el("h2", "career-match-event", "career-drill-name"), view.name),
+        name,
         line(view.text, "career-drill-text", "career-drill-text"),
         figures(view.figures, "career-drill-figures"),
         ...(view.open === null ? [] : [line(view.open, "career-quiet", "career-drill-open")]),
@@ -60,7 +65,10 @@ export const drillPage: PageMaker<"drill"> = (hands, { slot }) => {
         ),
       );
     },
-    first: () => element.querySelector<HTMLElement>("[data-testid=career-drill-play]"),
+    first: () =>
+      element.querySelector<HTMLElement>(
+        "[data-testid=career-drill-play]:not(:disabled), [tabindex='0']",
+      ),
   };
 };
 

@@ -86,5 +86,6 @@ export const trainingPage: PageMaker<"training"> = (hands) => {
         ),
       );
     },
+    first: () => element.querySelector<HTMLElement>(".career-slot"),
   };
 };

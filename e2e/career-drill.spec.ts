@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { SETTINGS_VERSION } from "../src/platform/settings";
-import { lookAt } from "./career-script";
+import { lookAt, pressOn } from "./career-script";
 import { focused, PAD, plugIn, tap } from "./gamepad";
 import { drawNothing } from "./gpu-work";
 import { advance, drawFrame, expect, readState, scenarioUrl, test, waitForReady } from "./support";
@@ -61,9 +61,10 @@ test("a drill from the week's plan, left, reloaded, and played to its result", a
   test.setTimeout(240_000);
   await open(page, "career-practice", "drill");
   // The one with the fewest darts.
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-pressure").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
   // The second of two quick presses was meant for the first one's button, and doesn't begin it unread.
+  await lookAt(page, "career-office");
   await page.getByTestId("career-slot-play-0").focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
@@ -73,9 +74,10 @@ test("a drill from the week's plan, left, reloaded, and played to its result", a
   await expect(page.getByTestId("career-drill-play")).toHaveText("To the board");
   await expect(page.getByTestId("career-drill-play")).toHaveCSS("opacity", "0.45");
   await lookAt(page, "career-drill");
+  expect(await focused(page)).toBe("career-drill-play");
   await expect(page.getByTestId("career-drill-name")).toHaveText("Pressure Practice");
   await expect(page.getByTestId("career-drill-text")).not.toBeEmpty();
-  await page.getByTestId("career-drill-play").click();
+  await pressOn(page.getByTestId("career-drill-play"));
   await settle(page);
   await expect(page.getByTestId("career-drill-asked")).toHaveText(/^Double \d+$/);
   await expect(page.getByTestId("career-drill-progress")).toHaveText("Dart 1 of 15");
@@ -90,8 +92,7 @@ test("a drill from the week's plan, left, reloaded, and played to its result", a
   await drawFrame(page);
   const back = page.getByTestId("career-drill-play");
   await expect(back).toHaveText("Back to the board");
-  await lookAt(page, "career-drill");
-  await back.click();
+  await pressOn(back);
   await settle(page);
   await expect(page.getByTestId("career-drill-progress")).toHaveText("Dart 3 of 15");
   expect(await thrown(page)).toBe(2);
@@ -102,12 +103,11 @@ test("a drill from the week's plan, left, reloaded, and played to its result", a
   await page.getByTestId("career-board-leave").click();
   await settle(page);
   // From the office the way on is back to it, and there is no way round it.
-  await page.getByTestId("career-back").click();
+  await pressOn(page.getByTestId("career-back"));
   await expect(page.getByTestId("career-go-on")).toContainText("Back to practice");
   await lookAt(page, "career-office");
   await page.keyboard.press("Enter");
-  await lookAt(page, "career-drill");
-  await back.click();
+  await pressOn(back);
   await settle(page);
 
   await play(page, "card");
@@ -126,7 +126,7 @@ test("a drill from the week's plan, left, reloaded, and played to its result", a
   await expect(office).toHaveText(week ?? "");
   await expect(page.getByTestId("career-slot-0")).toContainText("Done");
   await expect(page.getByTestId("career-slot-play-0")).toHaveCount(0);
-  await page.getByTestId("career-nav-training").click();
+  await pressOn(page.getByTestId("career-nav-training"));
   await settle(page);
   const row = page.getByTestId("career-drills").locator("tr", { hasText: "Pressure Practice" });
   await expect(row).toContainText(/\d+ points?/);
@@ -137,21 +137,20 @@ test("a drill that waits leaves the rest of the plan alone", async ({ page }) =>
   page.on("pageerror", (e) => errors.push(e.message));
   await open(page, "career-practice", "drill");
   // A day of rest before it, which it then counts on.
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-rest").click();
-  await page.getByTestId("career-slot-1").click();
-  await page.getByTestId("career-answer-clock").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-rest"));
+  await pressOn(page.getByTestId("career-slot-1"));
+  await pressOn(page.getByTestId("career-answer-clock"));
   await settle(page);
   await expect(page.getByTestId("career-slot-play-1")).toHaveText("Play it");
-  await page.getByTestId("career-slot-play-1").click();
-  await lookAt(page, "career-drill");
-  await page.getByTestId("career-drill-play").click();
+  await pressOn(page.getByTestId("career-slot-play-1"));
+  await pressOn(page.getByTestId("career-drill-play"));
   await settle(page);
   await page.keyboard.press("Escape");
   await settle(page);
   await page.getByTestId("career-board-leave").click();
   await settle(page);
-  await page.getByTestId("career-back").click();
+  await pressOn(page.getByTestId("career-back"));
   await lookAt(page, "career-office");
 
   // Its own day can't be changed, and says so. No other drill can be begun.
@@ -160,29 +159,29 @@ test("a drill that waits leaves the rest of the plan alone", async ({ page }) =>
   await expect(page.locator("[data-testid^=career-slot-play]")).toHaveCount(1);
   await expect(page.getByTestId("career-slot-play-1")).toHaveText("Go on");
 
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-pressure").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
   await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
-  await page.getByTestId("career-slot-2").click();
-  await page.getByTestId("career-answer-pressure").click();
+  await pressOn(page.getByTestId("career-slot-2"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
   await expect(page.getByTestId("career-slot-2")).toContainText("Pressure Practice");
   await expect(page.locator("[data-testid^=career-slot-play]")).toHaveCount(1);
 
-  await page.getByTestId("career-nav-training").click();
-  await page.getByTestId("career-standing-0").click();
-  await page.getByTestId("career-answer-long-breath").click();
+  await pressOn(page.getByTestId("career-nav-training"));
+  await pressOn(page.getByTestId("career-standing-0"));
+  await pressOn(page.getByTestId("career-answer-long-breath"));
   await expect(page.getByTestId("career-standing-0")).toContainText("Long Breath");
-  await page.getByTestId("career-nav-calendar").click();
-  await page.getByTestId("career-automatic").click();
+  await pressOn(page.getByTestId("career-nav-calendar"));
+  await pressOn(page.getByTestId("career-automatic"));
   const first = page.getByRole("switch").first();
   const was = await first.getAttribute("aria-checked");
-  await first.click();
+  await pressOn(first);
   await expect(page.getByRole("switch").first()).not.toHaveAttribute("aria-checked", was ?? "");
-  await page.getByTestId("career-ask-close").click();
+  await pressOn(page.getByTestId("career-ask-close"));
 
-  await page.getByTestId("career-nav-office").click();
+  await pressOn(page.getByTestId("career-nav-office"));
   await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
-  await page.getByTestId("career-slot-play-1").click();
+  await pressOn(page.getByTestId("career-slot-play-1"));
   await expect(page.getByTestId("career-drill-name")).toHaveText("Round the Clock");
   expect(errors).toEqual([]);
 });
@@ -294,8 +293,7 @@ test("a drill's menu, its page and its result have room for their writing", asyn
   await expect(page.getByTestId("career-drill-open")).toContainText("for good");
   faults.push(...(await faultsOf(page, "the page of a drill that waits")));
   await page.setViewportSize({ width: 1280, height: 720 });
-  await lookAt(page, "career-drill");
-  await page.getByTestId("career-drill-play").click();
+  await pressOn(page.getByTestId("career-drill-play"));
   await settle(page);
   await play(page, "card");
   await expect(page.getByTestId("career-drill-open")).toContainText("for good");
@@ -333,14 +331,14 @@ test("the pages before a drill have room for their writing", async ({ page }) =>
   await drawNothing(page);
   await open(page, "career-practice", "drill");
   const faults = await faultsOf(page, "the week");
-  await page.getByTestId("career-slot-play-0").click();
+  await pressOn(page.getByTestId("career-slot-play-0"));
   await settle(page);
   // Nothing comes before the first day, so what it brings can't change.
   await expect(page.getByTestId("career-drill-open")).toHaveCount(0);
   faults.push(...(await faultsOf(page, "the page before it")));
-  await page.getByTestId("career-back").click();
+  await pressOn(page.getByTestId("career-back"));
   await lookAt(page, "career-office");
-  await page.getByTestId("career-slot-play-1").click();
+  await pressOn(page.getByTestId("career-slot-play-1"));
   await settle(page);
   await expect(page.getByTestId("career-drill-name")).toHaveText("Practice Match");
   faults.push(...(await faultsOf(page, "the page before a match")));

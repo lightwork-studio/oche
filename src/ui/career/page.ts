@@ -30,8 +30,11 @@ export interface PageView {
   readonly title: string;
   /** Draws it anew from the source: as it opens, and when the career has changed. */
   draw(): void;
-  /** What has the focus first. */
-  first?(): HTMLElement | null | undefined;
+  /**
+   * What has the focus first. Every page needs something, also if it is only there to be read: otherwise the
+   * focus goes to what is nearest, such as the bar under the page, which always takes a press.
+   */
+  first(): HTMLElement | null | undefined;
   /** Takes a press for itself, and says whether it did. The arrows come here first, too. */
   press?(press: MenuPress): boolean;
   /** Whether the gamepad's page buttons turn something on it. */
@@ -60,6 +63,11 @@ export interface Hands {
   startAnew(): void;
   /** Lays a question over the page until it is answered or put away. */
   ask(question: Question): void;
+  /**
+   * Puts the focus where the player didn't move it, such as from a button that has gone. A page never calls
+   * an element's own `focus()` for that: the next press may not be meant for what is there (`desk.ts`).
+   */
+  focus(to: HTMLElement | null | undefined): void;
   /** Whether matches and drills can be played at the board. */
   readonly board: boolean;
 }
@@ -69,11 +77,6 @@ export interface Question {
   readonly text: string;
   /** What the button says that puts it away. */
   readonly close?: string;
-  /**
-   * The player didn't ask for it: it comes up over something they pressed for another reason. So for a moment
-   * it takes no answer, or the second of two quick presses puts it away unread.
-   */
-  readonly unasked?: boolean;
   readonly answers: readonly {
     readonly id: string;
     readonly name: string;
