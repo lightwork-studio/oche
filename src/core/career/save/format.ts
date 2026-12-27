@@ -26,7 +26,8 @@ import { CAREER_VERSION } from "../types";
  * - limits: the slots of a week, and the least and the most of attributes, form and all else with a range
  * - match at the board: its seed (`matchSeed`), the rules its darts are played again by, and what is in
  *   `core/play/snapshot.ts`. The runs of the league share that, so a new field it can't do without needs a
- *   new version here, too.
+ *   new version here, too. So does a lower `crowd.max` or `streak.cap` (`content/economy.ts`), also where
+ *   only the balance of those runs was meant.
  */
 export const CAREER_FORMAT: SaveFormat = {
   format: "oche-career",

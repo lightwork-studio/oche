@@ -76,12 +76,14 @@ export const ECONOMY: EconomyTable = deepFreeze({
   checkout: { gold: 10, goldPerPoint: 0.2, score: 0, scorePerPoint: 1 },
   crowd: {
     start: 30,
+    // A career's match at the board is checked against it as it loads: `career/save/format.ts` first.
     max: 100,
     hit: { miss: -10, single: 1, double: 5, treble: 6, "outer-bull": 4, bull: 8 },
     bust: -25,
     maximum: 30,
     full: 2,
   },
+  // The same goes for its cap.
   streak: { minVisit: 40, cap: 4, step: 0.25 },
 });
 
