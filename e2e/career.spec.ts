@@ -718,16 +718,24 @@ test("the second of two quick presses takes nothing away that has just come up",
   /** Presses again at once and a little later: `shown` stays until it could have been seen. */
   const stays = async (shown: Locator): Promise<void> => {
     await expect(shown).toBeVisible();
-    // Its buttons look off for as long as they take no press.
+    // Its buttons look off for as long as they take no press. Nothing else changes as they come on, so the
+    // focus stays and a screen reader has nothing to say again.
     const button = page.locator("button:focus");
-    await expect(button).toHaveCSS("opacity", "0.5");
+    await expect(button).toHaveCSS("opacity", "0.45");
+    await button.evaluate((e) => {
+      e.dataset.same = "yes";
+    });
+    const heard = await page.locator(".career").ariaSnapshot();
     for (const key of ["Enter", "Escape", "Enter"]) {
       await page.keyboard.press(key);
       await expect(shown).toBeVisible();
       await advance(page, 80);
     }
+    await expect(button).toHaveCSS("opacity", /^0\.[6-9]/);
     await advance(page, 80);
     await expect(button).toHaveCSS("opacity", "1");
+    await expect(button).toHaveAttribute("data-same", "yes");
+    expect(await page.locator(".career").ariaSnapshot()).toBe(heard);
   };
   await open(page, "career-office");
   await page.keyboard.press("Enter");
@@ -760,6 +768,19 @@ test("the second of two quick presses takes nothing away that has just come up",
   await stays(question);
   await page.keyboard.press("Enter");
   await expect(question).toBeHidden();
+
+  // With reduced motion they come on at once, when they do.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "career-break");
+  await page.getByTestId("career-skip").click();
+  await expect(question).toBeVisible();
+  const close = page.getByTestId("career-ask-close");
+  await advance(page, 240);
+  await expect(close).toHaveCSS("opacity", "0.45");
+  // The page behind the question was there before.
+  await expect(page.getByTestId("career-skip")).toHaveCSS("opacity", "1");
+  await advance(page, 80);
+  await expect(close).toHaveCSS("opacity", "1");
 });
 
 test("a question gives the focus back to what opened it", async ({ page }) => {

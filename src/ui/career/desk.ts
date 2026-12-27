@@ -179,11 +179,14 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   /** How long what came up to be read has been on show. */
   let upMs = SCREEN_GUARD_MS;
   const isUnread = (): boolean => upMs < SCREEN_GUARD_MS;
-  /** The buttons look off for as long as they take no press. A slow computer's frames can make that longer. */
+  /**
+   * The buttons look off for as long as they take no press, and come on in the second half of that. A slow
+   * computer's frames can make it longer. It is only a look: they keep the focus, and nothing is read out again.
+   */
   const setUp = (ms: number): void => {
     upMs = ms;
-    const unread = String(isUnread());
-    if (hud.dataset.unread !== unread) hud.dataset.unread = unread;
+    hud.dataset.unread = String(isUnread());
+    hud.style.setProperty("--come-on", String(Math.max(0, (2 * ms) / SCREEN_GUARD_MS - 1)));
   };
   /** Goes to a page to be read, which no press takes away again at once. */
   const bring = (page: Page): void => {
