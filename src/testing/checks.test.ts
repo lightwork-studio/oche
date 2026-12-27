@@ -7,7 +7,7 @@ const ci = read(".github/workflows/ci.yml");
 
 /** CI runs the parts of `pnpm check` as jobs of their own, so a new part would be missing there unnoticed. */
 describe("what CI runs", () => {
-  it("is all of `pnpm check`: put a new step into `check:code`, or give it a job in ci.yml as well", () => {
+  it("is all of `pnpm check`: put a new step into `check:code`, or give it a job in ci.yml and add it here", () => {
     expect(scripts.check).toBe("pnpm check:static && pnpm sim:smoke && pnpm e2e");
     expect(scripts["check:static"]).toBe("pnpm check:code && pnpm test");
   });
