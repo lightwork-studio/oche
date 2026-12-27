@@ -56,6 +56,11 @@ export interface Hands {
   startAnew(): void;
   /** Lays a question over the page until it is answered or put away. */
   ask(question: Question): void;
+  /**
+   * Puts the focus where the player didn't move it, such as from a button that has gone. A page never calls
+   * an element's own `focus()` for that: the next press may not be meant for what is there (`desk.ts`).
+   */
+  focus(to: HTMLElement | null | undefined): void;
   /** Whether matches and drills can be played at the board. */
   readonly board: boolean;
 }
@@ -65,12 +70,6 @@ export interface Question {
   readonly text: string;
   /** What the button says that puts it away. */
   readonly close?: string;
-  /**
-   * The player didn't ask for it: it comes up over something they pressed for another reason. So for a moment
-   * it takes no answer, or the second of two quick presses puts it away unread. The page under it takes none
-   * for a moment once it has gone.
-   */
-  readonly unasked?: boolean;
   readonly answers: readonly {
     readonly id: string;
     readonly name: string;

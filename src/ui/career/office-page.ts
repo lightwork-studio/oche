@@ -32,7 +32,7 @@ export const officePage: PageMaker<"office"> = (hands) => {
     text(said, words);
     said.hidden = false;
     // The button that was pressed is gone.
-    goOn.focus();
+    hands.focus(goOn);
   };
   const draw = (): void => {
     const view = officeOf(hands.source());
@@ -153,7 +153,6 @@ export function askOpen(hands: Hands, playOn: () => void): boolean {
   if (tip === null || tip.asks === null) return false;
   hands.ask({
     title: tip.asks,
-    unasked: true,
     text: `You aren't entered for anything before then. You could enter the ${tip.name}. ${tip.text} ${tip.chance}`,
     answers: [
       {

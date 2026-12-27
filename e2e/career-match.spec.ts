@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { DisplayState } from "../src/platform/desktop";
 import { SETTINGS_VERSION } from "../src/platform/settings";
 import { dailyLine, keepNumbers } from "../src/ui/daily-model";
-import { lookAt, openCareer } from "./career-script";
+import { lookAt, openCareer, pressOn } from "./career-script";
 import { focused, PAD, plugIn, tap } from "./gamepad";
 import { drawNothing } from "./gpu-work";
 import {
@@ -86,8 +86,9 @@ async function play(page: Page, until: Until): Promise<void> {
 /** The tournament, on the page before the player's match, which the office leads to. */
 async function openMatch(page: Page, seed?: string): Promise<void> {
   await open(page, "career-tournament", seed);
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await settle(page);
+  await lookAt(page, "career-match");
 }
 
 const left = (page: Page) => page.getByTestId("score-you-left");
@@ -112,13 +113,13 @@ test("a short match, from the throw at the bull to the result and on in the tour
   expect(score).toMatch(/^(2–[01]|[01]–2)$/);
   await expect(page.getByTestId("career-board-on")).toBeFocused();
   await advance(page, 500);
-  await page.getByTestId("career-board-on").click();
+  await pressOn(page.getByTestId("career-board-on"));
   await settle(page);
   await expect(page.getByTestId("career-match-result")).toBeVisible();
   await expect(page.getByTestId("career-final-score")).toHaveText(score ?? "");
   // From there the week goes on.
   await lookAt(page, "career-match-result");
-  await page.getByRole("button", { name: "Go on" }).click();
+  await pressOn(page.getByRole("button", { name: "Go on" }));
   await expect(page.getByTestId("career-office")).toBeVisible();
 });
 
@@ -127,7 +128,7 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   await openMatch(page);
   const ways = page.getByTestId("career-match");
   await expect(ways).toContainText("Every leg, from the first dart.");
-  await page.getByTestId("career-take-play").click();
+  await pressOn(page.getByTestId("career-take-play"));
   await settle(page);
   await play(page, "bull-over");
   await play(page, "dart");
@@ -139,7 +140,7 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   await page.keyboard.press("Escape");
   await settle(page);
   await expect(page.getByTestId("pause-menu")).toBeVisible();
-  await page.getByTestId("career-board-leave").click();
+  await pressOn(page.getByTestId("career-board-leave"));
   await settle(page);
   const back = page.getByTestId("career-take-play");
   await expect(back).toHaveText("Back to the board");
@@ -154,7 +155,7 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   await waitForReady(page);
   await drawFrame(page);
   await expect(back).toHaveText("Back to the board");
-  await back.click();
+  await pressOn(back);
   await settle(page);
   await expect(left(page)).toHaveText(stood ?? "");
   await expect(page.getByTestId("visit")).toBeVisible();
@@ -167,7 +168,7 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   await page.reload();
   await waitForReady(page);
   await drawFrame(page);
-  await back.click();
+  await pressOn(back);
   await settle(page);
   await expect(left(page)).toHaveText(later ?? "");
 });
@@ -175,7 +176,7 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
 test("a match can be joined at its deciding leg, given up, and simulated", async ({ page }) => {
   test.setTimeout(180_000);
   await openMatch(page, "join-1");
-  await page.getByTestId("career-take-join").click();
+  await pressOn(page.getByTestId("career-take-join"));
   await settle(page);
   // Two legs each, and no throw at the bull any more.
   await expect(page.getByTestId("score-you-legs")).toHaveText("2");
@@ -184,19 +185,19 @@ test("a match can be joined at its deciding leg, given up, and simulated", async
 
   await page.keyboard.press("Escape");
   await settle(page);
-  await page.getByTestId("career-board-give-up").click();
-  await page.getByTestId("career-board-no").click();
+  await pressOn(page.getByTestId("career-board-give-up"));
+  await pressOn(page.getByTestId("career-board-no"));
   await expect(page.getByTestId("career-board-question")).toBeHidden();
   await expect(page.getByTestId("career-board-give-up")).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.getByTestId("career-board-yes").click();
+  await pressOn(page.getByTestId("career-board-yes"));
   await settle(page);
   await expect(page.getByTestId("career-final-score")).toHaveText("2–3");
 
   // Another career, and nothing kept of the first.
   await page.evaluate(() => localStorage.clear());
   await openMatch(page, "join-2");
-  await page.getByTestId("career-take-simulate").click();
+  await pressOn(page.getByTestId("career-take-simulate"));
   await settle(page);
   await expect(page.getByTestId("career-match-result")).toBeVisible();
 });
@@ -224,7 +225,7 @@ test("the opponent's visit goes at the player's pace, and a click skips it", asy
   await page.keyboard.press("Escape");
   await settle(page);
   await page.getByTestId("opponent-pace").selectOption("instant");
-  await page.getByTestId("resume").click();
+  await pressOn(page.getByTestId("resume"));
   await advance(page, 2200);
   expect(await turn()).toBe(0);
   await theirs();
@@ -340,7 +341,7 @@ test("the second of two quick presses doesn't take a result away unread", async 
   };
   await press(PAD.a);
   await press(PAD.menu);
-  await page.getByTestId("career-board-give-up").click();
+  await pressOn(page.getByTestId("career-board-give-up"));
   await page.getByTestId("career-board-yes").focus();
   await press(PAD.a);
   await expect(result).toBeVisible();
@@ -404,14 +405,14 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await open(page, "career-trouble");
   await openCareer(page);
   await files("");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "career-office");
   // Through the week to its league night, and then to the match.
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await settle(page);
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await settle(page);
-  await page.getByTestId("career-take-play").click();
+  await pressOn(page.getByTestId("career-take-play"));
   await settle(page);
   await play(page, "dart");
   const slot = page.locator(".career-board-slot").first();
@@ -421,28 +422,28 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await page.keyboard.press("Escape");
   await settle(page);
   await expect(page.getByTestId("career-board-problem")).toContainText("couldn't be saved");
-  await page.getByTestId("career-board-leave").click();
+  await pressOn(page.getByTestId("career-board-leave"));
   await settle(page);
   await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
   // Back at the board it still isn't, though nothing has happened there since.
   await lookAt(page, "career-match");
-  await page.getByTestId("career-take-play").click();
+  await pressOn(page.getByTestId("career-take-play"));
   await settle(page);
   await page.keyboard.press("Escape");
   await settle(page);
   await expect(page.getByTestId("career-board-problem")).toContainText("couldn't be saved");
-  await page.getByTestId("career-board-leave").click();
+  await pressOn(page.getByTestId("career-board-leave"));
   await settle(page);
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await expect(page.getByTestId("career-question")).toBeVisible();
   await files("");
   await lookAt(page, "career-question");
-  await page.getByTestId("career-answer-again").click();
+  await pressOn(page.getByTestId("career-answer-again"));
   await settle(page);
   await expect(page.getByTestId("title")).toBeVisible();
   // It goes on after that dart.
   await openCareer(page);
-  await page.getByTestId("career-take-play").click();
+  await pressOn(page.getByTestId("career-take-play"));
   await settle(page);
   await expect(slot).toHaveText(thrown);
 
@@ -453,13 +454,13 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await settle(page);
   await expect(page.getByTestId("career-board-problem")).toContainText("couldn't be saved");
   await files("other");
-  await page.getByTestId("career-board-leave").click();
+  await pressOn(page.getByTestId("career-board-leave"));
   await settle(page);
   await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
   await lookAt(page, "career-question");
-  await page.getByTestId("career-answer-replace").click();
+  await pressOn(page.getByTestId("career-answer-replace"));
   await lookAt(page, "career-office");
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await settle(page);
   await expect(page.getByTestId("career-take-play")).toHaveText("Back to the board");
 });
@@ -476,23 +477,23 @@ test("nobody throws on in a match left in the middle of a leg that has ended in 
   await open(page, "career-trouble");
   await openCareer(page);
   await files("");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "career-office");
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await settle(page);
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await settle(page);
-  await back.click();
+  await pressOn(back);
   await settle(page);
   await play(page, "dart");
   await page.keyboard.press("Escape");
   await settle(page);
-  await page.getByTestId("career-board-leave").click();
+  await pressOn(page.getByTestId("career-board-leave"));
   await settle(page);
   await expect(back).toHaveText("Back to the board");
   await lookAt(page, "career-match");
   await files("other");
-  await back.click();
+  await pressOn(back);
   await settle(page);
   await expect(page.getByTestId("career-note")).toContainText("another window");
   await expect(page.getByTestId("career-office")).toBeVisible();
@@ -510,13 +511,13 @@ test("a second press for the board doesn't go on with the other window's career 
   await open(page, "career-trouble");
   await openCareer(page);
   await files("");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "career-office");
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await settle(page);
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await settle(page);
-  await page.getByTestId("career-take-play").click();
+  await pressOn(page.getByTestId("career-take-play"));
   await settle(page);
   await page.keyboard.press("Escape");
   await settle(page);
@@ -549,13 +550,13 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   await page.goto("/?seed=typed");
   await waitForReady(page);
   const seedOfRun = async () => (await readState(page)).run?.seed;
-  await page.getByTestId("new-run").click();
+  await pressOn(page.getByTestId("new-run"));
   await pickStyle(page);
   await advance(page, 600);
   expect(await seedOfRun()).toBe("typed");
   await page.keyboard.press("Escape");
   await settle(page);
-  await page.getByTestId("quit-to-menu").click();
+  await pressOn(page.getByTestId("quit-to-menu"));
   await advance(page, 400);
 
   const filesOfRun = () =>
@@ -578,10 +579,10 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   await expect(career).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(page.getByTestId("start-lesson")).toBeFocused();
-  await career.click();
+  await pressOn(career);
   await settle(page);
   await lookAt(page, "career-create");
-  await page.getByTestId("career-start").click();
+  await pressOn(page.getByTestId("career-start"));
   await expect(page.getByTestId("career-office")).toBeVisible();
   // Whatever the title kept writing with would write as the page goes or is hidden. It is gone.
   const kept = await page.evaluate(() => {
@@ -596,7 +597,7 @@ test("the career behind the game's title leaves the run, its save and its seeds 
     return now;
   });
   expect(kept).toBe("somebody else's");
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await settle(page);
   expect(await filesOfRun()).toEqual(before);
   await expect(page.getByTestId("open-career-line")).toHaveText("Season 1, week 1");
@@ -626,31 +627,31 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   await expect(page.getByTestId("start-lesson")).toBeVisible();
   expect(await faultsOfTitle()).toEqual([]);
 
-  await page.getByTestId("continue-run").click();
+  await pressOn(page.getByTestId("continue-run"));
   await advance(page, 600);
   expect(await seedOfRun()).toBe("typed");
   await page.keyboard.press("Escape");
   await settle(page);
-  await page.getByTestId("quit-to-menu").click();
+  await pressOn(page.getByTestId("quit-to-menu"));
   await advance(page, 400);
-  await page.getByTestId("new-run").click();
+  await pressOn(page.getByTestId("new-run"));
   await advance(page, 400);
-  await page.getByTestId("confirm-new-run").click();
+  await pressOn(page.getByTestId("confirm-new-run"));
   await pickStyle(page);
   await advance(page, 600);
   expect(await seedOfRun()).toBe("typed-1");
   // The title is made anew after the career, and still doesn't deal the first seed again.
   await page.keyboard.press("Escape");
   await settle(page);
-  await page.getByTestId("quit-to-menu").click();
+  await pressOn(page.getByTestId("quit-to-menu"));
   await advance(page, 400);
   await openCareer(page);
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await settle(page);
   await advance(page, 400);
-  await page.getByTestId("new-run").click();
+  await pressOn(page.getByTestId("new-run"));
   await advance(page, 400);
-  await page.getByTestId("confirm-new-run").click();
+  await pressOn(page.getByTestId("confirm-new-run"));
   await pickStyle(page);
   await advance(page, 600);
   expect(await seedOfRun()).toBe("typed-2");

@@ -34,7 +34,7 @@ export const rankingsPage: PageMaker<"rankings"> = (hands, page) => {
   const empty = line("", "career-empty", "career-ranking-empty");
   const me = findMe(() => {
     rows.find(you);
-    rows.control.focus();
+    hands.focus(rows.control);
   });
   let you = -1;
   const draw = (): void => {

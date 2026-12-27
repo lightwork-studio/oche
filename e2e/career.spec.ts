@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { TEXT_SIZES } from "../src/platform/settings";
 import { eventName } from "../src/ui/career/cuts";
-import { lookAt, openCareer } from "./career-script";
+import { lookAt, openCareer, pressOn } from "./career-script";
 import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
 import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
@@ -82,8 +82,8 @@ const DEEPER: readonly {
     name: "a round as a list",
     scenario: "career-draw",
     async go(page) {
-      await page.getByTestId("career-draw-mode-rounds").click();
-      await page.getByTestId("career-round-0").click();
+      await pressOn(page.getByTestId("career-draw-mode-rounds"));
+      await pressOn(page.getByTestId("career-round-0"));
     },
   },
   {
@@ -91,8 +91,8 @@ const DEEPER: readonly {
     scenario: "career-draw",
     async go(page) {
       await pickDraw(page, "The Group of Four");
-      await page.getByTestId("career-draw-mode-rounds").click();
-      await page.getByTestId("career-round-0").click();
+      await pressOn(page.getByTestId("career-draw-mode-rounds"));
+      await pressOn(page.getByTestId("career-round-0"));
       await expect(page.getByTestId("career-group").first()).toBeVisible();
     },
   },
@@ -100,7 +100,7 @@ const DEEPER: readonly {
     name: "a league night",
     scenario: "career-pub",
     async go(page) {
-      await page.getByTestId("career-nav-draw").click();
+      await pressOn(page.getByTestId("career-nav-draw"));
       await pickDraw(page, "Pub");
       await expect(page.locator(".career-team").first()).toBeVisible();
     },
@@ -109,9 +109,9 @@ const DEEPER: readonly {
     name: "the World Championship in the calendar",
     scenario: "career-calendar",
     async go(page) {
-      await page.getByTestId("career-filter-majors").click();
+      await pressOn(page.getByTestId("career-filter-majors"));
       const row = page.getByRole("option").filter({ hasText: "The World Championship" });
-      await row.click();
+      await pressOn(row);
       await expect(page.getByTestId("career-event-title")).toHaveText("The World Championship");
     },
   },
@@ -119,7 +119,7 @@ const DEEPER: readonly {
     name: "the office with the longest news",
     scenario: "career-draw-names",
     async go(page) {
-      await page.getByTestId("career-nav-office").click();
+      await pressOn(page.getByTestId("career-nav-office"));
       await expect(page.getByTestId("career-inbox")).toContainText("Last Night");
     },
   },
@@ -127,11 +127,11 @@ const DEEPER: readonly {
     name: "a match between long names, and its result",
     scenario: "career-draw-names",
     async go(page) {
-      await page.getByTestId("career-nav-office").click();
-      await page.getByTestId("career-go-on").click();
+      await pressOn(page.getByTestId("career-nav-office"));
+      await pressOn(page.getByTestId("career-go-on"));
       await expect(page.getByTestId("career-match")).toBeVisible();
       expect(await textFaults(page)).toEqual([]);
-      await page.getByTestId("career-take-simulate").click();
+      await pressOn(page.getByTestId("career-take-simulate"));
       await expect(page.getByTestId("career-match-result")).toBeVisible();
     },
   },
@@ -139,7 +139,7 @@ const DEEPER: readonly {
     name: "the question about an open",
     scenario: "career-break",
     async go(page) {
-      await page.getByTestId("career-skip").click();
+      await pressOn(page.getByTestId("career-skip"));
       await expect(page.getByTestId("career-question")).toBeVisible();
     },
   },
@@ -147,7 +147,7 @@ const DEEPER: readonly {
     name: "an open just entered",
     scenario: "career-break",
     async go(page) {
-      await page.getByTestId("career-tip-enter").click();
+      await pressOn(page.getByTestId("career-tip-enter"));
       await expect(page.getByTestId("career-tip-said")).toBeVisible();
     },
   },
@@ -155,7 +155,7 @@ const DEEPER: readonly {
     name: "what is entered by itself",
     scenario: "career-calendar",
     async go(page) {
-      await page.getByTestId("career-automatic").click();
+      await pressOn(page.getByTestId("career-automatic"));
       await expect(page.getByTestId("career-question")).toBeVisible();
     },
   },
@@ -210,13 +210,13 @@ test("the title only has the way to the career where there is one, and it leads 
   await expect(page.getByTestId("new-run")).toHaveCount(0);
   const first = await page.getByTestId("career-licence").textContent();
   await page.getByTestId("career-first").fill("Robin");
-  await page.getByTestId("career-start").click();
+  await pressOn(page.getByTestId("career-start"));
   await expect(page.getByTestId("career-you-name")).toContainText("Robin");
   await lookAt(page, "career-office");
-  await page.getByTestId("career-go-on").click();
-  await page.getByTestId("career-nav-office").click();
+  await pressOn(page.getByTestId("career-go-on"));
+  await pressOn(page.getByTestId("career-nav-office"));
   const week = await page.getByTestId("career-office").textContent();
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await advance(page, 20);
   await expect(page.getByTestId("new-run")).toBeVisible();
   await expect(page.getByTestId("career-office")).toHaveCount(0);
@@ -227,9 +227,9 @@ test("the title only has the way to the career where there is one, and it leads 
   await expect(page.getByTestId("career-note")).toBeHidden();
 
   // There is one career at a time, and somebody new takes its place only once they begin.
-  await page.getByTestId("career-nav-history").click();
-  await page.getByTestId("career-anew").click();
-  await page.getByTestId("career-answer-anew").click();
+  await pressOn(page.getByTestId("career-nav-history"));
+  await pressOn(page.getByTestId("career-anew"));
+  await pressOn(page.getByTestId("career-answer-anew"));
   await expect(page.getByTestId("career-create")).toBeVisible();
   // It is somebody else, not the one from before again.
   expect(await page.getByTestId("career-licence").textContent()).not.toBe(first);
@@ -249,18 +249,19 @@ test("a career that can't be opened is tried again, and nobody new is made over 
   await expect(page.getByTestId("career-trouble")).toBeVisible();
   await expect(page.getByTestId("career-create")).toHaveCount(0);
   await expect(page.getByTestId("career-trouble-anew")).toHaveCount(0);
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "hud");
   await expect(page.getByTestId("career-note")).toBeVisible();
   // Only a damaged one can be replaced, and not without a question.
   await files("damaged");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "hud");
-  await page.getByTestId("career-trouble-anew").click();
+  await pressOn(page.getByTestId("career-trouble-anew"));
   await expect(page.getByTestId("career-question")).toBeVisible();
+  await lookAt(page, "hud");
   await page.keyboard.press("Escape");
   await files("");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "hud");
   await expect(page.getByTestId("career-office")).toBeVisible();
   await expect(page.getByTestId("career-you-name")).toContainText("Ada");
@@ -268,20 +269,20 @@ test("a career that can't be opened is tried again, and nobody new is made over 
 
   // What can't be saved isn't dropped without a word, and leaving tries again.
   await files("full");
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-pressure").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
   await expect(page.getByTestId("career-note")).toBeVisible();
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   const question = page.getByTestId("career-question");
   await expect(question).toContainText("season 1, week 6");
   await lookAt(page, "career-question");
-  await page.getByTestId("career-answer-again").click();
+  await pressOn(page.getByTestId("career-answer-again"));
   await expect(question).toBeVisible();
   await lookAt(page, "career-question");
-  await page.getByTestId("career-ask-close").click();
+  await pressOn(page.getByTestId("career-ask-close"));
   await expect(page.getByTestId("career-office")).toBeVisible();
   await files("");
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await advance(page, 20);
   await expect(page.getByTestId("new-run")).toBeVisible();
   await openCareer(page);
@@ -306,12 +307,12 @@ test("a new career doesn't take the place of another window's without asking", a
     await openCareer(tab);
     await tab.getByTestId("career-first").fill(name);
   }
-  await other.getByTestId("career-start").click();
+  await pressOn(other.getByTestId("career-start"));
   await expect(other.getByTestId("career-office")).toBeVisible();
   await lookAt(other, "career-office");
   const theirs = await saved();
 
-  await page.getByTestId("career-start").click();
+  await pressOn(page.getByTestId("career-start"));
   const question = page.getByTestId("career-question");
   await expect(question).toContainText("Bea");
   await expect(page.getByTestId("career-you-name")).toContainText("Bea");
@@ -320,17 +321,17 @@ test("a new career doesn't take the place of another window's without asking", a
   await page.keyboard.press("Enter");
   await expect(question).toBeVisible();
   await lookAt(page, "career-question");
-  await page.getByTestId("career-ask-close").click();
+  await pressOn(page.getByTestId("career-ask-close"));
   await expect(page.getByTestId("career-office")).toBeVisible();
   expect(await saved()).toBe(theirs);
 
   // Somebody new is to follow Bea, whose week goes on in the other window meanwhile.
-  await page.getByTestId("career-nav-history").click();
-  await page.getByTestId("career-anew").click();
-  await page.getByTestId("career-answer-anew").click();
+  await pressOn(page.getByTestId("career-nav-history"));
+  await pressOn(page.getByTestId("career-anew"));
+  await pressOn(page.getByTestId("career-answer-anew"));
   await page.getByTestId("career-first").fill("Cleo");
-  await other.getByTestId("career-slot-0").click();
-  await other.getByTestId("career-answer-pressure").click();
+  await pressOn(other.getByTestId("career-slot-0"));
+  await pressOn(other.getByTestId("career-answer-pressure"));
   expect(await saved()).not.toBe(theirs);
   // Making somebody takes a moment, and here a long one: the question comes up well after the press.
   await page.evaluate(() => {
@@ -340,9 +341,9 @@ test("a new career doesn't take the place of another window's without asking", a
     });
   });
   await lookAt(page, "career-create");
-  await page.getByTestId("career-start").click();
+  await pressOn(page.getByTestId("career-start"));
   await lookAt(page, "career-question");
-  await page.getByTestId("career-answer-replace").click();
+  await pressOn(page.getByTestId("career-answer-replace"));
   await expect(page.getByTestId("career-you-name")).toContainText("Cleo");
   await page.reload();
   await waitForReady(page);
@@ -359,24 +360,24 @@ test("a new career doesn't take the place of another window's without asking", a
       Storage.prototype.setItem = setItem;
     });
   });
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-pressure").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
   await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
   await other.reload();
   await waitForReady(other);
   await openCareer(other);
-  await other.getByTestId("career-slot-0").click();
-  await other.getByTestId("career-answer-rest").click();
+  await pressOn(other.getByTestId("career-slot-0"));
+  await pressOn(other.getByTestId("career-answer-rest"));
   await page.evaluate(() => window.dispatchEvent(new Event("room")));
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await advance(page, 20);
   await expect(page.getByTestId("career-note")).toContainText("another window");
   await expect(question).toContainText("not all of that is saved");
   await lookAt(page, "career-question");
-  await page.getByTestId("career-ask-close").click();
+  await pressOn(page.getByTestId("career-ask-close"));
   await expect(page.getByTestId("career-office")).toBeVisible();
   await expect(page.getByTestId("career-slot-0")).toContainText("Rest");
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await advance(page, 20);
   await expect(page.getByTestId("new-run")).toBeVisible();
 });
@@ -392,37 +393,37 @@ test("weeks that couldn't be saved don't make room for another window's without 
   await open(page, "career-trouble");
   await openCareer(page);
   await files("");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "hud");
   await files("full");
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-pressure").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
   await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
   await files("other");
-  await page.getByTestId("career-slot-1").click();
-  await page.getByTestId("career-answer-rest").click();
+  await pressOn(page.getByTestId("career-slot-1"));
+  await pressOn(page.getByTestId("career-answer-rest"));
   await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
   await lookAt(page, "career-question");
-  await page.getByTestId("career-answer-replace").click();
+  await pressOn(page.getByTestId("career-answer-replace"));
   await expect(page.getByTestId("career-note")).toBeHidden();
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await advance(page, 20);
   await openCareer(page);
   await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
   await expect(page.getByTestId("career-slot-1")).toContainText("Rest");
 
   // Somebody new who couldn't be saved stays somebody new, whatever they do next.
-  await page.getByTestId("career-nav-history").click();
-  await page.getByTestId("career-anew").click();
-  await page.getByTestId("career-answer-anew").click();
+  await pressOn(page.getByTestId("career-nav-history"));
+  await pressOn(page.getByTestId("career-anew"));
+  await pressOn(page.getByTestId("career-answer-anew"));
   await files("full");
   await page.getByTestId("career-first").fill("Cleo");
   await lookAt(page, "career-create");
-  await page.getByTestId("career-start").click();
+  await pressOn(page.getByTestId("career-start"));
   await lookAt(page, "career-office");
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-pressure").click();
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
+  await pressOn(page.getByTestId("career-leave"));
   await expect(page.getByTestId("career-question")).toContainText("Nothing of it is.");
 });
 
@@ -434,7 +435,7 @@ test("the question which career goes on stays up, whatever the player did as ano
     page.evaluate((now) => {
       document.documentElement.dataset.files = now;
     }, now);
-  const press = (id: string): Promise<void> => page.getByTestId(id).click();
+  const press = (id: string): Promise<void> => pressOn(page.getByTestId(id));
   const question = page.getByTestId("career-question");
   const slot = async (): Promise<void> => {
     await press("career-slot-0");
@@ -492,7 +493,7 @@ test("the question which career goes on stays up, whatever the player did as ano
       name: "a message is read",
       unsaved: slot,
       act: () =>
-        page.locator('[data-testid^="career-message-"][data-read="false"]').first().click(),
+        pressOn(page.locator('[data-testid^="career-message-"][data-read="false"]').first()),
     },
   ];
   for (const { name, before, unsaved, act } of cases) {
@@ -546,28 +547,28 @@ test("leaving never promises a way back to a career that a newer game's save has
   await openCareer(page);
   // The newer save has gone again as the player tries once more, and from there on all is saved.
   await files("newer");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "hud");
   await expect(page.getByTestId("career-trouble")).toBeVisible();
   await files("");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "hud");
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-pressure").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
   await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
   await expect(note).toBeHidden();
 
   await files("newer");
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await expect(note).toContainText("A newer version of the game has a career here.");
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await expect(question).toContainText("you can't come back to this one");
   await expect(question).not.toContainText("What is saved is at");
 
   // It has gone before they go, so all is saved after all.
   await files("");
   await lookAt(page, "career-question");
-  await page.getByTestId("career-answer-again").click();
+  await pressOn(page.getByTestId("career-answer-again"));
   await advance(page, 20);
   await expect(page.getByTestId("new-run")).toBeVisible();
   await openCareer(page);
@@ -575,13 +576,13 @@ test("leaving never promises a way back to a career that a newer game's save has
   await expect(note).toBeHidden();
 
   await files("newer");
-  await page.getByTestId("career-nav-training").click();
-  await page.getByTestId("career-standing-0").click();
-  await page.getByTestId("career-answer-pressure").click();
+  await pressOn(page.getByTestId("career-nav-training"));
+  await pressOn(page.getByTestId("career-standing-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
   await expect(note).toContainText("A newer version of the game has a career here.");
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await lookAt(page, "career-question");
-  await page.getByTestId("career-answer-drop").click();
+  await pressOn(page.getByTestId("career-answer-drop"));
   await advance(page, 20);
   // And so it is.
   await openCareer(page);
@@ -592,10 +593,10 @@ test("a second press on the title doesn't play a week of the career it opens", a
   test.setTimeout(60_000);
   await open(page, "career-title");
   await openCareer(page);
-  await page.getByTestId("career-start").click();
+  await pressOn(page.getByTestId("career-start"));
   const office = page.getByTestId("career-office");
   await expect(office).toBeVisible();
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await advance(page, 20);
   await page.getByTestId("open-career").focus();
   await page.keyboard.press("Enter");
@@ -611,7 +612,7 @@ test("a second press on the title doesn't play a week of the career it opens", a
   await expect(page.getByTestId("career-office")).not.toHaveText(week ?? "");
 });
 
-/** The ways into a career from inside its pages: what comes before each, and the button that leads there. */
+/** The ways to a week that can be played on in: what comes before each, and the button that leads there. */
 const WAYS_IN: readonly {
   readonly name: string;
   readonly before: (page: Page) => Promise<void>;
@@ -625,6 +626,9 @@ const WAYS_IN: readonly {
   { name: "a career that isn't saved", before: leavesNobody, id: "career-ask-close" },
   { name: "a career that still isn't saved", before: triesToSave, id: "career-ask-close" },
   { name: "the week of an open", before: stopsInTheBreak, id: "career-answer-enter" },
+  { name: "the week of an open entered in the office", before: inTheBreak, id: "career-tip-enter" },
+  { name: "a week with an open turned down", before: inTheBreak, id: "career-tip-no" },
+  { name: "the week after a tournament", before: endsAnEvent, id: "career-result-on" },
 ];
 
 async function setFiles(page: Page, now: "full" | "other" | ""): Promise<void> {
@@ -643,13 +647,13 @@ async function inTrouble(page: Page): Promise<void> {
 /** Another window has gone on with the career while this one couldn't save its own. */
 async function asksWhich(page: Page): Promise<void> {
   await inTrouble(page);
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "career-office");
   await setFiles(page, "full");
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-pressure").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
   await setFiles(page, "other");
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
   await lookAt(page, "career-question");
 }
@@ -657,13 +661,13 @@ async function asksWhich(page: Page): Promise<void> {
 /** Somebody new finds another window's career in the place they were to take. */
 async function findsAnother(page: Page): Promise<void> {
   await inTrouble(page);
-  await page.getByTestId("career-again").click();
-  await page.getByTestId("career-nav-history").click();
-  await page.getByTestId("career-anew").click();
-  await page.getByTestId("career-answer-anew").click();
+  await pressOn(page.getByTestId("career-again"));
+  await pressOn(page.getByTestId("career-nav-history"));
+  await pressOn(page.getByTestId("career-anew"));
+  await pressOn(page.getByTestId("career-answer-anew"));
   await lookAt(page, "career-create");
   await setFiles(page, "other");
-  await page.getByTestId("career-start").click();
+  await pressOn(page.getByTestId("career-start"));
   await expect(page.getByTestId("career-question")).toContainText("There is a career already");
   await lookAt(page, "career-question");
 }
@@ -671,16 +675,16 @@ async function findsAnother(page: Page): Promise<void> {
 /** Back from making somebody new, to a career that couldn't be saved. */
 async function leavesNobody(page: Page): Promise<void> {
   await inTrouble(page);
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "career-office");
   await setFiles(page, "full");
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-pressure").click();
-  await page.getByTestId("career-nav-history").click();
-  await page.getByTestId("career-anew").click();
-  await page.getByTestId("career-answer-anew").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
+  await pressOn(page.getByTestId("career-nav-history"));
+  await pressOn(page.getByTestId("career-anew"));
+  await pressOn(page.getByTestId("career-answer-anew"));
   await lookAt(page, "career-create");
-  await page.getByTestId("career-back").click();
+  await pressOn(page.getByTestId("career-back"));
   await expect(page.getByTestId("career-question")).toContainText("Your career isn't saved");
   await lookAt(page, "career-question");
 }
@@ -688,16 +692,32 @@ async function leavesNobody(page: Page): Promise<void> {
 /** The same, and it can't be saved the second time either. */
 async function triesToSave(page: Page): Promise<void> {
   await leavesNobody(page);
-  await page.getByTestId("career-answer-again").click();
+  await pressOn(page.getByTestId("career-answer-again"));
   await lookAt(page, "career-question");
 }
 
 /** Weeks go by up to the pub league's break, where the question about an open comes up with the new week. */
 async function stopsInTheBreak(page: Page): Promise<void> {
   await open(page, "career-broke");
-  await page.getByTestId("career-skip").click();
+  await pressOn(page.getByTestId("career-skip"));
   await expect(page.getByTestId("career-question")).toContainText("You could enter the");
   await lookAt(page, "career-question");
+}
+
+/** The office points to an open as the next thing to do. */
+async function inTheBreak(page: Page): Promise<void> {
+  await open(page, "career-break");
+}
+
+/** Through every match of the week, to how it went. */
+async function endsAnEvent(page: Page): Promise<void> {
+  await open(page, "career-office");
+  const over = page.getByTestId("career-event-result");
+  for (let i = 0; i < 40 && !(await over.isVisible()); i++) {
+    await lookAt(page, "hud");
+    await page.keyboard.press("Enter");
+  }
+  await lookAt(page, "career-event-result");
 }
 
 for (const { name, before, id } of WAYS_IN) {
@@ -724,6 +744,134 @@ for (const { name, before, id } of WAYS_IN) {
   });
 }
 
+/**
+ * What the first of two quick presses can bring to where the second one goes. A third one, after the player
+ * could look, does what stands there now, so the second would have.
+ */
+const UNDER_THE_PRESS: readonly {
+  readonly name: string;
+  readonly scenario: string;
+  readonly before?: (page: Page) => Promise<void>;
+  /** What is pressed, with the mouse or, where it says so, with Enter. */
+  readonly on: string;
+  readonly keys?: boolean;
+}[] = [
+  { name: "the way on, as the tip goes", scenario: "career-break", on: "career-tip-no" },
+  {
+    name: "the way out of an event just entered",
+    scenario: "career-calendar",
+    async before(page) {
+      await pressOn(page.getByTestId("career-filter-all"));
+      const events = page.getByTestId("career-events").getByRole("option");
+      await pressOn(events.filter({ hasText: CAN_ENTER }).first());
+    },
+    on: "career-enter",
+    keys: true,
+  },
+  {
+    name: "the way into an event, from its row",
+    scenario: "career-calendar",
+    async before(page) {
+      await pressOn(page.getByTestId("career-filter-all"));
+      const events = page.getByTestId("career-events").getByRole("option");
+      await pressOn(events.filter({ hasText: CAN_ENTER }).first());
+    },
+    on: "career-events",
+    keys: true,
+  },
+  {
+    name: "the way on, from the bar",
+    scenario: "career-break",
+    on: "career-nav-office",
+    keys: true,
+  },
+];
+
+for (const { name, scenario, before, on, keys } of UNDER_THE_PRESS) {
+  test(`a second press doesn't take what the first one brought: ${name}`, async ({ page }) => {
+    await open(page, scenario);
+    const target = page.getByTestId(on);
+    const at = await target.boundingBox();
+    await before?.(page);
+    const box = (await target.boundingBox()) ?? at;
+    if (box === null) throw new Error(`${on} isn't there`);
+    const press = keys
+      ? () => page.keyboard.press("Enter")
+      : () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    if (keys) await target.focus();
+    const stage = page.locator(".career-stage");
+    await lookAt(page, "hud");
+    await press();
+    // What was drawn anew has the focus again in the next frame.
+    await advance(page, 0);
+    await drawFrame(page);
+    const stands = await stage.textContent();
+    await press();
+    expect(await stage.textContent()).toBe(stands);
+    await lookAt(page, "hud");
+    expect(await stage.textContent()).toBe(stands);
+    await press();
+    await expect.poll(() => stage.textContent()).not.toBe(stands);
+  });
+}
+
+test("a second press doesn't withdraw from the next event, nor open anything once there is none", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await open(page, "career-calendar");
+  await pressOn(page.getByTestId("career-filter-entered"));
+  const button = page.getByTestId("career-enter");
+  const events = page.getByTestId("career-events").getByRole("option");
+  const count = await events.count();
+  expect(count).toBeGreaterThan(1);
+  const frame = async (): Promise<void> => {
+    await advance(page, 0);
+    await drawFrame(page);
+  };
+  for (let left = count - 1; left >= 0; left--) {
+    await lookAt(page, "hud");
+    await expect(button).toHaveAccessibleName(/^Withdraw: .+, \d/);
+    // By turns with the keys and the mouse. The last one with the keys, which then lead somewhere else.
+    const box = await button.boundingBox();
+    if (box === null) throw new Error("there is nothing to withdraw from");
+    if (left % 2 === 0) await button.focus();
+    const press = async (): Promise<void> => {
+      if (left % 2 === 0) await page.keyboard.press("Enter");
+      else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await frame();
+    };
+    await press();
+    await expect(events).toHaveCount(left);
+    await press();
+    await expect(events).toHaveCount(left);
+    await expect(page.getByTestId("career-question")).toBeHidden();
+  }
+  await expect(page.getByTestId("career-calendar-empty")).toBeVisible();
+});
+
+test("a press beside the settings only closes them, and a second one doesn't play on", async ({
+  page,
+}) => {
+  await open(page, "career-break");
+  const stage = page.locator(".career-stage");
+  const box = await page.getByTestId("career-go-on").boundingBox();
+  if (box === null) throw new Error("there is no way on");
+  const press = (): Promise<void> =>
+    page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const stands = await stage.textContent();
+  await page.getByTestId("settings-button").click();
+  await lookAt(page, "settings-panel");
+  await press();
+  await expect(page.getByTestId("settings-panel")).toBeHidden();
+  expect(await stage.textContent()).toBe(stands);
+  await press();
+  expect(await stage.textContent()).toBe(stands);
+  await lookAt(page, "hud");
+  await press();
+  await expect.poll(() => stage.textContent()).not.toBe(stands);
+});
+
 test("a second press doesn't go on with another window's career that has just come up", async ({
   page,
 }) => {
@@ -736,10 +884,10 @@ test("a second press doesn't go on with another window's career that has just co
   await open(page, "career-trouble");
   await openCareer(page);
   await files("");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "hud");
   await files("other");
-  await goOn.click();
+  await pressOn(goOn);
   await expect(page.getByTestId("career-note")).toContainText("another window");
   // Theirs is before a match, which the next press leads to.
   await expect(goOn).toContainText("To the oche");
@@ -750,7 +898,7 @@ test("a second press doesn't go on with another window's career that has just co
   await expect(page.getByTestId("career-office")).toBeVisible();
   await expect(page.getByTestId("career-match")).toBeHidden();
   await lookAt(page, "career-office");
-  await goOn.click();
+  await pressOn(goOn);
   await expect(page.getByTestId("career-match")).toBeVisible();
 });
 
@@ -772,10 +920,10 @@ test("an open is neither entered nor turned down in a career that another window
   await open(page, "career-trouble");
   await openCareer(page);
   await files("");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "hud");
   await files("other");
-  await page.getByTestId("career-tip-enter").click();
+  await pressOn(page.getByTestId("career-tip-enter"));
   await theirs();
   // It points to an open for as long as none is entered.
   await expect(tip).toBeVisible();
@@ -788,18 +936,18 @@ test("an open is neither entered nor turned down in a career that another window
     // The first of them that is on the page, as the player would go on there.
     for (const id of ways) {
       if (!(await page.getByTestId(id).isVisible())) continue;
-      await page.getByTestId(id).click();
+      await pressOn(page.getByTestId(id));
       await lookAt(page, "hud");
       break;
     }
   }
   const question = page.getByTestId("career-question");
   if (await question.isVisible()) {
-    await page.getByTestId("career-ask-close").click();
+    await pressOn(page.getByTestId("career-ask-close"));
     await lookAt(page, "career-office");
   }
   await files("other");
-  await page.getByTestId("career-tip-no").click();
+  await pressOn(page.getByTestId("career-tip-no"));
   await theirs();
   await expect(asks).toBeVisible();
 });
@@ -815,17 +963,17 @@ test("what couldn't be saved in the office is tried again as the page is left", 
   await open(page, "career-trouble");
   await openCareer(page);
   await files("");
-  await page.getByTestId("career-again").click();
+  await pressOn(page.getByTestId("career-again"));
   await lookAt(page, "hud");
   await files("full");
-  await page.getByTestId("career-slot-0").click();
-  await page.getByTestId("career-answer-pressure").click();
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
   await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
   await files("");
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await expect(page.getByTestId("career-note")).toBeHidden();
   // Nothing is left to ask about.
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-leave"));
   await advance(page, 20);
   await expect(page.getByTestId("new-run")).toBeVisible();
 });
@@ -836,7 +984,7 @@ test("a player is made with a name, a face and a level, and their career begins"
   await open(page, "career-new");
   const first = page.getByTestId("career-first");
   await first.fill("");
-  await page.getByTestId("career-start").click();
+  await pressOn(page.getByTestId("career-start"));
   await expect(page.getByTestId("career-first-problem")).toBeVisible();
   await expect(first).toBeFocused();
   await first.fill("Robin");
@@ -852,7 +1000,7 @@ test("a player is made with a name, a face and a level, and their career begins"
   await page.getByTestId("career-age").selectOption("24");
   await expect(page.getByTestId("career-licence")).toContainText("Wales, 24");
   await page.getByTestId("career-difficulty").selectOption({ label: "Amateur" });
-  await page.getByTestId("career-start").click();
+  await pressOn(page.getByTestId("career-start"));
   await expect(page.getByTestId("career-office")).toBeVisible();
 });
 
@@ -863,6 +1011,7 @@ test("the keys lead from the office through a match and the week to its result",
   await expect(page.getByTestId("career-race")).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("career-go-on")).toContainText("To the oche");
+  await lookAt(page, "hud");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("career-match")).toBeVisible();
   await expect(page.getByTestId("career-side-you-figures").locator("dt")).toHaveText(
@@ -873,6 +1022,7 @@ test("the keys lead from the office through a match and the week to its result",
   await expect(page.getByTestId("career-take-play")).toBeDisabled();
   await expect(page.locator(".career-way").filter({ hasText: "Not yet." })).toHaveCount(2);
   expect(await focused(page)).toBe("career-take-simulate");
+  await lookAt(page, "hud");
   await page.keyboard.press("Enter");
 
   await expect(page.getByTestId("career-match-result")).toBeVisible();
@@ -929,7 +1079,9 @@ test("the second of two quick presses takes nothing away that has just come up",
   };
   await open(page, "career-office");
   await page.keyboard.press("Enter");
+  await stays(page.getByTestId("career-office"));
   await page.keyboard.press("Enter");
+  await stays(page.getByTestId("career-match"));
   await page.keyboard.press("Enter");
   await stays(result);
   await page.keyboard.press("Enter");
@@ -944,7 +1096,8 @@ test("the second of two quick presses takes nothing away that has just come up",
 
   // A message that waits for an answer has the focus on the first one.
   await open(page, "career-asks");
-  await page.getByTestId("career-nav-office").click();
+  await pressOn(page.getByTestId("career-nav-office"));
+  await lookAt(page, "hud");
   await page.getByTestId("career-go-on").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("career-choice-sign")).toBeFocused();
@@ -962,7 +1115,7 @@ test("the second of two quick presses takes nothing away that has just come up",
   // With reduced motion they come on at once, when they do.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "career-break");
-  await page.getByTestId("career-skip").click();
+  await pressOn(page.getByTestId("career-skip"));
   await expect(question).toBeVisible();
   const close = page.getByTestId("career-ask-close");
   await advance(page, 0);
@@ -980,16 +1133,18 @@ test("a question gives the focus back to what opened it", async ({ page }) => {
   const question = page.getByTestId("career-question");
   const slot = page.getByTestId("career-slot-1");
   const ask = async (): Promise<void> => {
+    await lookAt(page, "hud");
     await slot.focus();
     await page.keyboard.press("Enter");
     await expect(question).toBeVisible();
+    await lookAt(page, "hud");
   };
   await ask();
   await page.keyboard.press("Escape");
   await expect(question).toBeHidden();
   await expect(slot).toBeFocused();
   await ask();
-  await page.getByTestId("career-answer-rest").click();
+  await pressOn(page.getByTestId("career-answer-rest"));
   await expect(slot).toContainText("Feet up");
   await expect(slot).toBeFocused();
   await ask();
@@ -1002,14 +1157,14 @@ test("a slot of the week is changed, with what each use would bring", async ({ p
   await open(page, "career-office");
   const slot = page.getByTestId("career-slot-0");
   await expect(slot).not.toContainText("Pressure Practice");
-  await slot.click();
+  await pressOn(slot);
   const answer = page.getByTestId("career-answer-pressure");
   await expect(answer).toContainText(/Nerve \+\d/);
   await expect(answer).toContainText(/Freshness −\d/);
-  await answer.click();
+  await pressOn(answer);
   await expect(slot).toContainText("Pressure Practice");
   // The standing plan stays as it was.
-  await page.getByTestId("career-nav-training").click();
+  await pressOn(page.getByTestId("career-nav-training"));
   await expect(page.getByTestId("career-standing-0")).not.toContainText("Pressure Practice");
   // No drill can be played at the board yet, so the table has nobody's best, and doesn't say what to do.
   await expect(page.getByTestId("career-drills").getByRole("columnheader")).toHaveText([
@@ -1042,6 +1197,7 @@ test("a long ranking goes by with the keys, and leads to the player and to anybo
   const name = await page.getByTestId("career-pick-name").textContent();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("career-player-name")).toHaveText(name ?? "");
+  await lookAt(page, "hud");
   await page.keyboard.press("Escape");
   await expect(list).toBeFocused();
   await page.keyboard.press("ArrowRight");
@@ -1052,10 +1208,11 @@ test("a draw of 128 is followed by section, by round and by player", async ({ pa
   await open(page, "career-draw");
   await expect(page.locator(".career-section")).toHaveCount(9);
   await expect(page.locator('.career-section[aria-current="true"][data-you="true"]')).toBeVisible();
-  await page.getByTestId("career-section-0").click();
+  await pressOn(page.getByTestId("career-section-0"));
   await expect(page.getByTestId("career-match-0-0")).toBeVisible();
-  await page.getByTestId("career-match-0-0").click();
+  await pressOn(page.getByTestId("career-match-0-0"));
   await expect(page.getByTestId("career-open-0")).toBeVisible();
+  await lookAt(page, "hud");
   await page.keyboard.press("r");
   await expect(page.locator('.career-match[data-at="true"][data-you="true"]')).toBeFocused();
   // All eight first matches of a section are in the window.
@@ -1068,8 +1225,8 @@ test("a draw of 128 is followed by section, by round and by player", async ({ pa
       (board?.y ?? 0) + (board?.height ?? 0),
     );
   }
-  await page.getByTestId("career-draw-mode-rounds").click();
-  await page.getByTestId("career-round-0").click();
+  await pressOn(page.getByTestId("career-draw-mode-rounds"));
+  await pressOn(page.getByTestId("career-round-0"));
   await expect(page.getByTestId("career-round-matches").locator(".career-result")).toHaveCount(64);
 });
 
@@ -1078,13 +1235,13 @@ test("matches nobody is known in are nothing to press, and the rounds can be rea
 }) => {
   await open(page, "career-draw");
   // The last section is the end of the event, which hasn't been played.
-  await page.locator(".career-section").last().click();
+  await pressOn(page.locator(".career-section").last());
   const unknown = page.locator(".career-match").filter({ hasNotText: /[a-z]/i });
   expect(await unknown.count()).toBeGreaterThan(0);
   expect(await unknown.evaluateAll((all) => all.some((e) => e.tagName === "BUTTON"))).toBe(false);
 
-  await page.getByTestId("career-draw-mode-rounds").click();
-  await page.getByTestId("career-round-0").click();
+  await pressOn(page.getByTestId("career-draw-mode-rounds"));
+  await pressOn(page.getByTestId("career-round-0"));
   const list = page.getByTestId("career-round-matches");
   for (const [width, height] of WINDOWS) {
     await page.setViewportSize({ width, height });
@@ -1119,13 +1276,13 @@ const CAN_ENTER = /Open to you|By itself/;
 
 test("the calendar says what can be entered and why not, and enters it", async ({ page }) => {
   await open(page, "career-calendar");
-  await page.getByTestId("career-filter-all").click();
+  await pressOn(page.getByTestId("career-filter-all"));
   const list = page.getByTestId("career-events");
-  await list.getByRole("option").filter({ hasText: CAN_ENTER }).first().click();
+  await pressOn(list.getByRole("option").filter({ hasText: CAN_ENTER }).first());
   await expect(page.getByTestId("career-event-cost")).toContainText("£");
   const row = list.locator('[aria-selected="true"]');
   await expect(row).toContainText(CAN_ENTER);
-  await page.getByTestId("career-enter").click();
+  await pressOn(page.getByTestId("career-enter"));
   await expect(row).toContainText("Entered");
   await list
     .getByText(new RegExp(`^${eventName("challenge")}`))
@@ -1136,11 +1293,11 @@ test("the calendar says what can be entered and why not, and enters it", async (
 
 test("the kinds entered by themselves are switched one by one", async ({ page }) => {
   await open(page, "career-pub");
-  await page.getByTestId("career-nav-calendar").click();
-  await page.getByTestId("career-filter-all").click();
+  await pressOn(page.getByTestId("career-nav-calendar"));
+  await pressOn(page.getByTestId("career-filter-all"));
   const list = page.getByTestId("career-events");
   await expect(list).toContainText("By itself");
-  await page.getByTestId("career-automatic").click();
+  await pressOn(page.getByTestId("career-automatic"));
   const nights = page.getByTestId("career-answer-pub");
   const opens = page.getByTestId("career-answer-open");
   // A career begins with the league alone.
@@ -1150,21 +1307,81 @@ test("the kinds entered by themselves are switched one by one", async ({ page })
     [opens, true],
   ] as const) {
     await expect(kind).toHaveAttribute("aria-checked", String(on));
-    await kind.click();
+    await pressOn(kind);
     // It stays open for the next one, at the one that was switched.
     await expect(kind).toHaveAttribute("aria-checked", String(!on));
     await expect(kind).toBeFocused();
   }
-  await page.getByTestId("career-ask-close").click();
+  await pressOn(page.getByTestId("career-ask-close"));
   await expect(page.getByTestId("career-automatic")).toBeFocused();
   await expect(list).not.toContainText("By itself");
 });
 
+test("quick presses on the same switch, list or shop all count", async ({ page }) => {
+  test.setTimeout(60_000);
+  await plugIn(page);
+  /** Only the frame in which what was drawn anew has the focus again: hardly any time goes by. */
+  const next = async (): Promise<void> => {
+    await advance(page, 0);
+    await drawFrame(page);
+  };
+  await open(page, "career-pub");
+  await pressOn(page.getByTestId("career-nav-calendar"));
+  await pressOn(page.getByTestId("career-automatic"));
+  const nights = page.getByTestId("career-answer-pub");
+  await lookAt(page, "hud");
+  let on = true;
+  for (const press of [
+    () => nights.click(),
+    () => page.keyboard.press("Enter"),
+    () => tap(page, PAD.a),
+  ]) {
+    for (let i = 0; i < 4; i++) {
+      await press();
+      on = !on;
+      expect(await nights.getAttribute("aria-checked"), `press ${i + 1}`).toBe(String(on));
+      await next();
+    }
+  }
+
+  await open(page, "career-training");
+  for (const id of ["career-speed", "career-level"]) {
+    const list = page.getByTestId(id);
+    const at = (): Promise<number> => list.evaluate((e) => (e as HTMLSelectElement).selectedIndex);
+    const last = (await list.locator("option").count()) - 1;
+    await list.selectOption({ index: 0 });
+    await list.focus();
+    await next();
+    for (let i = 1; i <= last; i++) {
+      await page.keyboard.press("ArrowRight");
+      expect(await at(), `${id} by key`).toBe(i);
+      await next();
+    }
+    for (let i = last - 1; i >= 0; i--) {
+      await tap(page, PAD.left);
+      expect(await at(), `${id} by gamepad`).toBe(i);
+      await next();
+    }
+  }
+
+  // One thing after another, with the mouse.
+  await open(page, "career-money");
+  const account = page.getByTestId("career-account");
+  const buys = page.locator('[data-testid^="career-buy-"]:not([aria-disabled])');
+  await lookAt(page, "hud");
+  for (const what of [1, 2]) {
+    const before = await account.textContent();
+    await buys.filter({ hasText: "Buy" }).first().click();
+    expect(await account.textContent(), `buy ${what}`).not.toBe(before);
+  }
+});
+
 test("an offer is answered, and money buys something", async ({ page }) => {
   await open(page, "career-asks");
-  await page.getByTestId("career-choice-sign").click();
+  await pressOn(page.getByTestId("career-choice-sign"));
   await expect(page.getByTestId("career-letter")).toContainText("You said: Sign");
-  await page.getByTestId("career-nav-money").click();
+  await pressOn(page.getByTestId("career-nav-money"));
+  await lookAt(page, "hud");
   const account = page.getByTestId("career-account");
   const before = await account.textContent();
   const buys = page.locator('[data-testid^="career-buy-"]:not([aria-disabled])');
@@ -1263,17 +1480,17 @@ test("playing on stops at the pub league's break and offers an open, until it is
   await open(page, "career-last-night");
   // The last match before it is still to be played, so nothing asks yet.
   await expect(page.getByTestId("career-tip")).toHaveAttribute("data-asks", "false");
-  await page.getByTestId("career-go-on").click();
-  await page.getByTestId("career-take-simulate").click();
+  await pressOn(page.getByTestId("career-go-on"));
+  await pressOn(page.getByTestId("career-take-simulate"));
   await lookAt(page, "career-match-result");
-  await page.getByTestId("career-result-on").click();
+  await pressOn(page.getByTestId("career-result-on"));
   const tip = page.getByTestId("career-tip");
   await expect(tip).toHaveAttribute("data-asks", "false");
   // The week ends with a page about the night. The break begins with the next one.
   await expect(page.locator(".career-skip")).toContainText("The pub league's break, in 1 week");
-  await page.getByTestId("career-skip").click();
+  await pressOn(page.getByTestId("career-skip"));
   await expect(page.getByTestId("career-question")).toBeHidden();
-  await page.getByTestId("career-nav-office").click();
+  await pressOn(page.getByTestId("career-nav-office"));
   await expect(tip).toHaveAttribute("data-asks", "true");
   await expect(tip).toContainText("The pub league rests until");
   await expect(page.getByTestId("career-go-on")).toHaveAccessibleDescription(/with the trip/);
@@ -1281,18 +1498,18 @@ test("playing on stops at the pub league's break and offers an open, until it is
 
   // Put away, it asks again. Turned down, it plays on and leaves it at that.
   const question = page.getByTestId("career-question");
-  await page.getByTestId("career-skip").click();
+  await pressOn(page.getByTestId("career-skip"));
   await expect(question).toContainText("The pub league rests until");
   await lookAt(page, "career-question");
-  await page.getByTestId("career-ask-close").click();
+  await pressOn(page.getByTestId("career-ask-close"));
   expect(await focused(page)).toBe("career-skip");
   expect(await page.locator(".career-sheet-date").textContent()).toBe(week);
   await lookAt(page, "career-office");
-  await page.getByTestId("career-skip").click();
+  await pressOn(page.getByTestId("career-skip"));
   await lookAt(page, "career-question");
-  await page.getByTestId("career-answer-no").click();
+  await pressOn(page.getByTestId("career-answer-no"));
   await expect(question).toBeHidden();
-  await page.getByTestId("career-nav-office").click();
+  await pressOn(page.getByTestId("career-nav-office"));
   await expect(page.locator(".career-sheet-date")).not.toHaveText(week ?? "");
   await expect(page.locator('[data-testid="career-tip"][data-asks="true"]')).toHaveCount(0);
 });
@@ -1305,7 +1522,7 @@ test("without money the break's office says so, and playing on asks once there i
   await expect(page.getByTestId("career-too-dear")).toContainText(/costs £\d+ with the trip/);
   await expect(page.locator(".career-skip")).toContainText("The next open you can pay for, in ");
   // Nothing to ask before. Where it stops, the question is there without another press.
-  await page.getByTestId("career-skip").click();
+  await pressOn(page.getByTestId("career-skip"));
   const question = page.getByTestId("career-question");
   await expect(question).toContainText("The pub league rests until");
   await expect(question).toContainText("You could enter the");
@@ -1334,13 +1551,13 @@ test("a gamepad answers the question about the open, and enters it", async ({ pa
 
 test("the open is turned down in the office for the whole break", async ({ page }) => {
   await open(page, "career-break");
-  await page.getByTestId("career-tip-no").click();
+  await pressOn(page.getByTestId("career-tip-no"));
   const tip = page.getByTestId("career-tip");
   await expect(tip).toHaveAttribute("data-asks", "false");
   await expect(page.getByTestId("career-tip-said")).toContainText("Nobody asks again");
   expect(await focused(page)).toBe("career-go-on");
   // The next week begins without the question.
-  await page.getByTestId("career-go-on").click();
+  await pressOn(page.getByTestId("career-go-on"));
   await expect(page.getByTestId("career-tip-said")).toBeHidden();
   await expect(page.locator('[data-testid="career-tip"][data-asks="true"]')).toHaveCount(0);
 });
@@ -1350,7 +1567,7 @@ test("the prize money in the calendar and its heading have a line each in every 
 }) => {
   test.setTimeout(90_000);
   await open(page, "career-calendar");
-  await page.getByTestId("career-filter-all").click();
+  await pressOn(page.getByTestId("career-filter-all"));
   const list = page.getByTestId("career-events");
   const cells = list.locator(".career-row > :nth-child(3)");
   const heading = page.locator(".career-events .career-list-head > :nth-child(3)");
@@ -1417,7 +1634,7 @@ test("a screen reader hears what each button of the shop is for, and why it can'
 }) => {
   for (const scenario of ["career-pub", "career-money"]) {
     await open(page, scenario);
-    await page.getByTestId("career-nav-money").click();
+    await pressOn(page.getByTestId("career-nav-money"));
     // All at once: with a few steps for each of so many buttons, a busy computer ran out of time.
     const offers = await page.locator(".career-offer").evaluateAll((all) =>
       all.map((offer) => {
@@ -1587,9 +1804,11 @@ test("a gamepad goes through all of it, with the focus always on show", async ({
   // The way on has a button of its own.
   await tap(page, PAD.y);
   await expect(page.getByTestId("career-go-on")).toContainText("To the oche");
+  await lookAt(page, "hud");
   await tap(page, PAD.y);
   await expect(page.getByTestId("career-match")).toBeVisible();
   expect(await focused(page)).toBe("career-take-simulate");
+  await lookAt(page, "hud");
   await tap(page, PAD.b);
   await expect(page.getByTestId("career-office")).toBeVisible();
 
@@ -1601,6 +1820,7 @@ test("a gamepad goes through all of it, with the focus always on show", async ({
       await tap(page, button);
       expect(await focusShows(page), `the focus on ${kind}: ${await focused(page)}`).toBe(true);
     }
+    await lookAt(page, "hud");
     await tap(page, PAD.b);
     await expect(page.getByTestId("career-office")).toBeVisible();
   }

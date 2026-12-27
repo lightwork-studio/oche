@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { holdScript, lookAt, SCRIPT } from "./career-script";
+import { holdScript, lookAt, pressOn, SCRIPT } from "./career-script";
 import { focused, focusShows, look, PAD, plugIn, tap } from "./gamepad";
 import { drawNothing } from "./gpu-work";
 import { PRODUCTION_DIR } from "./paths";
@@ -85,10 +85,10 @@ test("a press that comes before the career waits for it, and pressing twice does
 
   // Back on the title it is there already.
   await lookAt(page, "career-create");
-  await page.getByTestId("career-start").click();
+  await pressOn(page.getByTestId("career-start"));
   await lookAt(page, "career-office");
-  await page.getByTestId("career-go-on").click();
-  await page.getByTestId("career-leave").click();
+  await pressOn(page.getByTestId("career-go-on"));
+  await pressOn(page.getByTestId("career-leave"));
   await advance(page, 20);
   await expect(line(page)).toHaveText(/^Season 1/);
   await tile(page).click();
@@ -108,12 +108,12 @@ test("whoever goes on to something else while it loads stays there", async ({ pa
   await expect(line(page)).toHaveText("Start a new one");
 
   await tile(page).click();
-  await page.getByTestId("title-settings").click();
+  await pressOn(page.getByTestId("title-settings"));
   await expect(line(page)).toHaveText("Start a new one");
   await page.keyboard.press("Escape");
 
   await tile(page).click();
-  await page.getByTestId("new-run").click();
+  await pressOn(page.getByTestId("new-run"));
   script.end("go");
   await arrived;
   await pickStyle(page);
@@ -142,7 +142,7 @@ test("says so when the career can't be loaded, tries again, and touches no save"
   await expect(failed(page).getByRole("alert")).toHaveText(
     "Try again, or load this page again. Nothing you have saved has changed.",
   );
-  await page.getByTestId("career-failed-back").click();
+  await pressOn(page.getByTestId("career-failed-back"));
   await expect(failed(page)).toBeHidden();
   await expect(tile(page)).toBeVisible();
 

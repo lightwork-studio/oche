@@ -21,10 +21,10 @@ export const messagesPage: PageMaker<"messages"> = (hands, page) => {
       const message = shown.find((m) => m.id === picked);
       if (message === undefined) return;
       // The answers go once one is given, and what is nearest to them then leads somewhere else.
-      side.replaceChildren(...letter(hands, message, () => first()?.focus()));
+      side.replaceChildren(...letter(hands, message, () => hands.focus(first())));
       if (!message.read) hands.change((c) => hands.source().api.read(c, message.id));
     },
-    onOpen: () => side.querySelector<HTMLElement>("button")?.focus(),
+    onOpen: () => hands.focus(side.querySelector<HTMLElement>("button")),
   });
   const empty = line("Nobody has written. Enjoy it.", "career-empty");
   const first = (): HTMLElement | null =>

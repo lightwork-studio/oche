@@ -69,7 +69,7 @@ export const drawPage: PageMaker<"draw"> = (hands, page) => {
   };
   const focusMatch = (): void => {
     const button = body.querySelector<HTMLElement>("[data-at=true]");
-    button?.focus();
+    hands.focus(button);
     button?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 

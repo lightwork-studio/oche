@@ -2306,14 +2306,16 @@ button.career-slot:hover {
    The page behind a question was there before, so it stays as it is. */
 .career[data-unread="true"]
   :is(.career-ask, .career-desk:has(+ .career-ask[hidden]) .career-stage)
-  button {
+  button,
+.career button[data-unread="true"] {
   opacity: calc(0.45 + 0.55 * var(--come-on));
   cursor: default;
 }
 
 .career[data-reduced-motion="true"][data-unread="true"]
   :is(.career-ask, .career-desk:has(+ .career-ask[hidden]) .career-stage)
-  button {
+  button,
+.career[data-reduced-motion="true"] button[data-unread="true"] {
   opacity: 0.45;
 }
 

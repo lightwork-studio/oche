@@ -34,7 +34,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
       side.replaceChildren(...(view === null ? [] : eventCard(hands, view)));
     },
     // Enter on a row does what its button does: the way over to it is the arrow to the right.
-    onOpen: () => side.querySelector<HTMLElement>("button")?.focus(),
+    onOpen: () => hands.focus(side.querySelector<HTMLElement>("button")),
   });
   const empty = line("", "career-empty", "career-calendar-empty");
   const automatic = button(
@@ -125,6 +125,8 @@ function eventCard(hands: Hands, view: EventView): readonly HTMLElement[] {
         }),
     );
     b.disabled = !view.can;
+    // The next event may stand here after it, with the same button.
+    b.setAttribute("aria-label", view.label ?? view.button);
     actions.append(b);
   }
   if (view.hasDraw) {
