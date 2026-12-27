@@ -451,3 +451,34 @@ describe("a career's save", () => {
     expect(() => readCareer(owing(1))).toThrow("owed");
   });
 });
+
+/**
+ * Careers as the first game people tried out wrote them, of version 1. They stay as they are.
+ *
+ * - `career-v1-pub.save` and `career-v1-tour.save` are careers played by themselves: a few nights into the
+ *   first pub league, and with a card in the third season.
+ * - `career-v1-board.save` has the first match of a career at the board, in its second leg and with two
+ *   darts thrown.
+ */
+const FIXTURES = import.meta.glob<string>("./fixtures/*.save", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+describe("a career of version 1", () => {
+  const files = Object.entries(FIXTURES);
+
+  // Fails after a change that needs a new version: `format.ts` says which those are.
+  it("loads with all that was in it, and is written again as it was", () => {
+    expect(files).toHaveLength(3);
+    for (const [name, text] of files) {
+      expect(text.startsWith('{"format":"oche-career","version":1,'), name).toBe(true);
+      const written = encodeCareer(decodeCareer(text));
+      expect(written.startsWith('{"format":"oche-career","version":1,'), name).toBe(true);
+      // The fields of an object may stand in another order, as the reader has its own. All else is the same.
+      expect(JSON.parse(written).data, name).toStrictEqual(JSON.parse(text).data);
+      expect(encodeCareer(decodeCareer(written)) === written, name).toBe(true);
+    }
+  });
+});
