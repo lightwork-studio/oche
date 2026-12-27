@@ -34,6 +34,7 @@ export function createCareerScene(
     return {
       update() {
         steps++;
+        desk.pass(FIXED_STEP_MS);
       },
       render() {
         controls.poll();

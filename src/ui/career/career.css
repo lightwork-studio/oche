@@ -2301,3 +2301,12 @@ button.career-slot:hover {
     width: calc(8 * var(--u));
   }
 }
+
+/* A notice about the save stands at the left of the title (`text-size.css`), and so of what lies over the title.
+   In a squarer window that makes way for it. */
+@media (min-aspect-ratio: 3 / 4) {
+  .hud:has(> .hud-notice:not([hidden])) > .career-failed {
+    box-sizing: border-box;
+    padding-left: max(0px, calc(1046 * var(--u) - 100vw));
+  }
+}

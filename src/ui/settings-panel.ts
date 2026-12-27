@@ -69,6 +69,12 @@ const NOT_KEPT = {
   storage: `${GAME_NAME} can't save your settings here, so they only last until you close it.`,
 } as const;
 
+/** Why a setting changed here won't be there next time, or null where it is kept. */
+export function whyNotKept(settings: Pick<SettingsStore, "kept" | "newer">): string | null {
+  if (settings.kept()) return null;
+  return settings.newer() ? NOT_KEPT.newer : NOT_KEPT.storage;
+}
+
 const PAGES = [
   ["sound", "Sound"],
   ["picture", "Picture"],
@@ -207,8 +213,9 @@ export function createSettingsPanel(
     textSize.pick(s.textSize);
     sway.pick(s.swayAssist);
     box.dataset.muted = String(s.muted || s.volume === 0);
-    notKept.textContent = settings.newer() ? NOT_KEPT.newer : NOT_KEPT.storage;
-    notKept.hidden = settings.kept() && desktop?.display.get().kept !== false;
+    const why = whyNotKept(settings);
+    notKept.textContent = why ?? NOT_KEPT.storage;
+    notKept.hidden = why === null && desktop?.display.get().kept !== false;
   };
   sync();
   const unsubscribe = settings.subscribe(sync);

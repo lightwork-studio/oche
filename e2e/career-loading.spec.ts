@@ -3,25 +3,17 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { holdScript, SCRIPT } from "./career-script";
 import { focused, focusShows, look, PAD, plugIn, tap } from "./gamepad";
+import { drawNothing } from "./gpu-work";
 import { PRODUCTION_DIR } from "./paths";
 import { PRODUCTION_PORT } from "./ports";
 import { advance, drawFrame, expect, pickStyle, readState, test, waitForReady } from "./support";
-import { textFaults } from "./text-fit";
+import { longestNotice, showNotice, textFaults } from "./text-fit";
+import { SQUARE_WINDOWS, WINDOWS } from "./windows";
 
 /**
  * The career's code, a script of its own that the title loads (`src/game.ts`): that it is one, and what a
  * press on the career does before it is there, and when it can't be had.
  */
-
-const WINDOWS = [
-  [800, 600],
-  [1024, 768],
-  [1280, 720],
-  [1920, 1080],
-  [3440, 1440],
-  [1280, 1024],
-  [600, 900],
-] as const;
 
 /** What the title may know of the career. Everything else is in the career's own script. */
 const ON_THE_TITLE = [
@@ -281,13 +273,19 @@ test("the message has room for its writing in every size and window", async ({
   page,
   pageErrors,
 }) => {
+  await drawNothing(page);
   await onFailed(page);
+  test.setTimeout(180_000);
   const faults: string[] = [];
-  for (const [width, height] of WINDOWS) {
-    await page.setViewportSize({ width, height });
-    await drawFrame(page);
-    const found = await textFaults(page);
-    faults.push(...found.map((fault) => `${width}x${height}, ${fault}`));
+  // Whatever is wrong with the save may stand beside it.
+  for (const notice of [null, longestNotice()]) {
+    await showNotice(page, notice);
+    for (const [width, height] of [...WINDOWS, ...SQUARE_WINDOWS]) {
+      await page.setViewportSize({ width, height });
+      await drawFrame(page);
+      const where = `${width}x${height}${notice === null ? "" : " with a notice"}`;
+      faults.push(...(await textFaults(page)).map((fault) => `${where}, ${fault}`));
+    }
   }
   expect(faults).toEqual([]);
   pageErrors.length = 0;

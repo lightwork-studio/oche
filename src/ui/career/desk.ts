@@ -3,6 +3,7 @@ import { bindingsRevision, type Control, isKey, keyLabel, padLabel } from "../..
 import type { ControlsView, MenuPress } from "../../platform/controls";
 import { onLeave } from "../../platform/leaving";
 import type { SettingsStore } from "../../platform/settings";
+import { SCREEN_GUARD_MS } from "../../render/run-scene";
 import type { ListenPad } from "../binding-rows";
 import { promptsOf } from "../controls-model";
 import { createFocusSystem } from "../focus";
@@ -37,11 +38,16 @@ import "./career.css";
  *
  * Escape and the gamepad's button for it go back page by page to the office, and from there out of the
  * career. The pages stay as they were left, so back is where the player was.
+ *
+ * What comes up to be read, a result, a message that is due or a question nobody asked for, ignores every
+ * press for `SCREEN_GUARD_MS`: the second of two quick ones was meant for what was there before.
  */
 export interface Desk {
   /** Shows the controls of the device the player used last. Call it on every frame. */
   controls(view: ControlsView): void;
   press(press: MenuPress): void;
+  /** Time goes by. */
+  pass(dtMs: number): void;
   settingsOpen(): boolean;
   /** Goes to a page, as a press on the way there does. */
   go(page: Page): void;
@@ -170,6 +176,23 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
         return moneyPage(hands, page);
     }
   };
+  /** How long what came up to be read has been on show. */
+  let upMs = SCREEN_GUARD_MS;
+  const isUnread = (): boolean => upMs < SCREEN_GUARD_MS;
+  /** Goes to a page to be read, which no press takes away again at once. */
+  const bring = (page: Page): void => {
+    go(page);
+    upMs = 0;
+  };
+  // A press of the mouse, of a key or of the gamepad: they all end in a click. The bars stand where they
+  // were, so a press on them is meant.
+  const onClick = (e: MouseEvent): void => {
+    if (!isUnread() || !(e.target instanceof Node)) return;
+    if (!stage.contains(e.target) && !ask.contains(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  hud.addEventListener("click", onClick, { capture: true });
   const say = (words: string | null): void => {
     note.hidden = words === null;
     text(note, words ?? "");
@@ -201,6 +224,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (isSameCareer(career, mine)) {
       openQuestion({
         title: "Which one goes on?",
+        unasked: true,
         text: `Your career went on in another window, to ${when(career)}. Here it is ${when(mine)}, and not all of that is saved. Only one of them can stay.`,
         close: "Go on with the other window's",
         answers: [
@@ -218,6 +242,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     }
     openQuestion({
       title: "There is a career already",
+      unasked: true,
       text: `Another window has one: ${you(career)}, ${when(career)}. It stays unless ${you(mine)} takes its place.`,
       close: `Go on with ${you(career)}`,
       answers: [
@@ -253,6 +278,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
         : `What is saved is at season ${from.world.season}, week ${from.world.week}. If you go now, you come back to that, and the rest is gone.`;
     openQuestion({
       title: "Your career isn't saved",
+      unasked: true,
       text: ahead
         ? "A newer version of the game has a career here now, and only that version can open it. If you go now, you can't come back to this one."
         : saves,
@@ -312,12 +338,12 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (career === null) return;
     trail = trail.slice(0, 1);
     if (match) {
-      go({ kind: "match-result" });
+      bring({ kind: "match-result" });
       return;
     }
     // All that ended since, however many weeks that was.
     const events = endedSince(source(), before.world);
-    if (events.length > 0) go({ kind: "event-result", events });
+    if (events.length > 0) bring({ kind: "event-result", events });
     else showPage(true);
   };
   /** On to the next tournament. A stop in the pub league's break says why, and what there is to do. */
@@ -339,8 +365,9 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       const before = career;
       const waiting = api.waiting(career);
       if (waiting.kind === "match") go({ kind: "match" });
-      else if (waiting.kind === "message") go({ kind: "messages", message: waiting.message.id });
-      else if (waiting.kind === "week") {
+      else if (waiting.kind === "message") {
+        bring({ kind: "messages", message: waiting.message.id });
+      } else if (waiting.kind === "week") {
         if (change((c) => api.goOn(c))) arrive(before);
       }
     },
@@ -475,6 +502,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     card.append(text(el("h2", "career-heading"), question.title), line(question.text), list, close);
     ask.replaceChildren(card);
     ask.hidden = false;
+    if (question.unasked === true) upMs = 0;
     (list.querySelector<HTMLElement>("[data-picked=true]:not(:disabled)") ?? close).focus();
   };
   const closeQuestion = (): void => {
@@ -529,6 +557,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
 
   const goBack = (): void => {
     if (panel.isOpen()) panel.back();
+    else if (isUnread()) return;
     else if (!ask.hidden) closeQuestion();
     else back();
   };
@@ -620,7 +649,9 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   };
   enter();
   if (career !== null && options.page !== undefined && options.page.kind !== "office") {
-    go(options.page);
+    // The result of the match that was at the board, which a press there ended.
+    if (options.page.kind === "match-result") bring(options.page);
+    else go(options.page);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -658,6 +689,9 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
           ),
         ),
       );
+    },
+    pass(dtMs) {
+      upMs = Math.min(SCREEN_GUARD_MS, upMs + dtMs);
     },
     settingsOpen: () => panel.isOpen(),
     press(press) {

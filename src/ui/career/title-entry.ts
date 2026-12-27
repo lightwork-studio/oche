@@ -43,6 +43,7 @@ export function createCareerEntry(
   line.textContent = stands;
 
   const { box, card } = overlay("career-failed", "The career couldn't be loaded");
+  box.classList.add("career-failed");
   const says = el("div", "hud-result-line", "career-failed-line");
   says.setAttribute("role", "alert");
   const again = button("hud-action hud-menu-button", "career-again", "Try again", () =>

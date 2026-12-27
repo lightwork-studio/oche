@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { SCREEN_GUARD_MS } from "../src/render/run-scene";
 import { advance, expect } from "./support";
 
 /** The career's code, which the title loads. */
@@ -25,6 +26,14 @@ export async function holdScript(page: Page) {
       });
     },
   };
+}
+
+/**
+ * Lets the player see what has come up in the career, such as a result or a question. Until then it takes no
+ * press, which may have been meant for what was there before.
+ */
+export async function lookAt(page: Page): Promise<void> {
+  await advance(page, SCREEN_GUARD_MS + 20);
 }
 
 /**
