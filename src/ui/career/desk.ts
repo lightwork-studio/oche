@@ -84,6 +84,8 @@ export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
   readonly saved?: Career | null;
   /** A career that found another one in its place, which `career` is: the player says which one goes on. */
   readonly refused?: Career | null;
+  /** Whether it comes after the board or the title, which a second press may still be meant for. */
+  readonly after?: boolean;
   /** Why the career that is there can't be opened. Then nobody new is made before the player says so. */
   readonly trouble?: Trouble | null;
   /** Tries again to open it. */
@@ -673,6 +675,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     else go(options.page);
     (document.activeElement as HTMLElement | null)?.blur();
   }
+  if (options.after === true) setUp(UNSEEN);
 
   if (options.refused != null) askWhich(options.refused);
   // What isn't saved yet gets its last chance as the page is left.

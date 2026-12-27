@@ -35,10 +35,17 @@ vi.mock("./board-hud", () => ({ createBoardHud: () => ({}) }));
 const desk = () => shown.desk as DeskOptions;
 const game = () => shown.game as CareerGameOptions;
 
-function open(storage: SaveStorage, reduced: () => boolean = () => false): SceneView {
+function open(
+  storage: SaveStorage,
+  reduced: () => boolean = () => false,
+  onQuit?: () => void,
+): SceneView {
   const settings = { reducedMotion: reduced, get: () => ({}) };
   const root = { clientWidth: 1280, clientHeight: 720 };
-  return createSavedCareer(storage)({ root, settings } as unknown as SceneContext);
+  return createSavedCareer(
+    storage,
+    onQuit === undefined ? {} : { onQuit },
+  )({ root, settings } as unknown as SceneContext);
 }
 
 describe("the way to the board", () => {
@@ -79,6 +86,24 @@ describe("the way to the board", () => {
     desk().onMatch?.(taken);
     again.render();
     expect(game().walksOn?.()).toBe(false);
+  });
+
+  it("has the pages wait for a press after the title and after the board, but not as they open first", () => {
+    const scene = open(storage);
+    expect(desk().after).toBe(false);
+    for (const end of ["onLeave", "onDone"] as const) {
+      desk().onMatch?.(taken);
+      scene.render();
+      game()[end](taken, null);
+      scene.render();
+      expect(desk().after).toBe(true);
+    }
+    open(
+      storage,
+      () => false,
+      () => {},
+    );
+    expect(desk().after).toBe(true);
   });
 
   it("has one again for the next match", () => {

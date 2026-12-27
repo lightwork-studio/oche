@@ -81,6 +81,8 @@ test.describe("production build", () => {
     await expect(page.getByTestId("career-create")).toBeVisible();
     await expect(page.getByTestId("title")).toHaveCount(0);
     await page.getByTestId("career-first").fill("Robin");
+    // It takes no press before it has come up.
+    await expect(page.getByTestId("career-start")).toHaveCSS("opacity", "1");
     await page.getByTestId("career-start").click();
     await expect(page.getByTestId("career-office")).toBeVisible();
     await expect(page.getByTestId("career-note")).toBeHidden();

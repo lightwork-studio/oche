@@ -36,16 +36,19 @@ export async function holdScript(page: Page) {
 export async function lookAt(page: Page, up: string): Promise<void> {
   await expect(page.getByTestId(up)).toBeVisible();
   await page.evaluate(async (ms) => {
-    window.__oche?.advance(0);
-    // If a frame was drawn just now, that one waits for the next.
-    await new Promise((r) => requestAnimationFrame(r));
+    // The page may be made in the first of the two frames.
+    for (let i = 0; i < 2; i++) {
+      window.__oche?.advance(0);
+      // If a frame was drawn just now, that one waits for the next.
+      await new Promise((r) => requestAnimationFrame(r));
+    }
     window.__oche?.advance(ms);
   }, SCREEN_GUARD_MS + 40);
 }
 
 /**
  * Goes to the career from the title. Its script may still be on its way, and time stands still in a test: the
- * career only takes the title's place once time goes by after that.
+ * career only takes the title's place once time goes by after that. Then it takes no press for a moment.
  */
 export async function openCareer(page: Page): Promise<void> {
   await page.getByTestId("open-career").click();
@@ -53,4 +56,5 @@ export async function openCareer(page: Page): Promise<void> {
     timeout: 30_000,
   });
   await advance(page, 20);
+  await lookAt(page, "hud");
 }

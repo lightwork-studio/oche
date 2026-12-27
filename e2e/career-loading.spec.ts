@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { holdScript, SCRIPT } from "./career-script";
+import { holdScript, lookAt, SCRIPT } from "./career-script";
 import { focused, focusShows, look, PAD, plugIn, tap } from "./gamepad";
 import { drawNothing } from "./gpu-work";
 import { PRODUCTION_DIR } from "./paths";
@@ -84,6 +84,7 @@ test("a press that comes before the career waits for it, and pressing twice does
   expect(script.asked()).toBe(1);
 
   // Back on the title it is there already.
+  await lookAt(page, "career-create");
   await page.getByTestId("career-start").click();
   await page.getByTestId("career-go-on").click();
   await page.getByTestId("career-leave").click();

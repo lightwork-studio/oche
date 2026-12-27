@@ -489,8 +489,7 @@ test("the question which career goes on stays up, whatever the player did as ano
   for (const { name, before, unsaved, act } of cases) {
     await test.step(name, async () => {
       await open(page, "career-trouble");
-      await press("open-career");
-      await advance(page, 20);
+      await openCareer(page);
       await files("");
       await press("career-again");
       await before?.();
@@ -575,6 +574,29 @@ test("leaving never promises a way back to a career that a newer game's save has
   // And so it is.
   await openCareer(page);
   await expect(page.getByTestId("career-trouble").first()).toContainText("ahead of this game");
+});
+
+test("a second press on the title doesn't play a week of the career it opens", async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, "career-title");
+  await openCareer(page);
+  await page.getByTestId("career-start").click();
+  const office = page.getByTestId("career-office");
+  await expect(office).toBeVisible();
+  await page.getByTestId("career-leave").click();
+  await advance(page, 20);
+  await page.getByTestId("open-career").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("open-career-line")).not.toHaveText("One moment…");
+  await advance(page, 20);
+  await expect(office).toBeVisible();
+  const week = await office.textContent();
+  await page.keyboard.press("Enter");
+  await advance(page, 20);
+  await expect(office).toHaveText(week ?? "");
+  await lookAt(page, "career-office");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("career-office")).not.toHaveText(week ?? "");
 });
 
 test("a second press doesn't go on with another window's career that has just come up", async ({

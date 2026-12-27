@@ -316,6 +316,7 @@ test("the gamepad leaves the match and comes back, and no press counts twice", a
   await expect(page.getByTestId("career-match")).toBeVisible();
   await expect(page.getByTestId("career-take-play")).toHaveText("Back to the board");
   expect(await focused(page)).toBe("career-take-play");
+  await lookAt(page, "career-match");
   await press(PAD.a);
   await expect(page.getByTestId("scoreboard")).toBeVisible();
   await expect(menu).toBeHidden();
@@ -423,6 +424,7 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await settle(page);
   await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
   // Back at the board it still isn't, though nothing has happened there since.
+  await lookAt(page, "career-match");
   await page.getByTestId("career-take-play").click();
   await settle(page);
   await page.keyboard.press("Escape");
@@ -486,12 +488,53 @@ test("nobody throws on in a match left in the middle of a leg that has ended in 
   await page.getByTestId("career-board-leave").click();
   await settle(page);
   await expect(back).toHaveText("Back to the board");
+  await lookAt(page, "career-match");
   await files("other");
   await back.click();
   await settle(page);
   await expect(page.getByTestId("career-note")).toContainText("another window");
   await expect(page.getByTestId("career-office")).toBeVisible();
   await expect(page.getByTestId("scoreboard")).toHaveCount(0);
+});
+
+test("a second press for the board doesn't go on with the other window's career behind it", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const files = (now: "other" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  await open(page, "career-trouble");
+  await openCareer(page);
+  await files("");
+  await page.getByTestId("career-again").click();
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("resume").focus();
+  await files("other");
+  await page.keyboard.press("Enter");
+  await settle(page);
+  const office = page.getByTestId("career-office");
+  await expect(office).toBeVisible();
+  const theirs = await office.textContent();
+  // The frame that made the office took its time as well. That isn't time to see it in.
+  await advance(page, 100);
+  await advance(page, 250);
+  await page.keyboard.press("Enter");
+  await settle(page);
+  await expect(page.getByTestId("career-note")).toContainText("another window");
+  await expect(office).toHaveText(theirs ?? "");
+  await lookAt(page, "career-office");
+  await page.keyboard.press("Enter");
+  await settle(page);
+  await expect(page.getByTestId("career-note")).toBeHidden();
 });
 
 test("the career behind the game's title leaves the run, its save and its seeds alone", async ({
@@ -534,6 +577,7 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   await expect(page.getByTestId("start-lesson")).toBeFocused();
   await career.click();
   await settle(page);
+  await lookAt(page, "career-create");
   await page.getByTestId("career-start").click();
   await expect(page.getByTestId("career-office")).toBeVisible();
   // Whatever the title kept writing with would write as the page goes or is hidden. It is gone.
