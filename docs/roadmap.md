@@ -321,8 +321,8 @@ nothing in the league run, its saves or the profile.
     throw, and the page shows by how much before anything is bought.
   - Whoever is met often becomes a rival, and the game keeps the score between the two.
 - [ ] **M8.T9** Balance over whole careers. _after: M8.T6, M8.T8_
-  - For each of the skills 1 to 5 there is a difficulty at which `pnpm sim:careers` has 20 to 80 % of the careers in
-    the top 64 within ten seasons.
+  - For each of the skills 1 to 5 there is a difficulty at which, over at least 20 careers of ten seasons by
+    `pnpm sim:careers`, at least half reach the top 64 and at most 80 % win the World Championship.
 - [ ] **M8.T10** Names of one's own for people and events. _after: M8.T4_
   - People and events can be renamed, and the names saved as a file and loaded again. The career's save stays the same.
 
