@@ -813,8 +813,7 @@
 }
 
 /* They make way for a callout that would reach them, until the visit is over. A 180 or a checkout can in most
-   windows. A shove does up to about 5:3, and any callout does in a window that is nearly square, but neither in
-   larger writing, where the notes stand clear of both (`text-size.css`). */
+   windows. A shove does up to about 5:3, and any callout does in a window that is nearly square. */
 .hud-hazard-notes:is([data-called="maximum"], [data-called="checkout"]) {
   visibility: hidden;
 }
@@ -827,6 +826,21 @@
 
 @media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 56 / 45) {
   [data-text-size="normal"] .hud-hazard-notes[data-called] {
+    visibility: hidden;
+  }
+}
+
+/* Large text leaves them clear of both. In the largest, above 4:3, the twist and the habit with what it is doing
+   push them down the column to where a shove is called, and up to about 10:7 any callout. It starts where the
+   rules above do, though below 4:3 they stand clear. */
+@media (min-aspect-ratio: 2 / 3) {
+  [data-text-size="largest"] .hud-hazard-notes[data-called="shove"] {
+    visibility: hidden;
+  }
+}
+
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 3 / 2) {
+  [data-text-size="largest"] .hud-hazard-notes[data-called] {
     visibility: hidden;
   }
 }

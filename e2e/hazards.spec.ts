@@ -45,6 +45,9 @@ const HABIT = {
   status: "Blowing a gale: your aim sways",
 };
 
+/** The twist that calls a shove, so it stands over the habit and the notes whenever one is called. */
+const ELBOW_ROOM = { name: "Elbow Room", detail: "Score 100: they go back up 20" };
+
 /** The longest notice about a save. */
 const LONGEST_NOTICE = Object.values(NOTICES).reduce((a, b) => (b.length > a.length ? b : a));
 
@@ -319,9 +322,14 @@ test.describe("hazards", () => {
       [500, 1000],
       [583, 1000],
       [1090, 900],
-      // Either side of the shape up to which any callout reaches them, and of the one up to which a shove does.
+      // Either side of the shapes up to which any callout hides them, in normal and in the largest text, and of the
+      // one up to which a shove does in normal text.
       [1120, 900],
       [1121, 900],
+      [1201, 900],
+      [1300, 900],
+      [1350, 900],
+      [1351, 900],
       [1530, 900],
       [1531, 900],
       [1920, 1080],
@@ -333,11 +341,10 @@ test.describe("hazards", () => {
       const where = `at ${width}×${height}, ${textSize} text`;
       await page.setViewportSize({ width, height });
       const { clash, gone } = await page.evaluate(
-        async ({ wordiest, textSize }) => {
+        async ({ wordiest, textSize, twist, habit }) => {
           const root = document.querySelector<HTMLElement>("[data-text-size]");
           if (root === null) throw new Error("the page has no HUD");
           root.dataset.textSize = textSize;
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           const get = (id: string): HTMLElement => {
             const e = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
             if (e === null) throw new Error(`the HUD has no ${id}`);
@@ -348,10 +355,17 @@ test.describe("hazards", () => {
             get("callout-text"),
             get("hazard-notes"),
           ];
+          // The column as full as it gets: the twist, the habit and what it is doing, and two notes.
+          get("twist-name").textContent = twist.name;
+          get("twist-detail").textContent = twist.detail;
+          get("quirk-detail").textContent = habit.detail;
+          get("quirk-status").hidden = false;
+          get("quirk-status").textContent = habit.status;
           notes.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
             const about = note.lastElementChild;
             if (about !== null) about.textContent = wordiest[i]?.description ?? "";
           });
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           const away = (): boolean => getComputedStyle(notes).visibility === "hidden";
           const clash: string[] = [];
           if (away()) clash.push("away without a callout");
@@ -385,13 +399,16 @@ test.describe("hazards", () => {
           if (away()) clash.push("still away after the visit");
           return { clash, gone };
         },
-        { wordiest: WORDIEST, textSize },
+        { wordiest: WORDIEST, textSize, twist: ELBOW_ROOM, habit: HABIT },
       );
       expect.soft(clash, where).toEqual([]);
       // Where a callout is clear of them, they stay: they don't come and go with every treble.
-      const [ratio, larger] = [width / height, textSize !== "normal"];
-      if (larger || ratio > 56 / 45) expect.soft(gone, where).not.toContain("treble");
-      if (larger || ratio > 17 / 10) expect.soft(gone, where).not.toContain("shove");
+      const ratio = width / height;
+      const anyUpTo = { normal: 56 / 45, large: 0, largest: 3 / 2 }[textSize];
+      if (ratio > anyUpTo) expect.soft(gone, where).not.toContain("treble");
+      if (textSize === "normal" && ratio > 17 / 10) {
+        expect.soft(gone, where).not.toContain("shove");
+      }
     }
   });
 
