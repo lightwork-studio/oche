@@ -245,6 +245,7 @@ export function nameBook(storage: SaveStorage | null): NameBook {
       const news = loads === before ? null : notice;
       const next = to(names);
       if (next === names) return isSaved() ? null : troubleNow();
+      // Also what never gets into the file: one put back counts as put back then, too.
       remember(names);
       set(next);
       notice = null;

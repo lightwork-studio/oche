@@ -274,6 +274,17 @@ describe("a file that is damaged while the game is open", () => {
     expect(book.names.events.size).toBe(0);
   });
 
+  it("doesn't bring back names that were put back the next time either, with none to put into it", () => {
+    const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+    const book = nameBook(storage);
+    book.change(() => NO_NAMES);
+    files.set(NAMES_SLOT, "{");
+    book.look();
+    const next = nameBook(storage);
+    expect(next.names.events.size).toBe(0);
+    expect(next.trouble).toBeNull();
+  });
+
   it("changes a name or says why not, also with none to put into it again", () => {
     // The backup is this window's own, there is none, or it can't be read either.
     for (const backup of ["own", null, "{"]) {
@@ -448,6 +459,23 @@ describe("a file that another window has begun anew over a damaged one", () => {
     expect(kept(files)).toEqual(all(there));
   });
 
+  it("still gets the names that couldn't go into it at once after it has been saved again", () => {
+    const { files, now, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+    const there = nameBook(storage);
+    files.set(NAMES_SLOT, "{");
+    files.delete(BACKUP);
+    const here = nameBook(storage);
+    here.look();
+    here.change(finals("Example Finals"));
+    now.full = true;
+    there.look();
+    now.full = false;
+    expect(here.change(finals("New Finals"))).toBeNull();
+    there.look();
+    expect(all(there)).toEqual({ seaside: "Example Cup", world: "New Finals" });
+    expect(kept(files)).toEqual(all(there));
+  });
+
   it("is told from another one, though both had the same names over the same damage", () => {
     const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
     const [here, there] = [nameBook(storage), nameBook(storage)];
@@ -474,6 +502,23 @@ describe("a file that another window has begun anew over a damaged one", () => {
     // Once it has been said, it goes on.
     expect(here.change((names) => nameEvent(names, "world", null))).toBeNull();
     expect(here.trouble).toBeNull();
+  });
+
+  it("says so, too, where the one put back had never been saved", () => {
+    const { files, now, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+    const [here, there] = [nameBook(storage), nameBook(storage)];
+    here.change(finals("Example Finals"));
+    files.set(NAMES_SLOT, "{");
+    files.delete(BACKUP);
+    now.full = true;
+    there.look();
+    there.change(finals("Unsaved Finals"));
+    there.change((names) => nameEvent(names, "world", null));
+    now.full = false;
+    here.look();
+    there.look();
+    expect(all(there)).toEqual({ seaside: "Example Cup", world: "Example Finals" });
+    expect(there.trouble).toMatch(/put back have one again/);
   });
 
   it("loses no name and brings none back without a word, whatever is damaged and full when", {
