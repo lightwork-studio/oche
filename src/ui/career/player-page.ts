@@ -17,11 +17,13 @@ export const playerPage: PageMaker<"player"> = (hands, page) => {
       const view = playerOf(source, id);
       const parts = partsOf(view);
       element.dataset.bare = String(parts.length === 0);
+      const name = text(el("h2", "career-person-name", "career-player-name"), view.name);
+      name.tabIndex = 0;
       element.replaceChildren(
         box(
           "career-person-who",
           face(String(id), lookIn(source, id)),
-          text(el("h2", "career-person-name", "career-player-name"), view.name),
+          name,
           ...(view.nickname === "" ? [] : [line(`“${view.nickname}”`, "career-nickname")]),
           line(view.about),
           line(view.card, "career-note"),
@@ -46,6 +48,7 @@ export const playerPage: PageMaker<"player"> = (hands, page) => {
         ),
       );
     },
+    first: () => element.querySelector<HTMLElement>(".career-person-name"),
   };
 };
 
@@ -116,12 +119,10 @@ export const historyPage: PageMaker<"history"> = (hands) => {
     title: "Your history",
     draw() {
       const view = historyOf(hands.source());
+      const places = curve(view.place, "career-curve-place");
+      places.tabIndex = 0;
       element.replaceChildren(
-        box(
-          "career-curves",
-          curve(view.place, "career-curve-place"),
-          curve(view.average, "career-curve-average"),
-        ),
+        box("career-curves", places, curve(view.average, "career-curve-average")),
         table(
           [
             "Season",
@@ -164,5 +165,6 @@ export const historyPage: PageMaker<"history"> = (hands) => {
         ),
       );
     },
+    first: () => element.querySelector<HTMLElement>(".career-curve"),
   };
 };

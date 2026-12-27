@@ -11,7 +11,7 @@ import {
 } from "./calendar-model";
 import { createLongList } from "./long-list";
 import type { Hands, PageMaker } from "./page";
-import { box, createTabs, figures, line, table } from "./parts";
+import { box, createTabs, figures, fillCard, line, table } from "./parts";
 
 /** The season's calendar, and beside it the event the cursor is on, with the button that enters it. */
 export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
@@ -31,10 +31,10 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     onCursor: ({ id }) => {
       picked = id;
       const view = eventOf(hands.source(), id);
-      side.replaceChildren(...(view === null ? [] : eventCard(hands, view)));
+      fillCard(side, id, view === null ? [] : eventCard(hands, view));
     },
     // Enter on a row does what its button does: the way over to it is the arrow to the right.
-    onOpen: () => side.querySelector<HTMLElement>("button")?.focus(),
+    onOpen: () => hands.focus(side.querySelector<HTMLElement>("button")),
   });
   const empty = line("", "career-empty", "career-calendar-empty");
   const automatic = button(
@@ -49,7 +49,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     empty.hidden = view.empty === null;
     empty.textContent = view.empty ?? "";
     rows.element.hidden = view.empty !== null;
-    side.replaceChildren();
+    if (view.rows.length === 0) side.replaceChildren();
     const at = view.rows.findIndex((r) => r.event === picked);
     rows.show(view.rows.map(listRow), at >= 0 ? at : view.now);
   };
@@ -67,7 +67,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     title: "Calendar",
     draw,
     pages: true,
-    first: () => (rows.element.hidden ? null : rows.control),
+    first: () => (rows.element.hidden ? tabs.element.querySelector("button") : rows.control),
     press(press) {
       if (document.activeElement === rows.control && rows.press(press)) return true;
       return tabs.turn(press);
@@ -125,6 +125,8 @@ function eventCard(hands: Hands, view: EventView): readonly HTMLElement[] {
         }),
     );
     b.disabled = !view.can;
+    // The next event may stand here after it, with the same button.
+    b.setAttribute("aria-label", view.label ?? view.button);
     actions.append(b);
   }
   if (view.hasDraw) {

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { SCREEN_GUARD_MS } from "../src/render/run-scene";
 import { advance, expect } from "./support";
 
@@ -43,7 +43,17 @@ export async function lookAt(page: Page, up: string): Promise<void> {
       await new Promise((r) => requestAnimationFrame(r));
     }
     window.__oche?.advance(ms);
+    // Its frame may still be to come. What a press brings up now must not count as seen in that one.
+    await new Promise((r) => requestAnimationFrame(r));
   }, SCREEN_GUARD_MS + 40);
+}
+
+/** Presses something in the career as a player does who looks first: not before it takes a press. */
+export async function pressOn(what: Locator): Promise<void> {
+  const page = what.page();
+  await expect(what).toBeVisible();
+  if ((await page.locator('.career[data-unread="true"]').count()) > 0) await lookAt(page, "hud");
+  await what.click();
 }
 
 /**

@@ -5,7 +5,7 @@ import { countryName } from "./countries";
 import { LISTS } from "./cuts";
 import { createLongList } from "./long-list";
 import type { Hands, PageMaker } from "./page";
-import { box, createTabs, face, figures, label, line } from "./parts";
+import { box, createTabs, face, figures, fillCard, label, line } from "./parts";
 import { type PickView, pickOf, rankingOf } from "./rankings-model";
 import { lookIn } from "./source-look";
 
@@ -27,14 +27,14 @@ export const rankingsPage: PageMaker<"rankings"> = (hands, page) => {
     columns: ["", "Player", "From", "Average lately", "Money"],
     onCursor: ({ id }) => {
       picked = Number(id);
-      side.replaceChildren(...pickCard(hands, pickOf(hands.source(), list, picked)));
+      fillCard(side, id, pickCard(hands, pickOf(hands.source(), list, picked)));
     },
     onOpen: ({ id }) => hands.go({ kind: "player", person: Number(id) }),
   });
   const empty = line("", "career-empty", "career-ranking-empty");
   const me = findMe(() => {
     rows.find(you);
-    rows.control.focus();
+    hands.focus(rows.control);
   });
   let you = -1;
   const draw = (): void => {
@@ -73,7 +73,7 @@ export const rankingsPage: PageMaker<"rankings"> = (hands, page) => {
     title: "Rankings",
     draw,
     pages: true,
-    first: () => (rows.control.hidden ? null : rows.control),
+    first: () => (rows.element.hidden ? tabs.element.querySelector("button") : rows.control),
     press(press) {
       if (press === "reroll" && you >= 0) {
         me.click();

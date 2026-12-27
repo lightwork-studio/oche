@@ -27,6 +27,43 @@ export function box(className: string, ...children: readonly (Node | string)[]):
   return element;
 }
 
+/** What scrolls on a page. A long list sees to itself (`long-list.ts`). */
+export const SCROLLS = ".hud-scrolls:not(.career-list-scroll)";
+
+/** Remembers where what scrolls in `root` is, and gives what puts it back there, also where it is made anew. */
+export function rememberScrolled(root: HTMLElement, scrolls = ".hud-scrolls"): () => void {
+  const all = (): readonly HTMLElement[] =>
+    [root, ...root.querySelectorAll<HTMLElement>(scrolls)].filter((e) => e.matches(scrolls));
+  // The first class is the name of what it is.
+  const nameOf = (e: HTMLElement): string => `${e.classList[0]} ${e.dataset.of ?? ""}`;
+  const before = all().map((e) => ({ name: nameOf(e), top: e.scrollTop, left: e.scrollLeft }));
+  return () => {
+    const after = all();
+    for (const { name, top, left } of before) {
+      const e = after.find((e) => nameOf(e) === name);
+      if (e !== undefined) [e.scrollTop, e.scrollLeft] = [top, left];
+    }
+  };
+}
+
+/**
+ * Draws `root` anew, and leaves what scrolls in it where it was. Otherwise it jumps to its start, and the next
+ * press of the mouse finds something else under it.
+ */
+export function keepScrolled(root: HTMLElement, draw: () => void, scrolls = SCROLLS): void {
+  const putBack = rememberScrolled(root, scrolls);
+  draw();
+  putBack();
+}
+
+/** Fills the card beside a list. That of another row, whose ID is `of`, starts at its top. */
+export function fillCard(card: HTMLElement, of: string, children: readonly HTMLElement[]): void {
+  const isOther = card.dataset.of !== of;
+  card.dataset.of = of;
+  card.replaceChildren(...children);
+  if (isOther) card.scrollTop = 0;
+}
+
 /** Somebody's portrait in its frame. */
 export function face(id: string, look: Look, testId = "career-face"): HTMLElement {
   const frame = el("div", "hud-portrait career-face", testId);
@@ -169,7 +206,10 @@ const SVG = "http://www.w3.org/2000/svg";
  */
 export function curve(view: Curve, testId: string): HTMLElement {
   const element = el("figure", "career-curve", testId);
-  element.append(text(el("figcaption", "career-label"), view.title));
+  const caption = text(el("figcaption", "career-label"), view.title);
+  caption.id = `${testId}-name`;
+  element.setAttribute("aria-labelledby", caption.id);
+  element.append(caption);
   const { points } = view;
   if (points.length < 2) {
     element.append(line(points[0] === undefined ? view.empty : `${points[0].text} so far.`));

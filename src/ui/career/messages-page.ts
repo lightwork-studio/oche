@@ -2,7 +2,7 @@ import { button, el, text } from "../menu-parts";
 import { createLongList } from "./long-list";
 import { type MessageRow, messagesOf } from "./office-model";
 import type { Hands, PageMaker } from "./page";
-import { box, line } from "./parts";
+import { box, fillCard, line } from "./parts";
 import { drawIn } from "./source";
 
 /** All messages, and the one the cursor is on, with the answers it asks for. */
@@ -21,15 +21,20 @@ export const messagesPage: PageMaker<"messages"> = (hands, page) => {
       const message = shown.find((m) => m.id === picked);
       if (message === undefined) return;
       // The answers go once one is given, and what is nearest to them then leads somewhere else.
-      side.replaceChildren(...letter(hands, message, () => first()?.focus()));
+      fillCard(
+        side,
+        id,
+        letter(hands, message, () => hands.focus(first())),
+      );
       if (!message.read) hands.change((c) => hands.source().api.read(c, message.id));
     },
-    onOpen: () => side.querySelector<HTMLElement>("button")?.focus(),
+    onOpen: () => hands.focus(side.querySelector<HTMLElement>("button")),
   });
   const empty = line("Nobody has written. Enjoy it.", "career-empty");
-  const first = (): HTMLElement | null =>
+  empty.tabIndex = 0;
+  const first = (): HTMLElement =>
     side.querySelector<HTMLElement>("[data-testid^=career-choice]") ??
-    (shown.length === 0 ? null : rows.control);
+    (shown.length === 0 ? empty : rows.control);
   element.append(box("career-main career-plain", rows.element, empty), side);
   return {
     element,

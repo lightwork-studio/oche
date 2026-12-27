@@ -320,9 +320,12 @@ nothing in the league run, its saves or the profile.
   - Sponsors set goals and pay for them. The coach, the darts and the room to practise change the training or the
     throw, and the page shows by how much before anything is bought.
   - Whoever is met often becomes a rival, and the game keeps the score between the two.
+  - Careers of version 1 still load: a change to what `src/core/career/save/format.ts` lists, prize money included,
+    comes with a new version and a migration.
 - [ ] **M8.T9** Balance over whole careers. _after: M8.T6, M8.T8_
   - For each of the skills 1 to 5 there is a difficulty at which, over at least 20 careers of ten seasons by
     `pnpm sim:careers`, at least half reach the top 64 and at most 80 % win the World Championship.
+  - Careers of version 1 still load, as in M8.T8.
 - [ ] **M8.T10** Names of one's own for people and events. _after: M8.T4_
   - People and events can be renamed, and the names saved as a file and loaded again. The career's save stays the same.
 
