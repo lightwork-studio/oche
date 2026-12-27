@@ -1651,6 +1651,16 @@
   .hud-staple .hud-offer-text {
     margin-top: 0;
   }
+
+  /* A level goes under its upgrade's name here, so the rows are tighter. */
+  .hud-owned {
+    padding-top: calc(2 * var(--u));
+    padding-bottom: calc(2 * var(--u));
+  }
+
+  .hud-shop .hud-owned-sell {
+    top: calc(2 * var(--u));
+  }
 }
 
 /* In a window about as high as it is wide, or higher, the sets go below, two to a row, and the buttons under
