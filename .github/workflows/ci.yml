@@ -15,12 +15,13 @@ concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# `pnpm check` runs `check:static`, then `sim:smoke`, then `e2e`. CI runs the same three parts as
-# separate jobs, with the browser tests split into shards. It also builds and tests the Windows game
-# (`desktop`), which `pnpm check` leaves out. The `check` job passes only when all of them pass.
+# `pnpm check` runs `check:static`, then `sim:smoke`, then `e2e`. CI runs the same as separate jobs.
+# `check:static` is `check:code` and the unit tests there, and the unit and browser tests are split into
+# shards. CI also builds and tests the Windows game (`desktop`), which `pnpm check` leaves out. The `check`
+# job passes only when all of them pass.
 jobs:
   static:
-    name: lint, types, unit tests, build
+    name: lint, types, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -34,8 +35,37 @@ jobs:
         run: corepack enable
       - name: Install
         run: pnpm install --frozen-lockfile
-      - name: Check lint, types, unit tests and build
-        run: pnpm check:static
+      - name: Check lint, types and build
+        run: pnpm check:code
+
+  unit:
+    name: unit tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Let every shard finish, so a failing run reports all of its failing tests.
+      fail-fast: false
+      matrix:
+        # The shard count comes from the length of this list (strategy.job-total below), so the shards always
+        # cover every file. `vite.config.ts` deals the files out.
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Run this shard of the unit tests
+        shell: bash
+        env:
+          JOB_INDEX: ${{ strategy.job-index }}
+          JOB_TOTAL: ${{ strategy.job-total }}
+        run: pnpm test --shard="$((JOB_INDEX + 1))/$JOB_TOTAL"
 
   e2e:
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
@@ -185,7 +215,7 @@ jobs:
   # it needs succeeded: a failed, cancelled or skipped job fails it.
   check:
     if: always()
-    needs: [static, e2e, sim, desktop]
+    needs: [static, unit, e2e, sim, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -193,16 +223,22 @@ jobs:
         shell: bash
         env:
           STATIC_RESULT: ${{ needs.static.result }}
+          UNIT_RESULT: ${{ needs.unit.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           SIM_RESULT: ${{ needs.sim.result }}
           DESKTOP_RESULT: ${{ needs.desktop.result }}
         run: |
           echo "static: $STATIC_RESULT"
+          echo "unit: $UNIT_RESULT"
           echo "e2e: $E2E_RESULT"
           echo "sim: $SIM_RESULT"
           echo "desktop: $DESKTOP_RESULT"
           if [ "$STATIC_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
             echo "::error::static is '$STATIC_RESULT' and e2e is '$E2E_RESULT'; both must be 'success'"
+            exit 1
+          fi
+          if [ "$UNIT_RESULT" != "success" ]; then
+            echo "::error::unit is '$UNIT_RESULT'; it must be 'success'"
             exit 1
           fi
           if [ "$SIM_RESULT" != "success" ]; then

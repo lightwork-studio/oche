@@ -28,7 +28,8 @@
     "desktop:zip": "pnpm build && node electron/build.ts && node electron/package.ts",
     "steam:test": "node electron/steam-test.ts",
     "e2e:desktop": "playwright test --config playwright.config.desktop.ts",
-    "check:static": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "check:code": "pnpm lint && pnpm typecheck && pnpm build",
+    "check:static": "pnpm check:code && pnpm test",
     "check": "pnpm check:static && pnpm sim:smoke && pnpm e2e"
   },
   "dependencies": {
