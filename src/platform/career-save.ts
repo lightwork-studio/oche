@@ -43,6 +43,11 @@ export interface CareerSaves {
   readonly locked: boolean;
   load(haste?: Haste): LoadResult<Career>;
   /**
+   * Whether somebody else has written the file since this window last loaded or saved, so that the next save
+   * finds that out. It only looks, and says no while the file can't be read.
+   */
+  overtaken(haste?: Haste): boolean;
+  /**
    * Saves `career`. With `over` it takes the place of the career this window loaded, saved or was given back
    * last, for a new one the player has confirmed. One that has come there since is given back first, as it is
    * without `over`. The one before stays as the backup until the next save.
@@ -163,6 +168,7 @@ export function careerSaves(storage: SaveStorage | null): CareerSaves {
       }
       return found;
     },
+    overtaken: (haste) => !slot.locked && !slot.readOnly && slot.look(haste) === "changed",
     reload,
     prove,
     save(career, { haste, over = false } = {}) {

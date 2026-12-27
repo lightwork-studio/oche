@@ -1122,6 +1122,32 @@ describe("the run save slot", () => {
     });
   });
 
+  it("never goes over a newer game's backup that a load has found, also once it was held", () => {
+    const storage = memorySaveStorage({ x: "bad", "x.backup": "bad: newer" });
+    const { read } = storage;
+    let held = "";
+    storage.read = (name) => {
+      if (name === held) throw new Error("EBUSY");
+      return read(name);
+    };
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text.startsWith("bad")) throw new Error(text);
+        return text;
+      },
+      check: () => {},
+      isNewer: (error) => (error as Error).message === "bad: newer",
+    });
+    expect(slot.load()).toMatchObject({ status: "newer" });
+    held = "x.backup";
+    expect(slot.load(undefined, true)).toMatchObject({ status: "locked" });
+    held = "";
+    expect(slot.save("2")).toMatchObject({ ok: false, reason: "read-only" });
+    expect(slot.save("3")).toMatchObject({ ok: false, reason: "read-only" });
+    expect(storage.files.get("x.backup")).toBe("bad: newer");
+    expect(storage.files.get("x")).toBe("bad");
+  });
+
   it("knows its backup again after a save tried again that found it right already", () => {
     const storage = memorySaveStorage({ x: "1" });
     const { write } = storage;

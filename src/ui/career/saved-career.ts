@@ -42,6 +42,7 @@ export function createSavedCareer(
         page: Page,
         note: string | null,
         refused: Career | null,
+        after = true,
       ): SceneFactory => {
         const behind = keeping.behind(career);
         return createCareerScene({
@@ -51,6 +52,7 @@ export function createSavedCareer(
           page,
           note,
           refused,
+          after,
           trouble: career === null ? opening.trouble : null,
           reopen: keeping.open,
           keep: (next, fresh, leftMs) =>
@@ -84,7 +86,8 @@ export function createSavedCareer(
           return ocheScene(at, game, { hud: (root, hud) => createBoardHud(root, hud, game) });
         };
       if (atBoard && from !== null && from.match !== null) return board(from);
-      return office(from, waitingPage(from), opening.note, null);
+      // Without a title there was nothing before it.
+      return office(from, waitingPage(from), opening.note, null, onQuit !== undefined);
     })(ctx);
   };
 }

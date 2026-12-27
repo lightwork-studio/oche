@@ -43,7 +43,8 @@ import { entranceAt, WALK_ON_CHEER_MS, WALK_ON_MS } from "./walk-on";
  * that decides who starts, the legs with their breaks, and the end, where the result goes to the career.
  *
  * The match is kept (`keep`) after every leg, and whenever the player stops: on a pause, on the way out and
- * when the page is hidden or closed. It goes on from there to the dart. The throw at the bull is kept as the
+ * when the page is hidden or closed. It goes on from there to the dart, unless another window has gone on with
+ * the career meanwhile (`overtaken`). The throw at the bull is kept as the
  * player's dart leaves the hand, so nobody can come back for a better one.
  *
  * An opponent's visit takes as long as the player likes. However fast it goes, it is made of the same steps,
@@ -62,6 +63,11 @@ export interface CareerGameOptions {
     career: Career,
     leftMs?: () => number,
   ): { readonly note: string | null; readonly career?: Career };
+  /**
+   * Whether another window has gone on with the career since it was last kept, as far as anybody can tell now.
+   * It is asked as the player goes back to the oche, before they throw at a match that is over elsewhere.
+   */
+  overtaken(): boolean;
   /** Whether `career` still has to be saved, as it couldn't be before. */
   readonly unsaved: boolean;
   /**
@@ -273,6 +279,19 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     paused = true;
     keepNow();
     prove();
+  };
+  /**
+   * The player goes back to the oche. If another window has gone on with the career while the match stood still,
+   * they leave with that one instead, as they do when a save finds it.
+   */
+  const backToOche = (): void => {
+    if (options.overtaken()) {
+      dirty = true;
+      keepNow();
+      if (done) return;
+    }
+    paused = false;
+    holdMs = RESUME_GUARD_MS;
   };
   const { page = null } = options;
   const picture = page === null ? null : watchPicture(page.events, page.reloads);
@@ -534,8 +553,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     pause,
     resume() {
       if (!paused || held || (picture !== null && picture.lost() !== null)) return;
-      paused = false;
-      holdMs = RESUME_GUARD_MS;
+      backToOche();
     },
     settingsOver(open) {
       if (open) {
@@ -545,7 +563,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
         prove();
       } else if (held) {
         held = false;
-        if (!paused) holdMs = RESUME_GUARD_MS;
+        if (!paused) backToOche();
       }
     },
     goOn: asked,

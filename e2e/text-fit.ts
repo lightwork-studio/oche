@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { TEXT_SIZES } from "../src/platform/settings";
+import { NOTICES } from "../src/ui/hud-model";
 
 /**
  * How much larger the letters of the wide cut are, in percent. The game brings its fonts along, but Linux rounds
@@ -24,6 +25,21 @@ const BOARD_MM = 225;
  */
 export async function textFaults(page: Page, clear: string | null = null): Promise<string[]> {
   return page.evaluate(faultsOnPage, { sizes: TEXT_SIZES, wide: WIDE, clear, board: BOARD_MM });
+}
+
+/** The longest there is to say about the save. */
+export const longestNotice = (): string =>
+  Object.values(NOTICES).reduce((a, b) => (b.length > a.length ? b : a));
+
+/** Puts a notice about the save on the page as it stands, or takes it away. */
+export async function showNotice(page: Page, words: string | null): Promise<void> {
+  await page.evaluate((words) => {
+    const get = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const [box, text] = [get("save-notice"), get("save-notice-text")];
+    if (box === null || text === null) throw new Error("no place for a notice on the page");
+    box.hidden = words === null;
+    text.textContent = words;
+  }, words);
 }
 
 /** The page's part of `textFaults`. It runs there, so it stands on its own. */

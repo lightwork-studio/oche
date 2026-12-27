@@ -9,31 +9,11 @@ import { tableOf } from "../src/platform/remap";
 import { everyLessonLine } from "../src/testing/lesson-lines";
 import { doingOf, hintOf, promptsOf } from "../src/ui/controls-model";
 import { dailyLine, dailyUncounted, keepNumbers } from "../src/ui/daily-model";
-import { NOTICES } from "../src/ui/hud-model";
 import { withControls } from "../src/ui/lesson-model";
 import { drawNothing } from "./gpu-work";
 import { advance, expect, resizeTo, scenarioUrl, test, waitForReady } from "./support";
-import { textFaults } from "./text-fit";
-
-const WINDOWS = [
-  [800, 600],
-  [1080, 720],
-  [1280, 720],
-  [1280, 800],
-  [1920, 1080],
-  [2560, 1080],
-  [3440, 1440],
-  [1280, 1024],
-  [1000, 900],
-  [900, 900],
-  [768, 1024],
-  [600, 900],
-  [600, 901],
-  [600, 1000],
-  // Between a ratio of 749/1000 and 3/4.
-  [768, 1025],
-  [768, 1366],
-] as const;
+import { longestNotice, textFaults } from "./text-fit";
+import { WINDOWS } from "./windows";
 
 /** What to look at: a scenario, played on to the moment it is here for. */
 interface Screen {
@@ -188,7 +168,7 @@ const GOAL = "19,999 of 20,000";
 
 /** An opponent's longest line, over their plate, and the longest notice about the save. */
 const BANTER = longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat()));
-const NOTICE = longest(Object.values(NOTICES));
+const NOTICE = longestNotice();
 
 /**
  * Fills a leg's HUD with the longest it can hold. Time is frozen, so the HUD doesn't draw over it. It has
