@@ -973,6 +973,12 @@ test("a slot of the week is changed, with what each use would bring", async ({ p
   // The standing plan stays as it was.
   await page.getByTestId("career-nav-training").click();
   await expect(page.getByTestId("career-standing-0")).not.toContainText("Pressure Practice");
+  // No drill can be played at the board yet, so the table has nobody's best, and doesn't say what to do.
+  await expect(page.getByTestId("career-drills").getByRole("columnheader")).toHaveText([
+    "Drill",
+    "What it is",
+    "Brings",
+  ]);
 });
 
 test("a long ranking goes by with the keys, and leads to the player and to anybody's page", async ({

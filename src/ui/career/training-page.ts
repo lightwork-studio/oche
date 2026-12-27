@@ -78,8 +78,8 @@ export const trainingPage: PageMaker<"training"> = (hands) => {
           "career-training-drills",
           label("The drills"),
           table(
-            ["Drill", "What you do", "Brings", "Best"],
-            view.drills.map((d) => ({ cells: [d.name, d.text, d.brings, d.best] })),
+            ["Drill", "What it is", "Brings"],
+            view.drills.map((d) => ({ cells: [d.name, d.text, d.brings] })),
             "career-drills",
             "career-drills",
           ),
