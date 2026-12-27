@@ -621,6 +621,7 @@ const WAYS_IN: readonly {
   { name: "a career that couldn't be opened", before: inTrouble, id: "career-again" },
   { name: "this window's career", before: asksWhich, id: "career-answer-replace" },
   { name: "the other window's career", before: asksWhich, id: "career-ask-close" },
+  { name: "somebody else's career", before: findsAnother, id: "career-ask-close" },
 ];
 
 async function setFiles(page: Page, now: "full" | "other" | ""): Promise<void> {
@@ -647,6 +648,20 @@ async function asksWhich(page: Page): Promise<void> {
   await setFiles(page, "other");
   await page.getByTestId("career-go-on").click();
   await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
+  await lookAt(page, "career-question");
+}
+
+/** Somebody new finds another window's career in the place they were to take. */
+async function findsAnother(page: Page): Promise<void> {
+  await inTrouble(page);
+  await page.getByTestId("career-again").click();
+  await page.getByTestId("career-nav-history").click();
+  await page.getByTestId("career-anew").click();
+  await page.getByTestId("career-answer-anew").click();
+  await lookAt(page, "career-create");
+  await setFiles(page, "other");
+  await page.getByTestId("career-start").click();
+  await expect(page.getByTestId("career-question")).toContainText("There is a career already");
   await lookAt(page, "career-question");
 }
 
