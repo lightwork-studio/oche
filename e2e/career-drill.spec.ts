@@ -28,7 +28,8 @@ async function play(page: Page, until: "dart" | "card"): Promise<void> {
       const { game } = hook.state();
       if (game === null) return;
       if (game.phase !== "aiming" || game.turn !== 0) {
-        hook.advance(250);
+        // As far as a dart flies or is looked at, so that few pictures are drawn.
+        hook.advance(1000);
         await frame();
         const card = document.querySelector<HTMLElement>('[data-testid="career-drill-card"]');
         if (stop === "card" && card !== null && !card.hidden) return;
@@ -55,18 +56,21 @@ const thrown = async (page: Page): Promise<number> =>
 test("a drill from the week's plan, left, reloaded, and played to its result", async ({ page }) => {
   test.setTimeout(240_000);
   await open(page, "career-practice", "drill");
+  // The one with the fewest darts.
+  await page.getByTestId("career-slot-0").click();
+  await page.getByTestId("career-answer-pressure").click();
   await page.getByTestId("career-slot-play-0").click();
   await settle(page);
-  await expect(page.getByTestId("career-drill-name")).toHaveText("Round the Clock");
+  await expect(page.getByTestId("career-drill-name")).toHaveText("Pressure Practice");
   await expect(page.getByTestId("career-drill-text")).not.toBeEmpty();
   await page.getByTestId("career-drill-play").click();
   await settle(page);
-  await expect(page.getByTestId("career-drill-asked")).toHaveText("Number 1");
-  await expect(page.getByTestId("career-drill-progress")).toHaveText("Dart 1 of 45");
-  await expect(page.getByTestId("career-drill-says")).toContainText("Number 1");
+  await expect(page.getByTestId("career-drill-asked")).toHaveText(/^Double \d+$/);
+  await expect(page.getByTestId("career-drill-progress")).toHaveText("Dart 1 of 15");
+  await expect(page.getByTestId("career-drill-says")).toContainText(/^Double \d+\./);
   await play(page, "dart");
   await play(page, "dart");
-  await expect(page.getByTestId("career-drill-row-score")).toHaveText("2");
+  await expect(page.getByTestId("career-drill-progress")).toHaveText("Dart 3 of 15");
 
   // Closing the page in the middle of a visit loses nothing, and the drill waits.
   await page.reload();
@@ -76,7 +80,7 @@ test("a drill from the week's plan, left, reloaded, and played to its result", a
   await expect(back).toHaveText("Back to the board");
   await back.click();
   await settle(page);
-  await expect(page.getByTestId("career-drill-row-score")).toHaveText("2");
+  await expect(page.getByTestId("career-drill-progress")).toHaveText("Dart 3 of 15");
   expect(await thrown(page)).toBe(2);
 
   await page.keyboard.press("Escape");
@@ -93,9 +97,9 @@ test("a drill from the week's plan, left, reloaded, and played to its result", a
   await settle(page);
 
   await play(page, "card");
-  await expect(page.getByTestId("career-drill-score")).toHaveText(/^\d+ darts$/);
-  await expect(page.getByTestId("career-drill-trained")).toContainText("Steadiness +");
-  await expect(page.getByTestId("career-drill-says")).toContainText("Steadiness");
+  await expect(page.getByTestId("career-drill-score")).toHaveText(/^\d+ points?$/);
+  await expect(page.getByTestId("career-drill-trained")).toContainText("Nerve +");
+  await expect(page.getByTestId("career-drill-says")).toContainText("Nerve");
   await advance(page, 400);
   await page.keyboard.press("Enter");
   await settle(page);
@@ -104,7 +108,8 @@ test("a drill from the week's plan, left, reloaded, and played to its result", a
   await expect(page.getByTestId("career-slot-play-0")).toHaveCount(0);
   await page.getByTestId("career-nav-training").click();
   await settle(page);
-  await expect(page.getByTestId("career-drills")).toContainText(/\d+ darts/);
+  const row = page.getByTestId("career-drills").locator("tr", { hasText: "Pressure Practice" });
+  await expect(row).toContainText(/\d+ points?/);
 });
 
 test("a drill that waits leaves the rest of the plan alone", async ({ page }) => {
@@ -217,7 +222,7 @@ test("the gamepad stops a drill for good, which doesn't count", async ({ page })
   await page.getByTestId("career-board-yes").focus();
   await tap(page, PAD.a);
   await settle(page);
-  await expect(page.getByTestId("career-slot-0")).toContainText("Done");
+  await expect(page.getByTestId("career-slot-1")).toContainText("Done");
 });
 
 test("the heart doesn't show with reduced motion", async ({ page }) => {
@@ -240,39 +245,63 @@ const WINDOWS = [
   [900, 900],
 ] as const;
 
-test("the drills have room for their writing in every size and window", async ({ page }) => {
-  test.setTimeout(300_000);
+/** What is wrong with the writing on the page in every window and size. */
+async function faultsOf(page: Page, what: string): Promise<string[]> {
   const faults: string[] = [];
-  const look = async (what: string): Promise<void> => {
-    for (const [width, height] of WINDOWS) {
-      await page.setViewportSize({ width, height });
-      await drawFrame(page);
-      const found = await textFaults(page);
-      faults.push(...found.map((fault) => `${what}, ${width}x${height}, ${fault}`));
-    }
-  };
-  for (const drill of ["clock", "one-two-one", "practice-match", "long-breath", "pressure"]) {
-    await open(page, "career-drill", drill);
-    await look(drill);
+  for (const [width, height] of WINDOWS) {
+    await page.setViewportSize({ width, height });
+    await drawFrame(page);
+    const found = await textFaults(page);
+    faults.push(...found.map((fault) => `${what}, ${width}x${height}, ${fault}`));
   }
+  return faults;
+}
+
+// A test each, so that the machines on CI share them.
+for (const drill of ["clock", "one-two-one", "practice-match", "long-breath", "pressure"]) {
+  test(`${drill} has room for its writing in every size and window`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, "career-drill", drill);
+    expect(await faultsOf(page, drill)).toEqual([]);
+  });
+}
+
+test("a drill's menu, its page and its result have room for their writing", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page, "career-drill", "pressure");
   await page.keyboard.press("Escape");
   await settle(page);
-  await look("the menu");
+  const faults = await faultsOf(page, "the menu");
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.getByTestId("resume").click();
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  // What it brings isn't settled as long as the rest before it is.
+  await expect(page.getByTestId("career-drill-open")).toContainText("for good");
+  faults.push(...(await faultsOf(page, "the page of a drill that waits")));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByTestId("career-drill-play").click();
+  await settle(page);
   await play(page, "card");
-  await look("the result");
-  await page.evaluate(() => localStorage.clear());
+  await expect(page.getByTestId("career-drill-open")).toContainText("for good");
+  await expect(page.getByTestId("career-drill-says")).toContainText("for good");
+  faults.push(...(await faultsOf(page, "the result")));
+  expect(faults).toEqual([]);
+});
+
+test("the pages before a drill have room for their writing", async ({ page }) => {
+  test.setTimeout(120_000);
   await open(page, "career-practice", "drill");
-  await look("the week");
+  const faults = await faultsOf(page, "the week");
   await page.getByTestId("career-slot-play-0").click();
   await settle(page);
-  await look("the page before it");
+  // Nothing comes before the first day, so what it brings can't change.
+  await expect(page.getByTestId("career-drill-open")).toHaveCount(0);
+  faults.push(...(await faultsOf(page, "the page before it")));
   await page.getByTestId("career-back").click();
   await settle(page);
   await page.getByTestId("career-slot-play-1").click();
   await settle(page);
   await expect(page.getByTestId("career-drill-name")).toHaveText("Practice Match");
-  await look("the page before a match");
+  faults.push(...(await faultsOf(page, "the page before a match")));
   expect(faults).toEqual([]);
 });

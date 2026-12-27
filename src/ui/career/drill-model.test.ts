@@ -139,7 +139,13 @@ describe("the writing beside the board", () => {
   it("ends with the score, the best, and what it trained by how much", () => {
     const now = sit(CAREER.startDrill(planned("clock"), 0)).now();
     const { drill, rng } = restoreDrill(CAREER.startDrill(planned("clock"), 0).drill as never);
-    const over = { score: 31, newBest: true, gains: { steadiness: 2.31 }, factor: 1.27 };
+    const over = {
+      score: 31,
+      newBest: true,
+      gains: { steadiness: 2.31 },
+      factor: 1.27,
+      canBringLess: false,
+    };
     const at = { ...now, drill: playDrill(drill, rng), best: 44, over };
     const game = sit(CAREER.startDrill(planned("clock"), 0));
     const hud = hudModel(summarizePlay(game.state, game.config), null);
@@ -150,7 +156,10 @@ describe("the writing beside the board", () => {
       best: "Best before: 44 darts",
       trained: "Steadiness +2.31",
       text: "About 25% more than by itself",
+      open: null,
     });
+    const open = drillModel({ ...at, over: { ...over, canBringLess: true } }, hud).card?.open;
+    expect(open).toMatch(/for good when the week begins.*more tiring day before it brings less/);
     const hardly = { ...over, factor: 1.012 };
     expect(drillModel({ ...at, over: hardly }, hud).card?.text).toBe("Hardly more than by itself");
     // Not home after all the darts there are: what the score is made of.
@@ -221,6 +230,9 @@ describe("the page before a drill", () => {
     const alone = (at: ReturnType<typeof source>, slot: number) =>
       drillPreviewOf(at, slot)?.figures[1]?.value;
     const rested = alone(plan([rest, rest, clock, rest, rest]), 2);
+    // And that it isn't settled while those days can still change it.
+    expect(drillPreviewOf(plan([rest, rest, clock, rest, rest]), 2)?.open).toMatch(/for good/);
+    expect(drillPreviewOf(plan([clock, rest, rest, rest, rest]), 0)?.open).toBeNull();
     expect(rested).toBe(alone(source(planned("clock")), 0));
     expect(rested).not.toBe(alone(plan([clock, rest, rest, rest, rest]), 0));
   });

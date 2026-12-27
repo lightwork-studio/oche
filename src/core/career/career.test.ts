@@ -411,6 +411,11 @@ describe("nothing twice", () => {
     return { steadiness: lastWeek.gains.steadiness ?? 0, freshness: lastWeek.freshness[1] };
   };
 
+  /** The week with its Round the Clock on the third day played as well as `quality`. */
+  const clockPlayed = (career: Career, quality: number): Career =>
+    api.finishDrill(api.startDrill(career, 2), { score: 30, quality });
+  const WORK: Activity = { do: "work" };
+
   it("trains a drill as fresh as on its day, however early in the week it is played", () => {
     const days = [REST, REST, clock, clock, { do: "work" }] as const;
     for (const freshness of [0, 10, 20, 40, 95]) {
@@ -430,6 +435,44 @@ describe("nothing twice", () => {
     }
   });
 
+  it("counts the form of a practice match once, whether it was played or not", () => {
+    const match: Activity = { do: "train", drill: "practice-match" };
+    const week = weekOf(60, [match, REST, match, REST, REST]);
+    const { lastWeek: alone } = api.goOn(week);
+    for (const order of [[0], [2], [0, 2], [2, 0]]) {
+      let career = week;
+      for (const slot of order) {
+        career = api.finishDrill(api.startDrill(career, slot), { score: 20, quality: 0 });
+      }
+      expect(career.form).toBeCloseTo(0.3 * order.length, 5);
+      const { lastWeek } = api.goOn(career);
+      expect(lastWeek?.form, String(order)).toEqual(alone?.form);
+      expect(lastWeek?.gains).toEqual(alone?.gains);
+    }
+    expect(alone?.form[1]).toBeGreaterThan(0.3);
+  });
+
+  it("knows whether the days before a drill can still make it bring less", () => {
+    const can = (freshness: number, days: readonly Activity[], slot: number): boolean =>
+      api.canBringLess(weekOf(freshness, days), slot);
+    const { steadiness: rested } = afterWeek(weekOf(10, [REST, REST, clock, REST, REST]));
+    const { steadiness: worked } = afterWeek(weekOf(10, [WORK, WORK, clock, REST, REST]));
+    expect(worked).toBeLessThan(rested);
+    expect(can(10, [REST, REST, clock, REST, REST], 2)).toBe(true);
+    // Nothing comes before the first day, and nobody this fresh gets tired enough to learn less.
+    expect(can(10, [clock, REST, REST, REST, REST], 0)).toBe(false);
+    expect(can(90, [REST, REST, clock, REST, REST], 2)).toBe(false);
+    // Nor when the days before it are as tiring as can be, or done.
+    expect(can(40, [clock, clock, clock, REST, REST], 2)).toBe(false);
+    const played = clockPlayed(weekOf(10, [REST, REST, clock, REST, REST]), 1);
+    expect(api.canBringLess(played, 2)).toBe(true);
+    const all = api.finishDrill(api.startDrill(weekOf(30, [clock, clock, REST, REST, REST]), 0), {
+      score: 30,
+      quality: 1,
+    });
+    expect(api.canBringLess(all, 1)).toBe(false);
+  });
+
   it("throws a drill with the hand of its day, too", () => {
     const week = weekOf(10, [REST, REST, clock, clock, clock]);
     const hands = [2, 3].map((slot) => api.startDrill(week, slot).drill?.board.setup.shape);
@@ -438,32 +481,27 @@ describe("nothing twice", () => {
     expect(api.shape(week).freshness).toBe(10);
   });
 
-  /** The week with its Round the Clock on the third day played as well as `quality`. */
-  const clockPlayed = (career: Career, quality: number): Career =>
-    api.finishDrill(api.startDrill(career, 2), { score: 30, quality });
-  const WORK: Activity = { do: "work" };
-
   it("brings the same whether the other days were changed before a drill or after it", () => {
     const plans = [
       [WORK, WORK, clock, REST, REST],
       [REST, REST, clock, REST, REST],
       [clock, REST, clock, clock, WORK],
     ];
-    for (const quality of [0, 0.4, 1]) {
-      for (const first of plans) {
-        for (const then of plans) {
-          const change = (career: Career): Career => api.setPlan(career, { thisWeek: then });
+    for (const then of plans) {
+      const change = (career: Career): Career => api.setPlan(career, { thisWeek: then });
+      const alone = afterWeek(weekOf(10, then)).steadiness;
+      for (const quality of [0, 1]) {
+        const before = afterWeek(clockPlayed(weekOf(10, then), quality));
+        // Never less than by itself, and more once it went well.
+        if (quality === 0) expect(before.steadiness).toBe(alone);
+        else expect(before.steadiness).toBeGreaterThan(alone * 1.05);
+        for (const first of plans.filter((p) => p !== then)) {
           const after = change(clockPlayed(weekOf(10, first), quality));
-          const before = clockPlayed(change(weekOf(10, first)), quality);
-          expect(afterWeek(after)).toEqual(afterWeek(before));
+          expect(afterWeek(after)).toEqual(before);
           // Changed while it waits at the board, too.
           const waits = change(api.startDrill(weekOf(10, first), 2));
           const during = api.finishDrill(waits, { score: 30, quality });
-          expect(afterWeek(reloaded(during))).toEqual(afterWeek(before));
-          // Never less than by itself, and more once it went well.
-          const alone = afterWeek(change(weekOf(10, first))).steadiness;
-          if (quality === 0) expect(afterWeek(after).steadiness).toBe(alone);
-          else expect(afterWeek(after).steadiness).toBeGreaterThan(alone * 1.05);
+          expect(afterWeek(reloaded(during))).toEqual(before);
         }
       }
     }

@@ -35,7 +35,7 @@ import type { OcheGame, OcheInput } from "./throw-scene";
 export interface DrillGameOptions {
   /** The career, with a drill at the board. */
   readonly career: Career;
-  readonly api: Pick<CareerApi, "keepDrill" | "finishDrill">;
+  readonly api: Pick<CareerApi, "keepDrill" | "finishDrill" | "canBringLess">;
   /** As in `CareerGameOptions`. */
   keep(
     career: Career,
@@ -68,6 +68,8 @@ export interface DrillOver {
   readonly gains: Gains;
   /** How much more that is than by itself, from 1 to 1.5. */
   readonly factor: number;
+  /** Whether other days of the week can still make it less. */
+  readonly canBringLess: boolean;
 }
 
 /** The drill as it stands, for its HUD (`ui/career/drill-model.ts`). */
@@ -173,6 +175,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
       newBest: career.bests.drills.some((b) => b.drill === at.drill && b.score !== best),
       gains: line?.gains ?? {},
       factor: line?.factor ?? 1,
+      canBringLess: options.api.canBringLess(career, at.slot),
     };
     keep();
   };

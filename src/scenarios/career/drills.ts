@@ -14,7 +14,8 @@ export function withDrill(drill: DrillKind, seed: string): Career {
   const sample = sampleCareer("tour");
   // Somebody with something left to learn from every drill.
   const attributes = evenAttributes(80);
-  const career = { ...sample, attributes, world: { ...sample.world, seed, entries: [] } };
+  const week = { ...sample.week, opened: { ...sample.week.opened, attributes } };
+  const career = { ...sample, attributes, week, world: { ...sample.world, seed, entries: [] } };
   const free = CAREER.setPlan(career, { enter: [], thisWeek: null });
   return CAREER.setSlot(free, 0, { do: "train", drill }, "week");
 }
@@ -38,18 +39,36 @@ const INTO: Readonly<Record<DrillKind, number>> = {
   "practice-match": 700,
 };
 
-/** A drill at the board, a few darts in. The seed is the drill's name. */
+/** The career with its first day off and the training of that day on the second, which the rest makes count. */
+function afterRest(career: Career, freshness = 40): Career {
+  const [first] = CAREER.weekSlots(career);
+  if (first?.kind !== "activity") throw new Error("the week has no training");
+  const opened = { ...career.week.opened, freshness };
+  const tired = { ...career, freshness, week: { ...career.week, opened } };
+  return CAREER.setSlot(
+    CAREER.setSlot(tired, 1, first.activity, "week"),
+    0,
+    { do: "rest" },
+    "week",
+  );
+}
+
+/**
+ * A drill at the board on the week's second day, a few darts in. The seed is the drill's name. The rest
+ * before it can still be changed, so what it brings isn't settled, and its card says so.
+ */
 export function drillAt(): SceneFactory {
   return (ctx) => {
     const kind = DRILLS.find((d) => ctx.seed.startsWith(d)) ?? "clock";
     return createSavedCareer(memorySaveStorage(), {
       atBoard: true,
       begin: () => {
-        const career = withDrill(kind, ctx.seed);
+        const career = afterRest(withDrill(kind, ctx.seed));
         // Somebody whose heart can be seen.
         const attributes = { ...career.attributes, nerve: 25 };
-        const player = kind === "pressure" ? { ...career, attributes } : career;
-        return goneOn(CAREER.startDrill(player, 0), INTO[kind]);
+        const week = { ...career.week, opened: { ...career.week.opened, attributes } };
+        const player = kind === "pressure" ? { ...career, attributes, week } : career;
+        return goneOn(CAREER.startDrill(player, 1), INTO[kind]);
       },
     })(ctx);
   };

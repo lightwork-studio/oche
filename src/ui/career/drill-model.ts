@@ -83,7 +83,12 @@ export interface DrillCard {
   /** `Steadiness +0.13`, and how that compares. */
   readonly trained: string;
   readonly text: string;
+  /** That the gains can still change, or null where they can't. */
+  readonly open: string | null;
 }
+
+/** What a drill brings is worked out as the week begins, with the days as they are then. */
+const STILL_OPEN = "Counts for good when the week begins. A more tiring day before it brings less.";
 
 export function drillModel(now: DrillNow, model: HudModel): DrillModel {
   const { drill, best, over } = now;
@@ -204,6 +209,7 @@ function cardOf(kind: DrillKind, over: DrillOver, best: number | null): DrillCar
         : `Best ${newBest ? "before" : "so far"}: ${scoreText(kind, best)}`,
     trained: trainedText(gains) || "Nothing you could tell",
     text: moreText(factor),
+    open: over.canBringLess ? STILL_OPEN : null,
   };
 }
 
@@ -226,6 +232,8 @@ export interface DrillPreview {
   readonly begun: boolean;
   readonly figures: readonly { readonly label: string; readonly value: string }[];
   readonly partners: readonly { readonly id: string; readonly name: string }[];
+  /** That the figures can still change, or null where they can't. */
+  readonly open: string | null;
 }
 
 export function drillPreviewOf(
@@ -262,6 +270,7 @@ export function drillPreviewOf(
       kind === "practice-match" && drill === null
         ? api.drillPartners(career).map((p) => ({ id: String(p.person.id), name: partnerText(p) }))
         : [],
+    open: api.canBringLess(career, row.slot) ? STILL_OPEN : null,
   };
 }
 

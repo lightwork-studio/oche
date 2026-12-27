@@ -200,11 +200,18 @@ export function createDrillHud(root: HTMLElement, options: HudOptions, game: Dri
       text(el("p", "hud-result-line", "career-drill-best"), card.best),
       text(el("p", "career-drill-trained", "career-drill-trained"), card.trained),
       text(el("p", "hud-result-line", "career-drill-factor"), card.text),
+      ...(card.open === null
+        ? []
+        : [text(el("p", "hud-result-line", "career-drill-open"), card.open)]),
       on,
     );
     cardBox.replaceChildren(panelCard);
     const how = card.how === null ? "" : ` ${card.how}.`;
-    text(says, `${card.title}. ${card.score}.${how} ${card.best}. ${card.trained}, ${card.text}.`);
+    const open = card.open === null ? "" : ` ${card.open}`;
+    text(
+      says,
+      `${card.title}. ${card.score}.${how} ${card.best}. ${card.trained}, ${card.text}.${open}`,
+    );
   };
 
   return {

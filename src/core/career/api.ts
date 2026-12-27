@@ -113,6 +113,8 @@ export interface CareerApi {
   drillPartners(career: Career): readonly Partner[];
   /** Keeps the drill as it stands (`drills/drill.ts`), to go on from there after a stop. */
   keepDrill(career: Career, kept: DrillKept): Career;
+  /** Whether more tiring days before `slot` could still make its training bring less than it would now. */
+  canBringLess(career: Career, slot: number): boolean;
   /** Hands the result in. Null for a drill left early, which brings what it brings by itself. */
   finishDrill(career: Career, result: DrillResult | null): Career;
 

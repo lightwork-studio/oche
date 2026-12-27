@@ -29,6 +29,7 @@ export const drillPage: PageMaker<"drill"> = (hands, { slot }) => {
         text(el("h2", "career-match-event", "career-drill-name"), view.name),
         line(view.text, "career-drill-text", "career-drill-text"),
         figures(view.figures, "career-drill-figures"),
+        ...(view.open === null ? [] : [line(view.open, "career-quiet", "career-drill-open")]),
       );
       const { partners } = view;
       const middle = partners[1]?.id ?? "";

@@ -26,6 +26,7 @@ import {
   type MessageCause,
   type NewCareer,
   SLOTS,
+  type WeekSlot,
 } from "./types";
 import {
   accept,
@@ -45,7 +46,7 @@ import { DAY_WAGE, FIRST_MONEY, NO_MONEY, pay } from "./week/money";
 import { giveUp, keepMatch, setupFor, takeOn } from "./week/oche";
 import { placeOf, playerOf, playingAttributes, shapeOf, strengthNow } from "./week/self";
 import { FIRST_BELONGINGS, kindOf, previewOf, stock, withPurchase } from "./week/shop";
-import { drillFactor } from "./week/training";
+import { drillFactor, trainingWhen } from "./week/training";
 import {
   beginWeek,
   doSlot,
@@ -166,6 +167,7 @@ export function careerApi(tour: TourApi): CareerApi {
     startDrill: step((career, slot, partner) => startDrill(tour, career, slot, partner)),
     drillPartners: partnersFor,
     keepDrill: step(keepDrill),
+    canBringLess: (career, slot) => canBringLess(tour, career, slot),
     finishDrill: step((career, result) => finishDrill(tour, career, result)),
 
     read: step((career, id) => {
@@ -343,6 +345,19 @@ function finishDrill(tour: TourApi, career: Career, handedIn: DrillResult | null
     { drill, score: result.score, season, week },
   ];
   return { ...done, bests: { ...done.bests, drills } };
+}
+
+function canBringLess(tour: TourApi, career: Career, slot: number): boolean {
+  const slots = weekSlots(tour, career);
+  // Nothing tires more than training. What is done already stays.
+  const tiring = slots.map(
+    (s): WeekSlot =>
+      s.kind === "activity" && s.done === null
+        ? { ...s, activity: { do: "train", drill: "clock" } }
+        : s,
+  );
+  const [now, worst] = [slots, tiring].map((s) => trainingWhen(freshnessOn(career, s, slot)));
+  return (worst ?? 0) < (now ?? 0);
 }
 
 /** Fewer darts are better round the clock, more of everything else. */
