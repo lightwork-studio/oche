@@ -198,7 +198,12 @@ test.describe("the menus", () => {
       stats: { legsWon: 1, legsPlayed: 2 },
     });
 
-    // Escape backs out to the title, which has no run to continue: this one is over.
+    // Escape backs out to the title, which has no run to continue: this one is over. Not at once: a double
+    // click on the last result may land on the summary's button.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("run-screen")).toBeVisible();
+    await advance(page, GUARD_MS);
     await page.keyboard.press("Escape");
     await advance(page, 20);
     await expect(page.getByTestId("title")).toBeVisible();

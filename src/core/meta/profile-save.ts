@@ -7,12 +7,12 @@ import { type Profile, readProfile } from "./profile";
  * and versions of its own, so the run's and the profile's can change apart.
  *
  * Version 1 is the first (M4.T8), version 2 added the starting styles (`v1ToV2`), version 3 the
- * difficulty tiers and legs that can be lost and played again (`v2ToV3`), and version 4 the daily runs
- * (`v3ToV4`). `fixtures/` holds a profile from
- * each version, and every one of them keeps loading.
+ * difficulty tiers and legs that can be lost and played again (`v2ToV3`), version 4 the daily runs
+ * (`v3ToV4`), and version 5 the counted runs' IDs (`v4ToV5`). `fixtures/` holds a profile from each version,
+ * and every one of them keeps loading.
  */
 export const PROFILE_FORMAT = "oche-profile";
-export const PROFILE_VERSION = 4;
+export const PROFILE_VERSION = 5;
 
 /** The style every run was played with in version 1. Written out, so the migration stays as it is. */
 const V2_STYLE = "house-darts";
@@ -98,6 +98,34 @@ export function v3ToV4(data: unknown): unknown {
   return { ...data, daily: { since: floor, counted: { floor, runs: [] }, days: [] } };
 }
 
+/**
+ * Version 4 to 5, the runs' IDs: what was counted of a run is kept under the run's ID (`CountedRun.id`) and
+ * no longer beside its seed. The runs from before that have the ID that the run save's migration gives them
+ * (`v14ToV15` in `run/save.ts`): their number and their seed. An `id`, which version 4 never wrote, is
+ * rejected with a `DataError`, and data that isn't shaped like version 4 is passed on as it is, for the
+ * reader to reject.
+ */
+export function v4ToV5(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.daily)) return data;
+  const withIds = (counted: unknown, path: string): unknown => {
+    if (!isRecord(counted) || !Array.isArray(counted.runs)) return counted;
+    const runs = counted.runs.map((entry: unknown, i) => {
+      if (!isRecord(entry)) return entry;
+      if (Object.hasOwn(entry, "id")) {
+        throw new DataError(`${path}.runs[${i}].id: version 4 has no such field`);
+      }
+      const { run, seed, ...rest } = entry;
+      return typeof seed === "string" ? { run, id: `${run} ${seed}`, ...rest } : entry;
+    });
+    return { ...counted, runs };
+  };
+  return {
+    ...data,
+    counted: withIds(data.counted, "save.data.counted"),
+    daily: { ...data.daily, counted: withIds(data.daily.counted, "save.data.daily.counted") },
+  };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -107,6 +135,7 @@ export const PROFILE_MIGRATIONS: Readonly<Record<number, Migration>> = Object.fr
   1: v1ToV2,
   2: v2ToV3,
   3: v3ToV4,
+  4: v4ToV5,
 });
 
 const FORMAT: SaveFormat = Object.freeze({

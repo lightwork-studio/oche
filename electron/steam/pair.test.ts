@@ -25,10 +25,9 @@ import {
 const run = (number: number, seed: string, legs: number, isLost = false): RunState => ({
   ...runWith(
     [...Array.from({ length: legs }, () => legWon()), ...(isLost ? [legLost()] : [])],
-    {},
+    { number },
     seed,
   ),
-  number,
   ...(isLost ? { status: "lost" as const, leg: legs } : {}),
 });
 const count = (profile: Profile, ...runs: RunState[]): Profile =>

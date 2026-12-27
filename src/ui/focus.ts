@@ -27,6 +27,10 @@ import { type Box, type Direction, nextInGrid, type Place } from "./focus-grid";
  * A control that is drawn again, such as an offer that was just bought, keeps the focus: by its test ID,
  * or else the nearest one takes it. That is for a player with the keys. A click with the mouse focuses a
  * control too, but Enter then goes on from the screen, and must not press what stands where the click was.
+ *
+ * Once a notice over the screen is put away, what had the focus before it has it again. If nothing had it,
+ * nothing has it now, except that with the gamepad it starts over. A second press right after that does
+ * nothing: it was meant for the notice.
  */
 export interface FocusLayer {
   readonly element: HTMLElement;
@@ -58,6 +62,8 @@ export interface FocusOptions {
 const CONTROLS = 'button, input, select, [tabindex="0"]';
 /** How far one step of the gamepad moves a slider. */
 const SLIDER_STEP = 5;
+/** How long after a press on a notice's button the next one does nothing, unless the focus was moved since. */
+const NOTICE_GUARD_MS = 700;
 
 export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
   const win = options.window ?? window;
@@ -71,6 +77,10 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
     /** Whether a press of the mouse put the focus there, and no key has been used on it since. */
     byMouse: boolean;
   } | null = null;
+  /** What had the focus before a floating control took it. */
+  let under: HTMLElement | null = null;
+  /** When a key or the gamepad last pressed a floating control, unless the focus was moved since. */
+  let pressedAt = Number.NEGATIVE_INFINITY;
   /** Whether the mouse was pressed after the last key or button. */
   let mouse = false;
 
@@ -91,7 +101,11 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
     if (floating === undefined || floating === layer.element) return own;
     return [...own, ...controlsOf(floating)];
   };
+  const floats = (element: HTMLElement): boolean => options.floating?.contains(element) === true;
   const note = (layer: FocusLayer, element: HTMLElement): void => {
+    if (!floats(element)) under = null;
+    else if (last?.layer !== layer) under = null;
+    else if (!floats(last.element)) under = last.element;
     last = { layer, element, box: placeOf(element), byMouse: mouse };
   };
   const focus = (layer: FocusLayer, element: HTMLElement): void => {
@@ -107,13 +121,25 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
     const element = wanted != null && all.includes(wanted) ? wanted : all[0];
     if (element !== undefined) focus(layer, element);
   };
+  /** `element` among `all`, also when it was drawn anew: by its test ID. */
+  const likeness = (all: readonly HTMLElement[], element: HTMLElement): HTMLElement | undefined => {
+    const id = element.dataset.testid;
+    return all.find((e) => e === element || (id !== undefined && e.dataset.testid === id));
+  };
+  /** The floating control that had the focus is gone, so what had it before has it again, or nothing. */
+  const giveBack = (layer: FocusLayer, byMouse: boolean): void => {
+    const back = under === null ? undefined : likeness(controlsIn(layer), under);
+    last = null;
+    under = null;
+    if (back !== undefined && !byMouse) focus(layer, back);
+    else focusedIn(layer)?.blur();
+  };
   /** The focus is lost with the element that had it: its likeness has it now, or the nearest. */
   const again = (layer: FocusLayer): boolean => {
     if (last === null || last.layer !== layer) return false;
     const { element, box } = last;
     const all = controlsIn(layer);
-    const id = element.dataset.testid;
-    const same = all.find((e) => e === element || (id !== undefined && e.dataset.testid === id));
+    const same = likeness(all, element);
     const away = (e: HTMLElement): number => {
       const b = placeOf(e);
       return Math.hypot(
@@ -133,6 +159,7 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
   };
 
   const move = (layer: FocusLayer, to: Direction): void => {
+    pressedAt = Number.NEGATIVE_INFINITY;
     const from = focusedIn(layer);
     if (from === null) {
       start(layer, to);
@@ -151,6 +178,13 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
     options.onMove?.();
   };
 
+  /** Whether a press now is the second of a double press on a notice. */
+  const isSecond = (): boolean => win.performance.now() - pressedAt < NOTICE_GUARD_MS;
+  const onFloating = (e: MouseEvent): void => {
+    // A click by a key or the gamepad.
+    if (e.detail === 0) pressedAt = win.performance.now();
+  };
+
   const onKey = (e: KeyboardEvent): void => {
     // The browser presses a button again and again while Enter is held.
     if (e.repeat && e.key === "Enter" && e.target instanceof HTMLButtonElement) {
@@ -160,6 +194,13 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
     const layer = top();
     if (layer === null) return;
+    if (e.key === "Tab") pressedAt = Number.NEGATIVE_INFINITY;
+    if ((isKey(e, "confirm") || e.code === "Space") && isSecond()) {
+      e.preventDefault();
+      // Without a focus, Enter is also the way on.
+      e.stopImmediatePropagation();
+      return;
+    }
     const focused = focusedIn(layer);
     // The browser presses with Enter by itself.
     if (isKey(e, "confirm") && !BINDINGS.confirm.keys.includes(e.code)) {
@@ -189,6 +230,7 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
   };
   const onPress = (): void => {
     mouse = true;
+    pressedAt = Number.NEGATIVE_INFINITY;
   };
   const onAnyKey = (): void => {
     mouse = false;
@@ -198,6 +240,7 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
   win.addEventListener("pointerdown", onPress, { capture: true });
   win.addEventListener("keydown", onAnyKey, { capture: true });
   win.addEventListener("keydown", onKey, { capture: true });
+  options.floating?.addEventListener("click", onFloating);
 
   return {
     add: (layer) => layers.push(layer),
@@ -205,6 +248,7 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
       onAnyKey();
       const layer = top();
       if (layer === null) return false;
+      if (press === "confirm" && isSecond()) return true;
       if (layer.press?.(press) === true) return true;
       const focused = focusedIn(layer);
       switch (press) {
@@ -225,6 +269,10 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
     keep(gamepad) {
       const layer = top();
       if (layer === null) return;
+      if (last?.layer === layer && floats(last.element) && !isShown(last.element)) {
+        giveBack(layer, last.byMouse);
+        return;
+      }
       const focused = focusedIn(layer);
       if (focused !== null) {
         if (last?.element !== focused) note(layer, focused);
@@ -248,6 +296,7 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
       win.removeEventListener("pointerdown", onPress, { capture: true });
       win.removeEventListener("keydown", onAnyKey, { capture: true });
       win.removeEventListener("keydown", onKey, { capture: true });
+      options.floating?.removeEventListener("click", onFloating);
       layers.length = 0;
     },
   };
@@ -257,9 +306,11 @@ const DIRECTIONS = ["up", "down", "left", "right"] as const;
 
 /** The controls on show in `root` that can take the focus. */
 function controlsOf(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(CONTROLS)].filter(
-    (e) => !isOff(e) && e.getClientRects().length > 0,
-  );
+  return [...root.querySelectorAll<HTMLElement>(CONTROLS)].filter((e) => !isOff(e) && isShown(e));
+}
+
+function isShown(element: HTMLElement): boolean {
+  return element.getClientRects().length > 0;
 }
 
 function isOff(element: HTMLElement): boolean {
