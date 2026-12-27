@@ -828,7 +828,9 @@ test("the dart case cuts off no upgrade's last words, in any size and window", a
   }
 });
 
-test("no upgrade's name runs under its Pawn button, in any size and window", async ({ page }) => {
+test("no upgrade's name or level runs under its Pawn button, in any size and window", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   await drawNothing(page);
   await page.goto(scenarioUrl("run-shop-full", "1"));
@@ -839,15 +841,20 @@ test("no upgrade's name runs under its Pawn button, in any size and window", asy
     for (const size of TEXT_SIZES) {
       await setSize(page, size);
       const under = await page
-        .locator(".hud-owned:has(.hud-owned-sell)")
+        .locator(".hud-owned:has(.hud-owned-raise)")
         .first()
         .evaluate((row: HTMLElement, names) => {
           const name = row.querySelector<HTMLElement>(".hud-owned-name");
           const sell = row.querySelector(".hud-owned-sell");
           const text = row.querySelector(".hud-owned-text");
-          if (name === null || sell === null || text === null)
-            throw new Error("no upgrade is held");
+          const level = row.querySelector(".hud-owned-level");
+          const gold = sell?.querySelector(".hud-price > :last-child") ?? null;
+          if (name === null || sell === null || text === null || level === null || gold === null)
+            throw new Error("no upgrade with levels is held");
           const said = name.textContent;
+          // The most that one pays back has three digits.
+          const pays = gold.textContent;
+          gold.textContent = "270";
           // Another system draws the same font a little wider.
           name.style.letterSpacing = "0.02em";
           const under = names.flatMap((n) => {
@@ -855,12 +862,14 @@ test("no upgrade's name runs under its Pawn button, in any size and window", asy
             const range = document.createRange();
             range.selectNodeContents(name);
             const box = range.getBoundingClientRect();
-            const over = Math.round(box.right - sell.getBoundingClientRect().left);
+            const right = Math.max(box.right, level.getBoundingClientRect().right);
+            const over = Math.round(right - sell.getBoundingClientRect().left);
             const down = Math.round(box.bottom - text.getBoundingClientRect().top);
             // The line's box is a little higher than its letters.
             return over > 0 || down > 4 ? [`${n}: ${over} across, ${down} down`] : [];
           });
           name.textContent = said;
+          gold.textContent = pays;
           name.style.letterSpacing = "";
           return under;
         }, NAMES);

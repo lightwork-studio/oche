@@ -579,9 +579,9 @@ _A 180 at the League Final (`crowd-league-final`)._
 | Panel            | `.hud-panel`                                | Stained wood with a brass hairline. Every panel over the board, the big cards, the settings.              |
 | Chalkboard       | `.hud-chalkboard`                           | Slate in a wooden frame: the scoreboard and the visit.                                                    |
 | Chalk numerals   | `.hud-chalk`                                | The chalk face with its dust: the scores and the visit total.                                             |
-| Primary button   | `.hud-action`                               | Brass enamel with dark text. The way on: Continue, Resume, New run, and "Yours for" on an offer.          |
+| Primary button   | `.hud-action`                               | Brass enamel with dark text. The way on: Continue, Resume, New run, "Yours for" on an offer, and "Raise". |
 | Secondary button | `.hud-action` `.hud-action-quiet`           | A quiet outline that warms to brass on hover: Settings, Reroll, "Pawn", Main menu.                        |
-| Danger button    | `.hud-action` `.hud-action-danger`          | Claret enamel, for a step that throws something away: starting a new run over a saved one.                |
+| Danger button    | `.hud-action` `.hud-action-danger`          | Claret enamel, for a step that throws something away: starting a new run over a saved one, "Sure?".       |
 | Disabled button  | `.hud-action:disabled`                      | A dashed outline: a buy the player can't pay for.                                                         |
 | Price            | `.hud-price` in a `.hud-priced` button      | The brass coin (`.hud-coin`) and the number, never the word "gold". The button's label says it in words.  |
 | Trait tag        | `.hud-trait`                                | A set trait's line icon and name, in the ink of what it is on: an offer or an upgrade the player has.     |

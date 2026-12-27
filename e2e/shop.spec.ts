@@ -42,11 +42,16 @@ function shopOf(state: State): HudShop {
  * them: the page's clock stands still but for that, since a busy PC would stretch it. `openMs` is how long the
  * shop has been open.
  */
-async function openForPresses(page: Page, way: "gamepad" | "Enter", openMs = 400) {
+async function openForPresses(
+  page: Page,
+  way: "gamepad" | "Enter",
+  openMs = 400,
+  scenario = "run-shop",
+) {
   // They draw many frames, which take long on a busy PC.
   test.setTimeout(90_000);
   await plugIn(page);
-  await page.goto(scenarioUrl("run-shop", "1"));
+  await page.goto(scenarioUrl(scenario, "1"));
   await waitForReady(page);
   // The shop ignores its buttons for a moment once it is on show.
   await advance(page, openMs);
@@ -265,10 +270,172 @@ test.describe("the shop", () => {
     await buy.click();
     expect(await shop()).toEqual([...before, id, id]);
 
-    // The upgrades move up when one is sold: the second press would sell the next one.
+    // Pawning asks first, and the second press of a double click is no answer.
     await page.waitForTimeout(400);
-    await page.getByTestId("shop-sell-0").dblclick();
-    expect(await shop()).toHaveLength(before.length + 1);
+    const pawn = page.getByTestId("shop-sell-0");
+    await pawn.dblclick();
+    await expect(pawn).toContainText("Sure?");
+    expect(await shop()).toEqual([...before, id, id]);
+    await page.waitForTimeout(600);
+    await pawn.click();
+    expect(await shop()).toEqual([...before, id, id].slice(1));
+  });
+
+  // Every purchase moves something: a card that is sold gets smaller, and the rows of the case move up.
+  for (const [width, height, size] of [
+    [1280, 720, "normal"],
+    [1280, 720, "largest"],
+    [800, 600, "large"],
+    [600, 900, "largest"],
+  ] as const) {
+    test(`however often the player clicks at one place, only what they clicked first happens: ${width}×${height}, ${size}`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      await page.setViewportSize({ width, height });
+      const held = async () => {
+        const { run } = await readState(page);
+        return { upgrades: run?.upgrades ?? [], levels: run?.levels ?? {} };
+      };
+      const enter = async (scenario: string) => {
+        const { wait } = await openForPresses(page, "Enter", 400, scenario);
+        await page.evaluate((size) => {
+          const hud = document.querySelector<HTMLElement>("[data-text-size]");
+          if (hud !== null) hud.dataset.textSize = size;
+        }, size);
+        return wait;
+      };
+      /** Clicks `times` in a row where the button is now, with a frame after each, and says what is there then. */
+      const clicks = async (id: string, times: number): Promise<string> => {
+        const button = page.getByTestId(id);
+        await button.scrollIntoViewIfNeeded();
+        const box = await button.boundingBox();
+        if (box === null) throw new Error(`${id} isn't on screen`);
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        await page.mouse.move(x, y);
+        for (let clickCount = 1; clickCount <= times; clickCount++) {
+          await page.mouse.down({ clickCount });
+          await page.mouse.up({ clickCount });
+          await advance(page, 20);
+        }
+        return page.evaluate(
+          ([x = 0, y = 0]) =>
+            document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label") ?? "",
+          [x, y],
+        );
+      };
+
+      // The rows move up as the first is pawned, and another Pawn comes under the pointer.
+      let wait = await enter("run-shop-full");
+      const full = await held();
+      expect(full.upgrades).toHaveLength(4);
+      const there = await clicks("shop-sell-0", 6);
+      expect(there).toMatch(/^Pawn /);
+      expect(await held()).toEqual({ ...full, upgrades: full.upgrades.slice(1) });
+      // The same clicks after a stop are an answer to a question of their own.
+      await wait(600);
+      await clicks("shop-sell-0", 1);
+      await expect(page.locator("[data-sure]")).toHaveCount(1);
+      expect((await held()).upgrades).toEqual(full.upgrades.slice(1));
+
+      // Each click on Raise is one more level, and at the top nothing else comes in its place.
+      await enter("run-shop-full");
+      const top = await clicks("shop-raise-2", 6);
+      expect(top).toBe("Pint Money is at its top level");
+      expect(await held()).toEqual({
+        upgrades: full.upgrades,
+        levels: { ...full.levels, "pint-money": 3 },
+      });
+
+      // A sold offer is gone, and of a staple there are only more.
+      wait = await enter("run-shop");
+      const before = await held();
+      const shop = shopOf(await readState(page));
+      const offer = shop.offers.find((o) => o.state === "buy");
+      if (offer === undefined) throw new Error("there is nothing on the counter to buy");
+      await clicks(`shop-buy-${offer.key}`, 6);
+      const bought = await held();
+      expect(bought.upgrades).toHaveLength(before.upgrades.length + 1);
+      await enter("run-shop");
+      const staple = shop.staples.find((s) => s.state === "buy");
+      await clicks(`shop-buy-${staple?.key}`, 6);
+      const more = (await held()).upgrades.slice(before.upgrades.length);
+      expect(more.length).toBeGreaterThan(0);
+      expect(new Set(more)).toEqual(new Set([staple?.item.staple]));
+    });
+  }
+
+  for (const way of ["gamepad", "Enter"] as const) {
+    test(`quick presses on Raise with ${way} raise that upgrade, and never reach Pawn`, async ({
+      page,
+    }) => {
+      const { press, wait } = await openForPresses(page, way, 400, "run-shop-full");
+      const before = (await readState(page)).run;
+      await page.getByTestId("shop-raise-2").focus();
+      await look(page);
+      for (const level of [2, 3, 3, 3]) {
+        await press();
+        await wait(100);
+        const { run } = await readState(page);
+        expect(run?.levels).toEqual({ ...before?.levels, "pint-money": level });
+        expect(run?.upgrades).toEqual(before?.upgrades);
+        // At the top level it stays there, so that the next press isn't on something else.
+        expect(await focused(page)).toBe("shop-raise-2");
+      }
+      // Pawn asks. The next press is too soon, and the one after that is the answer.
+      await page.getByTestId("shop-sell-2").focus();
+      await look(page);
+      await wait(400);
+      await press();
+      await expect(page.getByTestId("shop-sell-2")).toContainText("Sure?");
+      await wait(100);
+      await press();
+      expect((await readState(page)).run?.upgrades).toEqual(before?.upgrades);
+      await wait(400);
+      await press();
+      expect((await readState(page)).run?.upgrades).toEqual(
+        before?.upgrades.filter((id) => id !== "pint-money"),
+      );
+    });
+  }
+
+  test("forgets that Pawn was pressed once the player goes elsewhere", async ({ page }) => {
+    const { press, wait } = await openForPresses(page, "Enter", 400, "run-shop-full");
+    const { upgrades } = (await readState(page)).run ?? {};
+    const pawn = page.getByTestId("shop-sell-1");
+    const asks = async (): Promise<void> => {
+      await expect(pawn).toHaveAccessibleName(/^Press again to pawn Wide Lane for /);
+    };
+    const forgot = async (): Promise<void> => {
+      await expect(pawn).toHaveAccessibleName(/^Pawn Wide Lane for /);
+      expect((await readState(page)).run?.upgrades).toEqual(upgrades);
+      await wait(1000);
+    };
+    // The pointer leaves the button.
+    await pawn.click();
+    await asks();
+    await page.mouse.move(5, 5);
+    await forgot();
+    // The focus goes on.
+    await pawn.focus();
+    await press();
+    await asks();
+    await page.keyboard.press("ArrowLeft");
+    await forgot();
+    // Another one is asked about.
+    await pawn.focus();
+    await press();
+    await asks();
+    await wait(400);
+    await page.getByTestId("shop-sell-0").click();
+    await forgot();
+    // Something else is done.
+    await pawn.focus();
+    await press();
+    await asks();
+    await page.keyboard.press("KeyR");
+    await advance(page, 20);
+    await forgot();
   });
 
   test("a double click as slow as the system still takes one buys once", async ({ page }) => {
@@ -334,7 +501,9 @@ test.describe("the shop", () => {
     }) => {
       const { press, wait } = await openForPresses(page, way);
       const upgrades = async () => (await readState(page)).run?.upgrades.length ?? 0;
+      const levels = async () => (await readState(page)).run?.levels;
       const before = await upgrades();
+      const raised = await levels();
       await page.getByTestId("shop-buy-3").focus();
       await look(page);
       await press();
@@ -343,12 +512,13 @@ test.describe("the shop", () => {
       if (typeof move === "number") await tap(page, move);
       else await page.keyboard.press(move);
       await look(page);
-      // Whatever it moved to: the next item on tap, or what there is to sell.
+      // Whatever it moved to: the next item on tap, or an upgrade to raise.
       const id = (await focused(page)) ?? "";
-      expect(id).toMatch(/^shop-(buy|sell)-/);
+      expect(id).toMatch(/^shop-(buy|raise)-/);
       await wait(100);
       await press();
-      expect(await upgrades()).toBe(before + (id.startsWith("shop-buy") ? 2 : 0));
+      if (id.startsWith("shop-raise")) expect(await levels()).not.toEqual(raised);
+      else expect(await upgrades()).toBe(before + 2);
       // The accidental second press after that one still does nothing.
       const after = await upgrades();
       await wait(50);
@@ -429,30 +599,47 @@ test.describe("the shop", () => {
     ]);
     const gold = shopOf(before).gold;
 
-    // The counter: an offer there is no slot for, and the next levels of two of the player's own.
+    // The counter has no slot for anything, and nothing the player has.
     const offers = page.getByTestId("shop-offers").locator(":scope > *");
-    await expect(offers.nth(2).getByRole("button")).toBeDisabled();
-    await expect(offers.nth(2).getByRole("button")).toContainText("Slots full");
-    await expect(offers.nth(0)).toContainText("Level 2 of 3");
+    for (const offer of await offers.all()) {
+      await expect(offer.getByRole("button")).toBeDisabled();
+      await expect(offer.getByRole("button")).toContainText("Slots full");
+      await expect(offer).not.toContainText(/Pint Money|Wide Lane|Follow Your Nose/);
+    }
     const raised = price("pint-money", 2);
     const raise = page.getByRole("button", {
       name: `Raise Pint Money to level 2 for ${raised} gold`,
     });
-    await expect(raise).toHaveText(`Raise for${raised}`);
+    await expect(raise).toHaveText(`Raise${raised}`);
+    // One without levels has nothing to raise.
+    await expect(page.getByTestId("shop-owned-0").getByRole("button")).toHaveCount(1);
     // Every price is a coin with the number, never the word.
-    await expect(page.locator(".hud-shop .hud-price .hud-coin")).toHaveCount(10);
+    await expect(page.locator(".hud-shop .hud-price .hud-coin")).toHaveCount(13);
     await expect(page.getByTestId("shop")).not.toContainText(/\d+ gold(?! )/);
+
+    // While the pointer is there, the row says what the next level does, and keeps its size.
+    const row = page.getByTestId("shop-owned-2");
+    const [now, next] = [GAME_CONTENT.get("pint-money").description, levelText("pint-money", 2)];
+    const size = await row.boundingBox();
+    await expect(row.getByText(now)).toBeVisible();
+    await expect(row.getByText(next)).toBeHidden();
+    await raise.hover();
+    await expect(row.getByText(next)).toBeVisible();
+    await expect(row.getByText("Level 2 of 3")).toBeVisible();
+    await expect(row.getByText(now)).toBeHidden();
+    await expect(raise).toHaveAccessibleDescription(next);
+    expect(await row.boundingBox()).toEqual(size);
+    await page.mouse.move(5, 5);
+    await expect(row.getByText(now)).toBeVisible();
 
     // It goes up in the slot it has, and says what it does now.
     await raise.click();
     await advance(page, 20);
     await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - raised));
     await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 4 of 4 slots");
-    const row = page.getByTestId("shop-owned-2");
-    await expect(row).toContainText("Level 2 of 3");
-    await expect(row).toContainText(
-      GAME_CONTENT.get("pint-money").levels?.[0]?.description ?? "no level 2",
-    );
+    await page.mouse.move(5, 5);
+    await expect(row.getByText("Level 2 of 3")).toBeVisible();
+    await expect(row.getByText(next)).toBeVisible();
     expect((await readState(page)).run?.levels).toEqual({ "wide-lane": 2, "pint-money": 2 });
 
     // Two of the Double Act and two of the Kitty: their first bonuses are in force.
@@ -465,6 +652,8 @@ test.describe("the shop", () => {
     // Part of what both levels cost comes back, and both sets are one short.
     const back = refund("pint-money", 2);
     await page.getByRole("button", { name: `Pawn Pint Money for ${back} gold` }).click();
+    await page.waitForTimeout(600);
+    await page.getByRole("button", { name: `Press again to pawn Pint Money for ${back}` }).click();
     await advance(page, 20);
     await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - raised + back));
     await expect(set("double")).toContainText("1 of 4");
@@ -572,6 +761,13 @@ const DESCRIPTIONS = UPGRADE_CONTENT.flatMap((d) => [
   ...(d.levels ?? []).map((level) => level.description),
 ]);
 
+/** What the upgrade `id` does at `level`, from 2. */
+function levelText(id: string, level: number): string {
+  const found = GAME_CONTENT.get(id).levels?.[level - 2];
+  if (found === undefined) throw new Error(`${id} has no level ${level}`);
+  return found.description;
+}
+
 /** The longest `field` of the upgrades the counter rolls. */
 function longest(field: "name" | "description"): string {
   return UPGRADE_CONTENT.map((d) => d[field]).reduce((a, b) => (b.length > a.length ? b : a));
@@ -619,7 +815,12 @@ async function shopFit(page: Page): Promise<ShopFit> {
     clear([...all(".hud-offer, .hud-owned, .hud-shop-foot button"), ...all(".hud-gear", document)]);
     for (const item of all(".hud-offer")) clear([...item.children]);
     for (const row of all(".hud-owned")) {
-      clear(all(".hud-owned-name, .hud-owned-text, .hud-traits, button", row));
+      const parts = all(
+        ".hud-owned-name, .hud-owned-level, .hud-owned-text, .hud-trait, button",
+        row,
+      );
+      // What the next level does is in the same place, and hidden.
+      clear(parts.filter((e) => getComputedStyle(e).visibility === "visible"));
     }
     // Continue is on screen without scrolling.
     const way = card.querySelector('[data-testid="shop-continue"]')?.getBoundingClientRect();

@@ -183,26 +183,34 @@ export function shopRun(style = FIRST_STYLE): RunState {
 
 /**
  * A run in the shop before its fifth leg with a full dart case: Danger Money, the Wide Lane at level 2,
- * the Pint Money and Follow Your Nose, which make up two of the Double Act and two of the Kitty. The counter
- * has the next levels of the Pint Money and the Wide Lane, and a Top Me Up with no slot for it.
+ * the Pint Money and Follow Your Nose, which make up two of the Double Act and two of the Kitty. There is
+ * no slot for anything on the counter.
  */
 export function fullShopRun(): RunState {
   const ladder = PLACEHOLDER_LADDER;
-  /** What the player buys off the counter in each shop. */
-  const buys: readonly (readonly number[])[] = [[0, 1, 2], [0, 1], [], []];
+  /** What the player buys in each shop: upgrades off the counter, and a level of the one they have. */
+  const buys: readonly (readonly string[])[] = [
+    ["danger-money", "wide-lane", "pint-money"],
+    ["follow-your-nose", "wide-lane"],
+    [],
+    [],
+  ];
   let run = startRun("full-109553", ladder, NO_EFFECTS, GAME_CONTENT, {
     tier: LEVEL_TIER,
     unlocked: SHOP_UNLOCKED,
   });
-  buys.forEach((offers, leg) => {
+  buys.forEach((ids, leg) => {
     if (run.shop !== null) run = closeShop(run);
     if (awaitsChoice(run)) run = chooseOpponent(run, "safer");
     const { state: match, events } = replay({ firstStarter: leg % 2 }, darts(LEGS[leg] ?? ""));
     const { economy } = earn(startEconomy(ECONOMY, run), ECONOMY, events, { owner: PLAYER });
     const after = finishLeg(run, match, run.effects, ladder, NO_EFFECTS, heldAfter(run, economy));
     run = openShop(after, GAME_CONTENT, SHOP);
-    for (const offer of offers) {
-      const result = shopAct(run, { type: "buy", item: { offer } }, GAME_CONTENT, SHOP);
+    for (const id of ids) {
+      const action: ShopAction = run.upgrades.includes(id)
+        ? { type: "raise", id }
+        : { type: "buy", item: { offer: run.shop?.offers.indexOf(id) ?? -1 } };
+      const result = shopAct(run, action, GAME_CONTENT, SHOP);
       if (!result.ok) throw new Error(`the full shop run couldn't buy: ${result.reason}`);
       run = result.run;
     }

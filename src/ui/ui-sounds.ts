@@ -2,9 +2,10 @@
  * The sounds of the buttons: a tick as the pointer moves onto one and a click as it is pressed,
  * for every button and slider under `root`, those added later included.
  *
- * The shop's own buttons (buy, sell, reroll) make no click here: what they did has a sound of its
- * own. What the player can't buy or reroll has a button that is switched off and hears nothing, so
- * a press on it is heard here and answered with the shop's dull no, `no-money`.
+ * The shop's own buttons (buy, raise, sell, reroll) make no click here: what they did has a sound of its
+ * own. Selling asks first, and that press clicks like any other. What the player can't buy, raise or reroll has
+ * a button that is switched off, so a press on it is heard here and answered with the shop's dull no,
+ * `no-money`. An upgrade at its top level has nothing to say no to.
  */
 export type UiSound = "hover" | "press" | "no-money";
 
@@ -12,7 +13,9 @@ export type UiSound = "hover" | "press" | "no-money";
 const CONTROLS = "button, input";
 /** The buttons whose effect has its own sound. */
 const ANSWERED =
-  '[data-testid^="shop-buy"], [data-testid^="shop-sell"], [data-testid="shop-reroll"]';
+  '[data-testid^="shop-buy"], [data-testid^="shop-raise"], [data-testid^="shop-sell"][data-sure], [data-testid="shop-reroll"]';
+/** An upgrade that has no level left to raise. */
+const DONE = "[data-top]";
 
 export function createUiSounds(root: HTMLElement, play: (sound: UiSound) => void): () => void {
   let over: Element | null = null;
@@ -20,7 +23,8 @@ export function createUiSounds(root: HTMLElement, play: (sound: UiSound) => void
     const { target } = event;
     return target instanceof Element ? target.closest<HTMLElement>(CONTROLS) : null;
   };
-  const enabled = (control: HTMLElement): boolean => !control.matches(":disabled");
+  const enabled = (control: HTMLElement): boolean =>
+    !control.matches(':disabled, [data-testid^="shop-raise"][aria-disabled="true"]');
 
   const onOver = (event: PointerEvent): void => {
     const control = controlAt(event);
@@ -42,7 +46,8 @@ export function createUiSounds(root: HTMLElement, play: (sound: UiSound) => void
     const { target } = event;
     if (!(target instanceof Element) || event.button !== 0) return;
     const button = target.closest("button");
-    if (button !== null && !enabled(button) && button.matches(ANSWERED)) play("no-money");
+    if (button === null || enabled(button) || button.matches(DONE)) return;
+    if (button.matches(ANSWERED)) play("no-money");
   };
 
   // They listen on the way down, since the panels keep their presses to themselves.

@@ -476,8 +476,13 @@ test.describe("the sound in the game", () => {
     await page.getByTestId("shop-reroll").click();
     expect((await names()).slice(1)).toEqual(["hover", "reroll"]);
     await advance(page, 600);
-    await page.locator('[data-testid^="shop-sell"]').first().click();
-    expect((await names()).slice(3)).toEqual(["hover", "sell"]);
+    // Pawning asks first, which clicks like any button.
+    const pawn = page.locator('[data-testid^="shop-sell"]').first();
+    await pawn.click();
+    expect((await names()).slice(3)).toEqual(["hover", "press"]);
+    await page.waitForTimeout(600);
+    await pawn.click();
+    expect((await names()).slice(5)).toEqual(["sell"]);
   });
 
   test("the production build makes its sounds in a worker of its own, and ships no recordings", async ({

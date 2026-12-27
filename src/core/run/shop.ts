@@ -26,14 +26,15 @@ import { type SetProgress, setEffects, setProgress } from "./sets";
  *   between legs, so a leg never ends with less gold than it started with.
  * - **Offers** are rolled by rarity: each pick draws a rarity by its weight among the rarities that
  *   still have an upgrade to offer, then one of its upgrades, each as likely as the others but for
- *   the owned ones and those that go with a set, below, without putting back, until the counter holds `offers` or nothing is left
- *   to roll. So a rarity's odds are its weight's share whatever the content holds
+ *   those that go with a set, below, without putting back, until the counter holds `offers` or nothing is
+ *   left to roll. So a rarity's odds are its weight's share whatever the content holds
  *   (`rarityChances`). What can be offered (`offerPool`): every upgrade that was unlocked when the
- *   run started (`RunState.unlocked`), isn't a staple and isn't owned at its highest level, and no
- *   offer is on the counter twice.
- * - **Levels.** An upgrade the player owns that has a level left is an offer to raise it, and is
- *   `ownedWeight` times as likely as another of its rarity. Buying it raises it to the next level
- *   in the slot it has, so it is for sale with every slot taken too.
+ *   run started (`RunState.unlocked`), isn't a staple and isn't owned, and no offer is on the counter
+ *   twice.
+ * - **Levels.** An upgrade the player owns that has a level left is raised in the dart case, in any visit
+ *   and as often as they can pay for it, to the next level in the slot it has. A counter from before this
+ *   rule may still offer the next level of an owned upgrade: it can be bought there, and raising it in the
+ *   case takes it off the counter, so nothing is offered that is owned at its highest level.
  * - **Sets.** An upgrade that goes with a set the player has begun, and can still add to, is `setWeight`
  *   times as likely (`goesWithSets`).
  * - **Prices.** An offer costs its rarity's price, and each level above the first `levelStep` of
@@ -67,15 +68,17 @@ export type ShopItem =
 
 export type ShopAction =
   | { readonly type: "buy"; readonly item: ShopItem }
+  /** By its ID and not by its slot, so it is never another one that has moved into the slot since. */
+  | { readonly type: "raise"; readonly id: string }
   | { readonly type: "sell"; readonly slot: number }
   | { readonly type: "reroll" };
 
 /**
  * Why the shop said no:
  * - `closed`: the shop isn't open.
- * - `unknown`: no such offer, staple or slot.
+ * - `unknown`: no such offer, staple or slot, or an upgrade to raise that isn't owned.
  * - `sold`: that offer was already bought.
- * - `owned`: the player already has that upgrade at its highest level, and it isn't a staple.
+ * - `owned`: the player already has that upgrade at its highest level. A staple has only one.
  * - `slots`: every slot is taken.
  * - `gold`: the player can't pay the price.
  * - `rerolls`: the visit has rerolled `MAX_REROLLS` times, as often as a save can hold.
@@ -106,6 +109,11 @@ export type Offerable = Owned & Pick<RunState, "unlocked" | "gear">;
 export function ownedLevel(run: Owned, id: string): number {
   if (!run.upgrades.includes(id)) return 0;
   return Object.hasOwn(run.levels, id) ? (run.levels[id] ?? 1) : 1;
+}
+
+/** The highest level the upgrade `id` can have. A staple's copies stack instead, so it has only the first. */
+function topLevel(id: string, content: ContentRegistry, table: ShopTable): number {
+  return isStaple(table, id) ? 1 : maxLevel(content.get(id));
 }
 
 /**
@@ -154,7 +162,7 @@ export function rarityChances(
 
 /**
  * The upgrades that can be on the counter for a run that owns `run`'s, in the content's order: those
- * that were unlocked when it started, but the staples, those owned at their highest level, those of a
+ * that were unlocked when it started, but the staples, those it owns (they are raised in the case), those of a
  * rarity that is never rolled, and those that need more darts than its style throws. Everything that is
  * rolled comes from here, so what else narrows the pool is one more condition in this one place.
  */
@@ -169,7 +177,7 @@ export function offerPool(
       (d) =>
         !isStaple(table, d.id) &&
         run.unlocked.includes(d.id) &&
-        ownedLevel(run, d.id) < maxLevel(d) &&
+        !run.upgrades.includes(d.id) &&
         table.weights[d.rarity] > 0 &&
         run.gear.darts >= (table.leastDarts?.[d.id] ?? 0),
     );
@@ -195,8 +203,7 @@ export function goesWithSets(
  * Rolls a counter for `run`'s shop: up to `table.offers` upgrades from those that can be offered
  * (`offerPool`), from the stream of roll number `roll`. Each pick draws a rarity by
  * `rarityChances`, then one of that rarity's upgrades left, in the content's order, each as likely
- * as the others, an owned one `ownedWeight` times as likely, and one that goes with a set the player has
- * begun (`goesWithSets`) `setWeight` times.
+ * as the others, and one that goes with a set the player has begun (`goesWithSets`) `setWeight` times.
  */
 export function rollOffers(
   run: Pick<RunState, "seed" | "leg"> & Offerable,
@@ -208,8 +215,7 @@ export function rollOffers(
   const rng = createRng(shopSeed(run, roll));
   const offers: string[] = [];
   const goes = goesWithSets(run, content);
-  const weightOf = (d: ContentDef): number =>
-    run.upgrades.includes(d.id) ? table.ownedWeight : goes(d) ? table.setWeight : 1;
+  const weightOf = (d: ContentDef): number => (goes(d) ? table.setWeight : 1);
   while (offers.length < table.offers && pool.length > 0) {
     const chances = Object.entries(rarityChances(pool, table)) as [Rarity, number][];
     let at = rng.next();
@@ -274,6 +280,21 @@ export function shopAct(
         upgrades: level === 1 ? [...run.upgrades, id] : run.upgrades,
         levels: level === 1 ? run.levels : { ...run.levels, [id]: level },
         shop: { ...shop, offers },
+      });
+    }
+    case "raise": {
+      const { id } = action;
+      if (!run.upgrades.includes(id)) return refuse("unknown");
+      const level = ownedLevel(run, id) + 1;
+      if (level > topLevel(id, content, table)) return refuse("owned");
+      const price = priceOf(id, content, table, level);
+      if (run.gold < price) return refuse("gold");
+      return accept({
+        ...run,
+        gold: run.gold - price,
+        levels: { ...run.levels, [id]: level },
+        // Only a counter from before upgrades were raised in the case has it too.
+        shop: { ...shop, offers: shop.offers.map((o) => (o === id ? null : o)) },
       });
     }
     case "sell": {
@@ -423,8 +444,7 @@ export function assertShopContent(run: RunState, content: ContentRegistry, table
     if (!isStaple(table, id) && run.upgrades.indexOf(id) !== i) {
       throw new RangeError(`the run owns ${id} twice`);
     }
-    // A staple's copies stack instead, so it has no levels to raise.
-    const top = isStaple(table, id) ? 1 : maxLevel(content.get(id));
+    const top = topLevel(id, content, table);
     const level = ownedLevel(run, id);
     if (level > top) throw new RangeError(`the run has ${id} at level ${level} of ${top}`);
   });
@@ -463,6 +483,22 @@ export interface ShopOfferView extends ShopUpgradeView {
   readonly blocked: ShopBlock;
 }
 
+/** What the next level of an owned upgrade costs, and what it does there. */
+export interface ShopRaiseView {
+  readonly level: number;
+  readonly description: string;
+  readonly price: number;
+  readonly blocked: "gold" | null;
+}
+
+/** An upgrade in the dart case. */
+export interface ShopOwnedView extends ShopUpgradeView {
+  /** What selling it gives back. */
+  readonly refund: number;
+  /** The level it can be raised to, or null at its highest. */
+  readonly raise: ShopRaiseView | null;
+}
+
 /** The shop as the HUD and the test hook read it. */
 export interface ShopView {
   readonly gold: number;
@@ -470,8 +506,8 @@ export interface ShopView {
   /** The counter, in order. A bought offer is null. */
   readonly offers: readonly (ShopOfferView | null)[];
   readonly staples: readonly ShopOfferView[];
-  /** The player's upgrades, by slot, with what selling each gives back. */
-  readonly owned: readonly (ShopUpgradeView & { readonly refund: number })[];
+  /** The player's upgrades, by slot. */
+  readonly owned: readonly ShopOwnedView[];
   /** Every set trait, with how far the player's upgrades have come to its bonuses. */
   readonly sets: readonly SetProgress[];
   readonly reroll: { readonly cost: number; readonly blocked: "gold" | "rerolls" | null };
@@ -510,6 +546,12 @@ export function shopView(
       blocked: full && level === 1 ? "slots" : run.gold < price ? "gold" : null,
     };
   };
+  const raise = (id: string, level: number): ShopRaiseView | null => {
+    if (level > topLevel(id, content, table)) return null;
+    const { description } = levelOf(content.get(id), level);
+    const price = priceOf(id, content, table, level);
+    return { level, description, price, blocked: run.gold < price ? "gold" : null };
+  };
   const cost = rerollCost(table, shop.rerolls);
   return {
     gold: run.gold,
@@ -518,7 +560,8 @@ export function shopView(
     staples: table.staples.map((s) => offer(s.id)),
     owned: run.upgrades.map((id) => {
       const level = ownedLevel(run, id);
-      return { ...upgrade(id, level), refund: refundOf(id, content, table, level) };
+      const refund = refundOf(id, content, table, level);
+      return { ...upgrade(id, level), refund, raise: raise(id, level + 1) };
     }),
     sets: setProgress(run.upgrades, content, run.gear.slots),
     reroll: {

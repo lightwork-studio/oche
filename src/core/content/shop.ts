@@ -23,12 +23,6 @@ export interface ShopTable {
    */
   readonly weights: Readonly<Record<Rarity, number>>;
   /**
-   * How many times as likely as another of its rarity an upgrade the player owns is to be picked,
-   * while it has a level left to buy. A whole number from 1. With a large pool, an upgrade the player
-   * could raise would hardly ever come back without it.
-   */
-  readonly ownedWeight: number;
-  /**
    * How many times as likely as another of its rarity an upgrade is to be picked that goes with a set the
    * player has begun (`goesWithSets` in `run/shop.ts`). A whole number from 1. Without it, every upgrade that
    * is added to the game would make a set harder to complete.
@@ -72,16 +66,14 @@ export interface ShopTable {
  *
  * A run has four slots with most styles. A half set takes two of them and a full set all four, so the
  * player chooses between one full set, two half sets, and the best upgrades whatever their traits. A level takes no slot,
- * which is why it costs more than the level before. `ownedWeight` brings the next level of an upgrade held
- * to the counter ten times as often as another upgrade of its rarity, so gold keeps something to buy once
- * the case is full. `setWeight` brings what goes with a set the player has begun four times as often. Both go
- * by the size of the pool: with 42 upgrades five times and no lean did the same. An upgrade added to the game
- * makes neither levels nor sets rarer as long as they grow with it.
+ * which is why it costs more than the level before. Levels are raised in the dart case at any visit, so gold
+ * keeps something to buy once the case is full, whatever the counter has. `setWeight` brings what goes with a
+ * set the player has begun four times as often. It goes by the size of the pool: with 42 upgrades no lean did
+ * the same. An upgrade added to the game makes sets no rarer as long as it grows with it.
  */
 export const SHOP: ShopTable = deepFreeze({
   offers: 3,
   weights: { common: 50, uncommon: 30, rare: 15, legendary: 5 },
-  ownedWeight: 10,
   setWeight: 4,
   prices: { common: 20, uncommon: 35, rare: 55, legendary: 120 },
   levelStep: 0.5,
@@ -100,7 +92,6 @@ export const SHOP_LIMITS = Object.freeze({
   offers: 16,
   slots: 64,
   gold: 1_000_000,
-  ownedWeight: 100,
   setWeight: 100,
   levelStep: 10,
 });
@@ -130,7 +121,6 @@ export function assertShopTable(table: ShopTable, content: ContentRegistry): voi
   if (!RARITIES.some((r) => table.weights[r] > 0)) {
     problems.push("weights: at least one rarity must have a weight above 0");
   }
-  check(table.ownedWeight, "ownedWeight", 1, SHOP_LIMITS.ownedWeight, true);
   check(table.setWeight, "setWeight", 1, SHOP_LIMITS.setWeight, true);
   check(table.levelStep, "levelStep", 0, SHOP_LIMITS.levelStep);
   check(table.reroll.base, "reroll.base", 0, SHOP_LIMITS.gold, true);

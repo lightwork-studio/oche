@@ -301,6 +301,8 @@ describe("the shop's answers", () => {
 
   it("sounds like what was done, or a dull no", () => {
     expect(shopCue(buy, done)).toEqual({ name: "buy" });
+    // A level sounds like anything else that is paid for.
+    expect(shopCue({ type: "raise", id: "pint-money" }, done)).toEqual({ name: "buy" });
     expect(shopCue({ type: "sell" } as unknown as ShopAction, done)).toEqual({ name: "sell" });
     expect(shopCue({ type: "reroll" }, done)).toEqual({ name: "reroll" });
     for (const reason of ["gold", "slots", "rerolls"]) {

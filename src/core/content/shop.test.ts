@@ -15,7 +15,6 @@ describe("the shop's table", () => {
     const bad: ShopTable = {
       offers: 1.5,
       weights: { common: -1, uncommon: 0, rare: Number.NaN, legendary: 0 },
-      ownedWeight: 0.5,
       setWeight: 0,
       prices: { common: 20.5, uncommon: -5, rare: 55, legendary: 90 },
       levelStep: -0.5,
@@ -38,7 +37,6 @@ describe("the shop's table", () => {
       "weights.common must be from 0",
       "weights.rare must be a finite number",
       "at least one rarity must have a weight above 0",
-      "ownedWeight must be from 1",
       "setWeight must be from 1",
       "prices.common must be a whole number",
       "prices.uncommon must be from 0",

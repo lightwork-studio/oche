@@ -88,6 +88,18 @@ describe("moving the focus between controls", () => {
     expect(walk(scrolled(0), 5, "right", "right", "right")).toEqual([6, 7, 8]);
   });
 
+  it("goes down through all of a list, whatever stands nearer under it", () => {
+    // The next row is out of sight and to the side, so the button under the list is nearer.
+    const list = box(0, 0, 220, 100);
+    const both = [
+      { ...box(0, 60, 40, 30), list },
+      { ...box(180, 110, 40, 30), list },
+      box(0, 118, 100, 30),
+    ];
+    expect(walk(both, 0, "down", "down")).toEqual([1, 2]);
+    expect(walk(both, 1, "up")).toEqual([0]);
+  });
+
   it("goes from a control in a list to one beside the list", () => {
     const list = box(0, 0, 100, 100);
     const both = [

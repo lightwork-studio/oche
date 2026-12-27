@@ -1,4 +1,5 @@
 import type { ContentRegistry } from "../core/content/registry";
+import { maxLevel } from "../core/content/schema";
 import type { ShopTable } from "../core/content/shop";
 import type { Rng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
@@ -82,20 +83,30 @@ export function goShopping(
     for (const o of offers) rate(o.id);
     for (const s of table.staples) rate(s.id);
     const worth = (id: string): number => rate(id) * (levelFor(id) > 1 ? LEVEL_SHARE : 1);
-    const items = [
-      ...offers.map((o) => ({ id: o.id, item: { offer: o.offer } as const })),
-      ...table.staples.map((s) => ({ id: s.id, item: { staple: s.id } as const })),
-    ].sort((a, b) => worth(b.id) - worth(a.id) || (a.id < b.id ? -1 : 1));
+    // A counter from an old save can have the next level of something held, which the case has anyway.
+    const raises = run.upgrades.filter(
+      (id) => !isStaple(id) && levelFor(id) <= maxLevel(content.get(id)),
+    );
+    const items: { readonly id: string; readonly action: ShopAction }[] = [
+      ...offers
+        .filter((o) => levelFor(o.id) === 1)
+        .map((o) => ({ id: o.id, action: { type: "buy", item: { offer: o.offer } } as const })),
+      ...table.staples.map((s) => ({
+        id: s.id,
+        action: { type: "buy", item: { staple: s.id } } as const,
+      })),
+      ...raises.map((id) => ({ id, action: { type: "raise", id } as const })),
+    ];
+    items.sort((a, b) => worth(b.id) - worth(a.id) || (a.id < b.id ? -1 : 1));
     const buyBest = (from: typeof items): boolean => {
       const pick = from.find((i) => worth(i.id) >= policy.minValue && affords(i.id));
       if (pick === undefined) return false;
-      const list = levelFor(pick.id) > 1 ? raised : bought;
-      if (!apply({ type: "buy", item: pick.item })) return false;
-      list.push(pick.id);
+      if (!apply(pick.action)) return false;
+      (pick.action.type === "raise" ? raised : bought).push(pick.id);
       return true;
     };
 
-    // 1. A slot free: buy the best-rated thing it can afford.
+    // 1. A slot free: buy or raise the best-rated thing it can afford.
     if (run.upgrades.length < run.gear.slots) {
       if (buyBest(items)) continue;
     } else if (policy.sells && run.upgrades.length > 0) {
@@ -123,7 +134,10 @@ export function goShopping(
       }
     }
     // Nothing to swap: a level needs no slot.
-    if (run.upgrades.length >= run.gear.slots && buyBest(items.filter((i) => levelFor(i.id) > 1))) {
+    if (
+      run.upgrades.length >= run.gear.slots &&
+      buyBest(items.filter((i) => i.action.type === "raise"))
+    ) {
       continue;
     }
     // 3. Nothing on the counter to come back for: reroll, if it keeps enough gold.
@@ -132,7 +146,8 @@ export function goShopping(
     const good = offers.some(
       ({ id }) =>
         worth(id) >= policy.rerollBelow &&
-        (!full || levelFor(id) > 1 || (policy.sells && rate(id) - worstHeld >= policy.sellMargin)),
+        levelFor(id) === 1 &&
+        (!full || (policy.sells && rate(id) - worstHeld >= policy.sellMargin)),
     );
     const cost = rerollCost(table, shop.rerolls);
     const spare = cost <= run.gold * policy.rerollShare;
