@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { SETTINGS_VERSION } from "../src/platform/settings";
-import { holdScript, openCareer } from "./career-script";
+import { holdScript, lookAt, openCareer } from "./career-script";
 import { drawNothing } from "./gpu-work";
 import { advance, expect, pickStyle, readState, test, waitForReady } from "./support";
 
@@ -44,6 +44,7 @@ const tries = (page: Page) =>
 async function goesOnFrom(page: Page, played: Awaited<ReturnType<typeof unsavedAtTitle>>) {
   await advance(page, 20);
   await expect(page.getByTestId("career-create")).toBeVisible();
+  await lookAt(page, "career-create");
   await page.keyboard.press("Escape");
   await advance(page, 400);
   await page.getByTestId("continue-run").click();
