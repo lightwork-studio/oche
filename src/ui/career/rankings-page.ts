@@ -2,11 +2,12 @@ import type { RankingName } from "../../core/career/ranking/types";
 import type { PersonId } from "../../core/career/world/types";
 import { button, el, text } from "../menu-parts";
 import { countryName } from "./countries";
-import { LISTS } from "./cuts";
+import { listsOf } from "./cuts";
 import { createLongList } from "./long-list";
 import type { Hands, PageMaker } from "./page";
 import { box, createTabs, face, figures, label, line } from "./parts";
 import { type PickView, pickOf, rankingOf } from "./rankings-model";
+import { calledIn } from "./source";
 import { lookIn } from "./source-look";
 
 /** The rankings: a list on the slate with a tab for each, and beside it whoever the cursor is on. */
@@ -14,7 +15,8 @@ export const rankingsPage: PageMaker<"rankings"> = (hands, page) => {
   const element = el("div", "career-split career-rankings", "career-rankings");
   let list: RankingName = page.list ?? "world";
   let picked: PersonId | null = page.person ?? hands.source().career.world.playerId;
-  const tabs = createTabs("Rankings", "career-list", LISTS, (id) => {
+  const lists = () => listsOf(calledIn(hands.source()));
+  const tabs = createTabs("Rankings", "career-list", lists(), (id) => {
     list = id;
     draw();
   });
@@ -40,6 +42,7 @@ export const rankingsPage: PageMaker<"rankings"> = (hands, page) => {
   const draw = (): void => {
     const view = rankingOf(hands.source(), list);
     you = view.you;
+    tabs.call(lists());
     tabs.show(list);
     about.textContent = view.about;
     me.hidden = you < 0;

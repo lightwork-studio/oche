@@ -12,11 +12,22 @@
   gap: calc(6 * var(--u));
 }
 
-/* As wide as the longer name asks for. */
+/*
+ * As wide as the longer name asks for, or as the event does. What is longer than there is room for, which only a
+ * name of the player's own can be, is written smaller: `--event` and `--name` say how wide it is in its own size.
+ */
 .career-board-foot {
   position: relative;
-  min-width: calc(230 * var(--u));
   max-width: calc(360 * var(--u));
+}
+
+.career-board-score {
+  box-sizing: border-box;
+  min-width: clamp(
+    calc(230 * var(--u)),
+    calc(20 * var(--u) + 1.12 * var(--event, 0) * var(--kit-text-2xs)),
+    calc(360 * var(--u))
+  );
 }
 
 .career-board-score,
@@ -37,6 +48,10 @@
   letter-spacing: 0.03em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.career-board-event {
+  font-size: min(var(--kit-text-2xs), calc(340 * var(--u) / (1.12 * max(1, var(--event, 1)))));
 }
 
 /* The final of the longest event has more to say than fits a line. */
@@ -98,9 +113,15 @@
 }
 
 .career-board-name {
+  --room: calc(218 * var(--u) - 1.5em);
   overflow: hidden;
+  font-size: min(1em, calc(var(--room) / (1.12 * max(1, var(--name, 1)))));
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.career-board[data-sets="true"] .career-board-name {
+  --room: calc(258 * var(--u) - 4em);
 }
 
 .career-board-row[data-active="true"][data-you="true"] .career-board-name {

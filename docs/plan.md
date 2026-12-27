@@ -489,6 +489,80 @@ the other window has written instead of writing over it, until it is told which 
 at the board looks as well whenever the player comes back to it, so that nobody throws at one that is over
 elsewhere. The file takes about 0.2 MB after ten seasons.
 
+**The names of the player's own.** The game's people and events are invented, and the player can call each of
+them something else. Those names are kept in a file of their own beside the career's (`career-names`,
+`src/ui/career/name-book.ts`), and `src/core/career/names/show.ts` lays them over what the screens, the
+messages and the board are told, never over what a career is made of. So the world, the results and the save
+are the same with and without them, to the last letter, and whoever takes the file away has the invented
+names back. These choices go with it:
+
+- **What has a name.** Everybody but the player, who has made up their own, and every event and series. An
+  event of a series goes by its series' name and its number until it has a name of its own, and a qualifier by
+  that of what it leads to. The tour itself, its card, the rankings by prize money, the rounds and the
+  sponsors keep theirs.
+- **Who is meant.** An event has the same key in every career. A person is made from the career's seed, so an
+  ID is somebody else in another one. A person's name therefore also says which world it is for (a checksum of
+  the seed) and what the game calls them, and counts only where all three fit. IDs are never used twice, so a
+  name stays with its person when they stop, and in old results.
+- **Another career's names.** Its events are taken as they are. For its people the page says that they are
+  others here, and hands their names out if the player wants that: within each country, the best to the best
+  by the World Ranking of the day. People without a name of the player's come first. Among them a man's name
+  goes to a man's face and a woman's to a woman's, by what the game called whoever had it, or else by the new
+  first name. No first name in the game is both. One that says neither goes to who is left after that, and
+  only then does a name go to the other kind. A name the player has given gives way when nobody without one is
+  left in that country, and the page says how many do. What a country has nobody for is left over and counted.
+  Whose name it was is kept with it (`from`), so the same names handed out again find the same people,
+  wherever the ranking has taken them since, and find their own people again when they come home. The names of
+  the last three careers are kept, and offered in the next one the same way, to those who have none yet: one
+  career's at a time, the last one's first. When a fourth would go, the question that ends a career says so.
+  So a career that ends, or makes room for another, leaves the names alone. One that was handed out and is put
+  back isn't offered again. All original names back leaves the other career's names waiting, since the file it
+  offers to save first only has this career's. A second answer deletes them, too, and says how many go and
+  that the file doesn't have them.
+- **Taking names in.** The page first says in numbers what a file would do. Where both have a name the
+  file's counts, and all others stay. Before any are lost it asks, and offers to save them as a file. The
+  game isn't told whether the player has gone through with that, so it says to look for the file. If another
+  window has changed the names while a question was open, it is asked again.
+- **Which name counts.** The names' own file says when each was last changed, and the later one counts. One that
+  was put back stays in it as that, with its time, or an older name for it would come back. So there is one
+  entry for each event and person, however often they are renamed. The time is the clock's in seconds, but always
+  at least one more than any this window knows, so a clock that is wrong can't make the last change an old one.
+  No clock is believed beyond the year 2106. That is less than half of what a time in the file may be, so that
+  limit isn't reached.
+- **Two windows and the file.** Whatever can be read of the file, or of its backup if it is damaged, is joined
+  with what the window has: name by name, the later one. Where both are from the same second it goes by the
+  alphabet. That needs nothing but the two (`joined` in `names.ts`), so it is the same whoever looks first. A
+  window writes only if the file says something else than that, or is damaged. So the windows have the same names
+  once each has looked, which one does whenever its names page or its career is opened and with every change. If
+  a name that was changed here gives way to one this window didn't know of, the page says so.
+- **How many careers.** The four that last got a name are kept, or that the player last came back to, which
+  counts once each time. The ones before drop out, and stay out. Those where every name was put back take no
+  place from these four, and the last four of them are kept beside them. A window that had names of a career that
+  has dropped out says whose are gone, also if it is the one being played there: that takes four others in other
+  windows. If a career has dropped out of one window while another one still goes on with it, only the names of
+  that other window are left for it, even where this one had later ones.
+- **When the file can't be read or written.** The game has one list of names for as long as it is open. What
+  couldn't be saved stays in it and is tried again whenever the names' page or the career is opened, and with
+  the next change. If the file turns out to be damaged or a newer game's, a change stops and the page says so
+  first. A damaged one is copied, and gets the names this window and the backup still know. What only another
+  window has comes back when that one looks. With the longest names for every event and for some 650 people in
+  each of the four careers the file has 1 MB, which is the most the desktop game stores in one. What is beyond
+  that can't be saved, and the page says so.
+- **Questions about names** take no answer for the first 300 ms, those the player has asked for, too: in some
+  windows an answer lies right under what was pressed for it, and some names would be gone for good. The time
+  begins anew when the window has the focus again, since the system's window for a file can cover the question.
+- **The file to hand on** (`src/core/career/names/file.ts`) is plain JSON that can be read and written by hand,
+  with a version. It comes from anybody, so it may have 1 MB, 1,000 events, 8 careers and 2,000 people in
+  each, and all of it is checked before any of it is used. One thing wrong refuses the whole file and says
+  where, with no more than a line of the file's own words: a field the game doesn't know, something that is in it twice, or a name that can't be one. A newer
+  game's file is told from a damaged one. Nothing goes over a network.
+- **What a name may be.** 16 letters for a first name, 18 for a last name, 24 for a nickname and 32 for an
+  event, which fit in every size of the writing and every window, if need be over two lines or smaller. It has
+  a letter in it, doesn't begin with a mark that belongs on one, and has nothing in it that can't be seen. A wide
+  space counts as a plain one. Names are only ever shown as text. Writing from right to left
+  is refused, since the scoreboards and tables only go the other way. Letters that the game's fonts don't have
+  come from the computer's own, and the page says so.
+
 **The career's script.** The career's code and its people are a script of their own (`src/game.ts`), so
 whoever plays a run doesn't wait for them. The title loads it once it stands and has said, from the save
 alone, where the career is. A press that comes sooner waits for it (`src/ui/career/way-in.ts`), and if it

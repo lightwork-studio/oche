@@ -2,11 +2,11 @@ import { DIFFICULTY_TEXTS } from "../../core/career/options";
 import type { EventId, EventPlan } from "../../core/career/tour/types";
 import type { PersonId, Style } from "../../core/career/world/types";
 import { countryName } from "./countries";
-import { LISTS, listName } from "./cuts";
-import { average, fullName, money, ordinal, percent, plural } from "./format";
+import { listName, listsOf } from "./cuts";
+import { average, fullName, money, ordinal, percent, plural, sentence } from "./format";
 import { averageText, seasonAverage } from "./office-model";
 import { formText } from "./rankings-model";
-import { type CareerSource, personIn, placeIn, planIn, rankingIn } from "./source";
+import { type CareerSource, calledIn, personIn, placeIn, planIn, rankingIn } from "./source";
 
 /** Anybody's page: who they are, where they stand and what they have done. */
 export interface PlayerView {
@@ -64,9 +64,10 @@ const STYLES: Readonly<Record<Style, string>> = {
 export function playerOf(source: CareerSource, id: PersonId): PlayerView {
   const person = personIn(source, id);
   const you = source.career.world.playerId === id;
-  const places = LISTS.flatMap(({ id: list }) => {
+  const called = calledIn(source);
+  const places = listsOf(called).flatMap(({ id: list }) => {
     const place = rankingIn(source, list).find((l) => l.person === id)?.place;
-    return place === undefined ? [] : [{ list: listName(list), place: ordinal(place) }];
+    return place === undefined ? [] : [{ list: listName(list, called), place: ordinal(place) }];
   });
   const titles = [...source.career.world.titles]
     .reverse()
@@ -164,10 +165,6 @@ function nerveText(nerve: number): string {
 export function seasonName(season: number): string {
   if (season >= 1) return `season ${season}`;
   return season === 0 ? "the season before" : `${1 - season} seasons before`;
-}
-
-export function sentence(text: string): string {
-  return text.slice(0, 1).toUpperCase() + text.slice(1);
 }
 
 /** The player's own history. */

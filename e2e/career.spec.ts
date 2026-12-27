@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
+import { INVENTED } from "../src/core/career/names/show";
 import { TEXT_SIZES } from "../src/platform/settings";
-import { eventName } from "../src/ui/career/cuts";
 import { lookAt, openCareer } from "./career-script";
 import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
 import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
@@ -30,6 +30,7 @@ const SCREENS = [
   "career-training",
   "career-money",
   "career-owing",
+  "career-names",
 ] as const;
 
 /** Sets the size of the writing as the setting does. */
@@ -991,7 +992,7 @@ test("the calendar says what can be entered and why not, and enters it", async (
   await page.getByTestId("career-enter").click();
   await expect(row).toContainText("Entered");
   await list
-    .getByText(new RegExp(`^${eventName("challenge")}`))
+    .getByText(new RegExp(`^${INVENTED.series("challenge")}`))
     .last()
     .click();
   await expect(page.getByTestId("career-event-text")).toContainText("without a Circuit Card");

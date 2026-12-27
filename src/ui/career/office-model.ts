@@ -1,4 +1,5 @@
 import type { SlotPreview } from "../../core/career/api";
+import type { Called } from "../../core/career/names/show";
 import { ATTRIBUTE_TEXTS, ATTRIBUTES } from "../../core/career/player/attributes";
 import { daysOf, groupOf, weekIndex } from "../../core/career/tour/calendar";
 import type { EventId, EventPlan } from "../../core/career/tour/types";
@@ -16,7 +17,7 @@ import { DRILLS } from "../../core/career/types";
 import { FRESHNESS } from "../../core/career/week/training";
 import type { Person } from "../../core/career/world/types";
 import { countryName } from "./countries";
-import { eventName, listName } from "./cuts";
+import { listName, pubLeague, theLeague } from "./cuts";
 import {
   average,
   dates,
@@ -29,15 +30,18 @@ import {
   ordinal,
   percent,
   plural,
+  sentence,
   shortName,
   signed,
   signedMoney,
   weekDates,
+  withThe,
 } from "./format";
 import { type RaceView, raceOf } from "./race-model";
 import {
   type CareerSource,
   calendarIn,
+  calledIn,
   drawIn,
   isDoneWith,
   placeIn,
@@ -173,7 +177,8 @@ export function officeOf(source: CareerSource): OfficeView {
   };
 }
 
-export function tipOf({ career, api }: CareerSource): TipView | null {
+export function tipOf(source: CareerSource): TipView | null {
+  const { career, api } = source;
   const tip = api.openTip(career);
   if (tip === null) return null;
   const { plan, total } = tip.event;
@@ -189,16 +194,25 @@ export function tipOf({ career, api }: CareerSource): TipView | null {
     chance: tip.ready
       ? "You could win a match there."
       : "It will be hard: you'd lose your first match there more often than not.",
-    asks: tip.asks && back !== undefined ? `The pub league rests until ${dayDates(back)}` : null,
+    asks:
+      tip.asks && back !== undefined
+        ? `${pubLeague(calledIn(source))} rests until ${dayDates(back)}`
+        : null,
   };
 }
 
+/** What it means to turn the opens down in the league's break. */
+export function noOpensText(source: CareerSource): string {
+  return `Nobody asks again before ${theLeague(calledIn(source))} is back.`;
+}
+
 /** What the next open costs, in a break of the pub league with nothing to play and no money for one. */
-function tooDearOf({ career, api }: CareerSource): string | null {
+function tooDearOf(source: CareerSource): string | null {
+  const { career, api } = source;
   const rests = api.emptyBreak(career);
   if (rests === null || rests.tooDear === null) return null;
   const { plan, total } = rests.tooDear;
-  return `The pub league rests until ${dayDates(rests.back)}. The next open is the ${plan.name}, but it costs ${money(total)} with the trip. That is more than you have.`;
+  return `${pubLeague(calledIn(source))} rests until ${dayDates(rests.back)}. The next open is ${withThe(plan.name)}, but it costs ${money(total)} with the trip. That is more than you have.`;
 }
 
 /** The days an event is played on: "17 March", "16–17 March". */
@@ -222,13 +236,15 @@ function wayOf(source: CareerSource): WayView | null {
   const next = tour.calendar(season + 1).find(isSchool);
   const cost = next === undefined ? 0 : api.previewEvent(career, next.id).total;
   return {
-    steps: ["Pub", "Card School", "Circuit Card", "The tour"].map((name, i) => ({
-      name,
-      now: i === (there ? 1 : 0),
-    })),
+    steps: ["Pub", calledIn(source).school.replace(/^The /, ""), "Circuit Card", "The tour"].map(
+      (name, i) => ({
+        name,
+        now: i === (there ? 1 : 0),
+      }),
+    ),
     text: there
       ? "The first stage leads to the final one. There, both finalists of a day win a card, and the points over all its days give out the rest."
-      : `The School is in January and costs ${money(cost)}. The best two of the ${eventName("challenge")}, the tour without a card, don't need it.`,
+      : `${sentence(calledIn(source).theSchool)} is in January and costs ${money(cost)}. The best two of ${withThe(calledIn(source).series("challenge"))}, the tour without a card, don't need it.`,
   };
 }
 
@@ -417,16 +433,19 @@ function goOnOf(source: CareerSource, rows: readonly WeekRow[]): GoOn {
 
 /** How many weeks the office looks ahead for the next tournament. */
 const LOOK_AHEAD = 13;
-const skips = new WeakMap<Career, string | null>();
+/** What was found out, under the names of that moment. */
+const skips = new WeakMap<Career, { readonly called: Called; readonly says: string | null }>();
 
 /**
  * Where "Play on" would stop. What a player gets into depends on what the others do until then, so the
  * weeks are played to find out. Null when it is this week, which the way on leads to as well.
  */
-function skipOf({ career, api, tour }: CareerSource): string | null {
+function skipOf(source: CareerSource): string | null {
+  const { career, api, tour } = source;
+  const called = calledIn(source);
   if (api.waiting(career).kind !== "week") return null;
   const known = skips.get(career);
-  if (known !== undefined) return known;
+  if (known?.called === called) return known.says;
   const now = weekIndex(career.world.season, career.world.week);
   let next = career;
   let waiting = api.waiting(next);
@@ -440,7 +459,9 @@ function skipOf({ career, api, tour }: CareerSource): string | null {
     if (asked || waiting.kind !== "week" || api.openTip(next)?.asks !== true) continue;
     // Where the break had begun already, there was no money for one until now.
     open =
-      api.emptyBreak(before) === null ? "The pub league's break" : "The next open you can pay for";
+      api.emptyBreak(before) === null
+        ? `${pubLeague(called)}'s break`
+        : "The next open you can pay for";
   }
   const { season, week, due } = next.world;
   const weeks = weekIndex(season, week) - now;
@@ -456,7 +477,7 @@ function skipOf({ career, api, tour }: CareerSource): string | null {
       : what === null
         ? `Nothing in the next ${plural(LOOK_AHEAD, "week")}`
         : `${what}, in ${plural(weeks, "week")}`;
-  skips.set(career, says);
+  skips.set(career, { called, says });
   return says;
 }
 
@@ -575,7 +596,7 @@ export function stripOf(source: CareerSource): StripView {
     nickname: person.nickname,
     about: `${countryName(person.country)}, ${person.age}`,
     place: place === null ? "No place yet" : ordinal(place),
-    placeLabel: listName(hasCard ? "world" : "challenge"),
+    placeLabel: listName(hasCard ? "world" : "challenge", calledIn(source)),
     move: hasCard ? moveOf(before, after) : null,
     balance: money(career.money.debt > 0 ? career.money.debt : career.money.account),
     balanceLabel: career.money.debt > 0 ? "You owe" : "In the bank",

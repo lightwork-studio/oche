@@ -9,6 +9,8 @@
  */
 .career {
   pointer-events: auto;
+  /* A name of the player's own may be one long word. */
+  overflow-wrap: break-word;
   background:
     radial-gradient(90% 70% at 50% -10%, var(--kit-lamp), transparent 70%), var(--kit-grain),
     linear-gradient(180deg, var(--kit-wood-dark), var(--kit-panel-strong));
@@ -88,6 +90,15 @@
   margin: 0;
   font: 400 var(--kit-text-l) / 1.15 var(--kit-font-sign);
   letter-spacing: 0.01em;
+}
+
+/* What may be a name of the player's own, and as narrow as it has to be in any row or column. */
+.career-heading,
+.career-nickname,
+.career-match-event,
+.career-person-name,
+.career-figure dt {
+  overflow-wrap: anywhere;
 }
 
 .career-title {
@@ -248,6 +259,12 @@
 
 .career-stand {
   text-align: right;
+}
+
+.career-stand > .career-label {
+  max-width: 15em;
+  margin-left: auto;
+  overflow-wrap: anywhere;
 }
 
 .career-stand-value {
@@ -1515,7 +1532,11 @@ button.career-slot:hover {
 
 /* A long name goes on in the next line before it pushes the last column out. */
 .career-compare th:not(:first-child),
-.career-path td:nth-child(2) {
+:is(
+  .career-person-parts td:first-child,
+  .career-seasons td:nth-child(6),
+  .career-path td:nth-child(2)
+) {
   overflow-wrap: anywhere;
 }
 
@@ -2073,6 +2094,60 @@ button.career-slot:hover {
   color: var(--kit-alarm);
   font-size: var(--kit-text-s);
   text-align: right;
+}
+
+/* The names of the player's own. */
+.career-names-rows {
+  --cols: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+
+.career-names-rows[data-tab="events"] {
+  --cols: minmax(0, 1.3fr) minmax(0, 1.2fr);
+}
+
+/* An event is from nowhere. */
+.career-names-rows[data-tab="events"] :is(.career-list-head, .career-row) > :nth-child(2) {
+  display: none;
+}
+
+.career-names-rows .career-row > :nth-child(n + 2) {
+  color: var(--kit-ink-dim);
+}
+
+.career-names-search {
+  flex: 0 1 calc(220 * var(--u));
+}
+
+.career-names-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--kit-space-1) var(--kit-space-5);
+}
+
+.career-names-foot > :first-child {
+  flex: 1 1 auto;
+}
+
+.career-named-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-3);
+}
+
+.career-named-fields .career-field-name {
+  width: 5.6em;
+}
+
+.career-names-foot .career-link:disabled {
+  color: var(--kit-ink-dim);
+  text-decoration-line: none;
+  cursor: default;
+}
+
+.career-named-fields .career-input {
+  flex: 1 1 0;
 }
 
 .career-create-side {

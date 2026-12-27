@@ -1,7 +1,9 @@
 import type { Career } from "../../core/career/types";
 import { button, el, text } from "../menu-parts";
+import { withThe } from "./format";
 import {
   type MessageRow,
+  noOpensText,
   type OfficeView,
   officeOf,
   type TipView,
@@ -12,7 +14,7 @@ import {
 } from "./office-model";
 import type { Hands, PageMaker } from "./page";
 import { box, figures, heading, label, line, meter } from "./parts";
-import { type RaceRow, type RaceView, raceList } from "./race-model";
+import type { RaceRow, RaceView } from "./race-model";
 
 /** How many messages the office has room for. */
 const MESSAGES = 3;
@@ -123,7 +125,7 @@ function openTip(
     part.append(heading(asks));
     actions.append(
       button("career-link", "career-tip-no", "Not in this break", () =>
-        decide(TURNED_DOWN, (c) => api.turnDownOpens(c)),
+        decide(`Fine. ${noOpensText(hands.source())}`, (c) => api.turnDownOpens(c)),
       ),
     );
   }
@@ -137,10 +139,8 @@ function noOpen({ tooDear }: OfficeView): HTMLElement | string {
   return box("career-tip", line(tooDear, "career-tip-text", "career-too-dear"));
 }
 
-const TURNED_DOWN = "Fine. Nobody asks again before the league is back.";
-
 function entered({ name, price }: TipView): string {
-  return `You're in the ${name}. ${price} paid.`;
+  return `You're in ${withThe(name)}. ${price} paid.`;
 }
 
 /**
@@ -154,11 +154,11 @@ export function askOpen(hands: Hands, playOn: () => void): boolean {
   hands.ask({
     title: tip.asks,
     unasked: true,
-    text: `You aren't entered for anything before then. You could enter the ${tip.name}. ${tip.text} ${tip.chance}`,
+    text: `You aren't entered for anything before then. You could enter ${withThe(tip.name)}. ${tip.text} ${tip.chance}`,
     answers: [
       {
         id: "enter",
-        name: `Enter the ${tip.name}`,
+        name: `Enter ${withThe(tip.name)}`,
         also: tip.price,
         pick: () => hands.change((c) => api.enter(c, tip.event)),
       },
@@ -171,7 +171,7 @@ export function askOpen(hands: Hands, playOn: () => void): boolean {
       {
         id: "no",
         name: "Play on without one",
-        text: "Nobody asks again before the league is back.",
+        text: noOpensText(hands.source()),
         pick() {
           if (hands.change((c) => api.turnDownOpens(c))) playOn();
         },
@@ -287,7 +287,7 @@ function slate(hands: Hands, race: RaceView): HTMLElement {
   const { list: name } = race;
   if (name !== null) {
     foot.append(
-      button("career-link", "career-race-open", raceList(race), () =>
+      button("career-link", "career-race-open", race.listName, () =>
         hands.go({ kind: "rankings", list: name }),
       ),
     );

@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { calledWith, INVENTED } from "../../core/career/names/show";
 import type { RankingName } from "../../core/career/ranking/types";
 import { sampleSource } from "../../scenarios/career/sample";
 import { automaticOf, calendarOf, eventOf } from "./calendar-model";
 import { startingPlayer } from "./create-model";
-import { cutsOf, LISTS, listName } from "./cuts";
+import { cutsOf, listName, listsOf } from "./cuts";
 import { drawOf, feedersOf, nextOf, pathOf, startOf } from "./draw-model";
 import { matchPreviewOf } from "./match-model";
 import { messagesOf, officeOf, stripOf } from "./office-model";
 import { historyOf, playerOf } from "./player-model";
-import { raceList, raceOf } from "./race-model";
+import { raceOf } from "./race-model";
 import { pickOf, rankingOf } from "./rankings-model";
 import { eventResultOf, lastEvents, matchResultOf } from "./results-model";
 import { type CareerSource, calendarIn, drawsIn, planIn, rankingIn } from "./source";
@@ -83,7 +84,7 @@ describe("the office", () => {
     for (const list of ["floor", "continental"] as const) {
       const race = only(list);
       expect(race?.list).toBe(list);
-      expect(race?.about).toContain(`Places in the ${race === null ? "" : raceList(race)}. `);
+      expect(race?.about).toContain(`Places in the ${race?.listName}. `);
     }
   });
 });
@@ -228,7 +229,7 @@ describe("the rankings", () => {
     const others = ["Circuit Card", "School, final stage"];
     const seen = new Set<string>();
     for (const list of lists) {
-      for (const { name, text, events } of cutsOf(list, (id) => rankingIn(tour, id))) {
+      for (const { name, text, events } of cutsOf(list, (id) => rankingIn(tour, id), INVENTED)) {
         const own = events.map((kind) => names.find((n) => n.kind === kind)?.name);
         if (own.length === 0) expect(others).toContain(name);
         else expect(name.split(", ")).toEqual(own);
@@ -242,7 +243,9 @@ describe("the rankings", () => {
       }
     }
     expect(seen.size).toBeGreaterThan(6);
-    const text = cutsOf("world", (id) => rankingIn(tour, id)).find((c) => c.after === 16)?.text;
+    const text = cutsOf("world", (id) => rankingIn(tour, id), INVENTED).find(
+      (c) => c.after === 16,
+    )?.text;
     expect(text).toBe("The top 16 are in the Seaside Classic and the Double-In.");
   });
 
@@ -253,21 +256,39 @@ describe("the rankings", () => {
       const first = calendarIn(tour).find((p) => p.kind === kind)?.name ?? "";
       const name = first.replace(/ \d+$/, "");
       expect(name).toMatch(/^\w+ (Series|Tour)$/);
-      const list = LISTS.find(({ id }) => id === kind);
+      const list = listsOf(INVENTED).find(({ id }) => id === kind);
       expect(name.startsWith(`${list?.name} `)).toBe(true);
       expect(list?.about).toContain(`The ${name}`);
-      if (kind !== "continental") expect(listName(kind)).toBe(name);
+      if (kind !== "continental") expect(listName(kind, INVENTED)).toBe(name);
       expect(rows).toContain(name);
       if (kind === "challenge") {
         expect(stripOf(pub).placeLabel).toBe(name);
         expect(officeOf(pub).way?.text).toContain(`the ${name}, the tour without a card`);
       }
     }
-    expect(LISTS.find(({ id }) => id === "tour")?.about).toContain(
+    expect(listsOf(INVENTED).find(({ id }) => id === "tour")?.about).toContain(
       calendarIn(tour)
         .find((p) => p.kind === "continental")
         ?.name.replace(/ \d+$/, "") ?? "-",
     );
+  });
+
+  it("tell their tabs apart, however alike the series are called", () => {
+    const tabs = (continental: string, challenge: string, next: string) => {
+      const events = new Map(Object.entries({ continental, challenge, next }));
+      const lists = listsOf(calledWith({ events, careers: [] }));
+      const names = lists.map(({ name }) => name);
+      expect(new Set(names.map((name) => name.toLowerCase())).size).toBe(lists.length);
+      return names.slice(3);
+    };
+    expect(tabs("Early Tour", "Other Series", "Third Series")).toEqual(["Early", "Other", "Third"]);
+    expect(tabs("Very Early Tour", "The Very Other", "Very Early Days")).toEqual([
+      "Very Early Tour",
+      "Very Other",
+      "Very Early Days",
+    ]);
+    expect(tabs("Very", "Very Same", "very same")).toEqual(["Very", "No card", "Up to 24"]);
+    expect(tabs("World Series", "World", "Tours")).toEqual(["World Series", "No card", "Tours"]);
   });
 
   it("say what drops out, and how far it is to a line", () => {

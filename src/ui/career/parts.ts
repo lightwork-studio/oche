@@ -90,6 +90,8 @@ export function table(
 export interface Tabs<T extends string> {
   readonly element: HTMLElement;
   show(id: T): void;
+  /** Writes other names on them. */
+  call(tabs: readonly { readonly id: T; readonly name: string }[]): void;
   /** Opens the tab beside the one that is open, and says whether the press was for that. */
   turn(press: MenuPress): boolean;
 }
@@ -120,6 +122,9 @@ export function createTabs<T extends string>(
     show(id) {
       open = id;
       for (const { id: other, b } of buttons) b.setAttribute("aria-selected", String(other === id));
+    },
+    call(named) {
+      for (const { id, b } of buttons) text(b, named.find((t) => t.id === id)?.name ?? "");
     },
     turn(press) {
       const by = press === "pageLeft" ? -1 : press === "pageRight" ? 1 : 0;

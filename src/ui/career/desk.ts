@@ -19,6 +19,9 @@ import { isSameCareer, type Kept, leftBehind, type Trouble } from "./keeper";
 import { matchPage } from "./match-page";
 import { messagesPage } from "./messages-page";
 import { moneyPage } from "./money-page";
+import { type NameBook, nameBook } from "./name-book";
+import { staying } from "./names-model";
+import { namesPage } from "./names-page";
 import { stripOf } from "./office-model";
 import { askOpen, officePage } from "./office-page";
 import type { Hands, Page, PageView, Question } from "./page";
@@ -67,6 +70,8 @@ export interface Opening {
 
 export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
   readonly settings: SettingsStore;
+  /** The player's names for people and events. Left out, they last as long as the desk. */
+  readonly names?: NameBook;
   /** The career to go on with, or null to make a player first. */
   readonly career: Career | null;
   /** The seed of a new career. */
@@ -116,7 +121,7 @@ const CONTROLS = 'button, input, select, [tabindex="0"]';
 const PAGE_SCROLL = 0.4;
 
 export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
-  const { api, tour, settings } = options;
+  const { api, tour, settings, names = nameBook(null) } = options;
   let career = options.career;
   let trouble = options.trouble ?? null;
   let seed = options.seed;
@@ -153,7 +158,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
 
   const source = (): CareerSource => {
     if (career === null) throw new Error("there is no career yet");
-    return { career, api, tour };
+    return names.over({ career, api, tour });
   };
   const make = (page: Page): PageView => {
     switch (page.kind) {
@@ -181,6 +186,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
         return trainingPage(hands, page);
       case "money":
         return moneyPage(hands, page);
+      case "names":
+        return namesPage(hands, page);
     }
   };
   /** How long what came up to be read has been on show, or `UNSEEN`. */
@@ -379,6 +386,17 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     change,
     go,
     back,
+    names,
+    rename(to) {
+      const { called } = names;
+      const wrong = names.change(to);
+      if (names.called !== called) {
+        // Every page says somebody's name, so each is drawn anew as it is shown again.
+        for (const at of trail) at.step = -1;
+        showPage(false);
+      }
+      return wrong;
+    },
     board: options.onMatch !== undefined,
     goOn() {
       if (career === null) return;
@@ -487,6 +505,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     (again ?? here()?.first?.())?.focus();
   };
 
+  /** Whether the question that is up takes no press for a moment. */
+  let isGuarded = false;
   const openQuestion = (question: Question): void => {
     const card = el("div", "hud-panel career-ask-card");
     card.setAttribute("role", "dialog");
@@ -523,9 +543,16 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     card.append(text(el("h2", "career-heading"), question.title), line(question.text), list, close);
     ask.replaceChildren(card);
     ask.hidden = false;
-    if (question.unasked === true) setUp(UNSEEN);
+    isGuarded = question.unasked === true;
+    if (isGuarded) setUp(UNSEEN);
     (list.querySelector<HTMLElement>("[data-picked=true]:not(:disabled)") ?? close).focus();
   };
+  // The system's window for a file covers the question for longer than that. The second of two quick presses on
+  // its button comes through to here.
+  const onFocus = (): void => {
+    if (isGuarded && !ask.hidden) setUp(UNSEEN);
+  };
+  window.addEventListener("focus", onFocus);
   const closeQuestion = (): void => {
     ask.hidden = true;
     ask.replaceChildren();
@@ -643,7 +670,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     const anew = button("career-link", "career-trouble-anew", "Start a new career", () =>
       openQuestion({
         title: "Somebody new?",
-        text: "The career that can't be read makes room for them as soon as they begin.",
+        text: `The career that can't be read makes room for them as soon as they begin.${staying(hands.names.names)}`,
         answers: [
           {
             id: "anew",
@@ -729,6 +756,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     career: () => career,
     dispose() {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("focus", onFocus);
       stayed();
       unsubscribe();
       fades.dispose();

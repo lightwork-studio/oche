@@ -8,9 +8,10 @@ import type {
   PurchasePreview,
 } from "../../core/career/types";
 import { travelCosts } from "../../core/career/week/shop";
+import { theLeague } from "./cuts";
 import { inSeason, money, ordinal, plural, signedMoney, weekDates } from "./format";
 import { gainsText } from "./office-model";
-import { type CareerSource, planIn } from "./source";
+import { type CareerSource, calledIn, planIn } from "./source";
 
 /** The money page: what is there, where it came from, who pays, and what can be had for it. */
 export interface MoneyView {
@@ -108,7 +109,7 @@ export function moneyOf(source: CareerSource): MoneyView {
       .flatMap(withPhysio(career))
       .map((purchase) => ({
         purchase,
-        ...offerOf(api.previewPurchase(career, purchase), purchase, career.belongings),
+        ...offerOf(offered(source, purchase), purchase, career.belongings),
       })),
     contracts: career.contracts.map(contractOf),
   };
@@ -127,6 +128,13 @@ const withPhysio =
           { type: "physio", physio: false },
         ]
       : [purchase];
+
+/** What the shop says of it. The old hand comes from the league by the name it goes by. */
+function offered(source: CareerSource, purchase: Purchase): PurchasePreview {
+  const p = source.api.previewPurchase(source.career, purchase);
+  if (purchase.type !== "coach") return p;
+  return { ...p, name: p.name.replace("the league", () => theLeague(calledIn(source))) };
+}
 
 const row = (what: string, amount: number): MoneyRow => ({
   what,

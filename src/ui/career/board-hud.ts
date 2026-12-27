@@ -320,6 +320,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       hud.dataset.sets = String(next.sets);
       head.hidden = !next.sets;
       text(event, next.event);
+      score.style.setProperty("--event", emsOf(next.event));
       text(round, next.round);
       rows.forEach((r, i) => {
         const row = next.rows[i];
@@ -451,6 +452,17 @@ function menuButton(
   return button(className, testId, label, onClick);
 }
 
+let pen: CanvasRenderingContext2D | null = null;
+
+/** How wide a text is in the scoreboard's writing, in its own size, so that a long name can be written smaller. */
+function emsOf(words: string): string {
+  pen ??= document.createElement("canvas").getContext("2d");
+  if (pen === null) return "0";
+  const family = getComputedStyle(document.documentElement).getPropertyValue("--kit-font-ui");
+  pen.font = `600 100px ${family || "sans-serif"}`;
+  return (pen.measureText(words).width / 100).toFixed(2);
+}
+
 function createRow(who: "you" | "them"): { element: HTMLElement; show(row: BoardRow): void } {
   const element = el("div", "career-board-row", `score-${who}`);
   const name = el("span", "career-board-name");
@@ -465,6 +477,7 @@ function createRow(who: "you" | "them"): { element: HTMLElement; show(row: Board
       element.dataset.you = String(row.you);
       element.dataset.first = String(row.first);
       text(name, row.name);
+      name.style.setProperty("--name", emsOf(row.name));
       text(sets, String(row.sets));
       text(legs, String(row.legs));
       text(left, String(row.left));

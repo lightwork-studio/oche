@@ -1,9 +1,9 @@
 import type { RankingLine, RankingName } from "../../core/career/ranking/types";
 import type { CountryCode, PersonId } from "../../core/career/world/types";
-import { type Cut, cutsOf, LISTS } from "./cuts";
+import { type Cut, cutsOf, listsOf } from "./cuts";
 import { dates, fullName, money, percent, plural, shortName } from "./format";
 import { averageText } from "./office-model";
-import { type CareerSource, defendedIn, personIn, planIn, rankingIn } from "./source";
+import { type CareerSource, calledIn, defendedIn, personIn, planIn, rankingIn } from "./source";
 
 /** The rankings: one list with its lines, and the card of the person the cursor is on. */
 export interface RankingView {
@@ -30,9 +30,14 @@ export interface RankRow {
 }
 
 export function rankingOf(source: CareerSource, list: RankingName): RankingView {
-  const { name, about } = LISTS.find(({ id }) => id === list) ?? { name: "", about: "" };
+  const { name, about } = listsOf(calledIn(source)).find(({ id }) => id === list) ?? {
+    name: "",
+    about: "",
+  };
   const ranking = rankingIn(source, list);
-  const cuts = new Map(cutsOf(list, (id) => rankingIn(source, id)).map((cut) => [cut.after, cut]));
+  const cuts = new Map(
+    cutsOf(list, (id) => rankingIn(source, id), calledIn(source)).map((cut) => [cut.after, cut]),
+  );
   const rows = ranking.map(({ person: id, place, money: won }): RankRow => {
     const person = personIn(source, id);
     return {
@@ -83,7 +88,7 @@ export function pickOf(source: CareerSource, list: RankingName, id: PersonId): P
   const ranking = rankingIn(source, list);
   const mine = ranking.find((l) => l.person === id);
   const drops = defendedIn(source, id, list, WEEKS).filter((d) => d.money > 0);
-  const cuts = cutsOf(list, (name) => rankingIn(source, name));
+  const cuts = cutsOf(list, (name) => rankingIn(source, name), calledIn(source));
   return {
     person: id,
     you: id === source.career.world.playerId,

@@ -4,6 +4,7 @@ import { startCareerMatch } from "../core/career/match/match";
 import { snapshotMatch } from "../core/career/match/save";
 import type { MatchSetup } from "../core/career/match/setup";
 import { tallyOf } from "../core/career/match/tally";
+import { calledWith, namedApi } from "../core/career/names/show";
 import { decodeCareer, encodeCareer } from "../core/career/save/save";
 import { newPlayer } from "../core/career/testing/careers";
 import { planOf } from "../core/career/tour/calendar";
@@ -17,6 +18,7 @@ import { LEAVE_WAIT_MS, onLeave } from "../platform/leaving";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
 import type { OpponentPace } from "../platform/settings";
 import { atFloorEvent } from "../scenarios/career/board";
+import { everybodyNamed, LONG_NAMES } from "../scenarios/career/names";
 import { boardKeeping, keepCareer } from "../ui/career/keeping";
 import { type CareerGame, createCareerGame, LEG_BREAK_MS, PRESS_GUARD_MS } from "./career-game";
 import { venueFor } from "./career-venues";
@@ -589,6 +591,23 @@ describe("legs, sets and the end", () => {
     game.step(NO_HANDS, DT);
     table.page.dispatchEvent(new Event("pagehide"));
     expect(kept).toHaveLength(1 + played);
+  });
+});
+
+describe("the player's own names", () => {
+  it("leave every save of a match as it is, to the last letter", () => {
+    const career = atBoard(SHORT);
+    const names = everybodyNamed(career.world, LONG_NAMES.words);
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    const [bare, dressed] = [CAREER, namedApi(CAREER, calledWith(names))].map((api) => {
+      const table = sitDown(career, "normal", {}, false, page, { api });
+      play(table.game, (g) => g.now().won === "match");
+      return table;
+    });
+    if (bare === undefined || dressed === undefined) throw new Error("nobody has played");
+    expect(dressed.game.now().names).not.toEqual(bare.game.now().names);
+    expect(dressed.kept.length).toBeGreaterThan(2);
+    expect(dressed.kept.map(encodeCareer)).toEqual(bare.kept.map(encodeCareer));
   });
 });
 

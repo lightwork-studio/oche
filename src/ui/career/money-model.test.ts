@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { calledWith } from "../../core/career/names/show";
 import type { Career } from "../../core/career/types";
 import { sampleSource } from "../../scenarios/career/sample";
 import { moneyOf, type OfferRow } from "./money-model";
@@ -51,6 +52,22 @@ describe("the shop", () => {
       )?.why;
     expect(why(2)).toContain("Circuit Card");
     expect(why(3)).toContain("top 64");
+  });
+
+  it("has the old hand come from the pub league by the name it goes by", () => {
+    const hand = (name?: string) => {
+      const events = new Map(name === undefined ? [] : [["pub", name]]);
+      const source = { ...pub, called: calledWith({ events, careers: [] }) };
+      const row = moneyOf(source).offers.find(
+        ({ purchase }) => purchase.type === "coach" && purchase.coach?.level === 1,
+      );
+      expect(row?.label).toContain(`: ${row?.name}, for `);
+      return row?.name;
+    };
+    expect(hand()).toBe("An old hand from the league");
+    expect(hand("The Example Nights")).toBe("An old hand from the Example Nights");
+    // As text, whatever it looks like.
+    expect(hand("Example $& Nights")).toBe("An old hand from Example $& Nights");
   });
 });
 

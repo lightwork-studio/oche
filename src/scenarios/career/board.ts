@@ -11,8 +11,9 @@ import { snapshotMatch } from "../../core/career/match/save";
 import type { MatchSetup } from "../../core/career/match/setup";
 import { fromTheDecider, simulateLegs } from "../../core/career/match/simulate";
 import type { Career } from "../../core/career/types";
+import type { World } from "../../core/career/world/types";
 import { createRngStream } from "../../core/rng";
-import { memorySaveStorage } from "../../platform/save-slot";
+import { memorySaveStorage, type SaveStorage } from "../../platform/save-slot";
 import { pageStorage } from "../../platform/storage";
 import type { SceneFactory } from "../../render/view";
 import { createSavedCareer } from "../../ui/career/saved-career";
@@ -53,6 +54,8 @@ interface BoardAt {
   readonly legs?: "decider" | number;
   /** How long the match has gone on by itself since, in milliseconds, or until a set or the match is won. */
   readonly on?: number;
+  /** What lies beside the career's save, such as names for its people. Nothing by default. */
+  readonly files?: (world: World) => SaveStorage;
 }
 
 /** A match at the board, somewhere in the middle. */
@@ -62,9 +65,10 @@ export function boardAt({
   on = 0,
   rival,
   hand,
+  files = () => memorySaveStorage(),
 }: BoardAt): SceneFactory {
   return (ctx) =>
-    createSavedCareer(memorySaveStorage(), {
+    createSavedCareer(files(atFloorEvent(ctx.seed).world), {
       atBoard: true,
       begin() {
         const career = CAREER.takeOn(atFloorEvent(ctx.seed), "play");

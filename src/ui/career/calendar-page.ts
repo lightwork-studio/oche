@@ -135,7 +135,13 @@ function eventCard(hands: Hands, view: EventView): readonly HTMLElement[] {
     );
   }
   return [
-    text(el("h2", "career-heading", "career-event-title"), view.name),
+    box(
+      "career-part-top",
+      text(el("h2", "career-heading", "career-event-title"), view.name),
+      button("career-link", "career-rename", "Rename", () =>
+        hands.go({ kind: "names", event: view.nameKey }),
+      ),
+    ),
     line(view.text, "career-note", "career-event-text"),
     ...(view.cost === null ? [] : [line(view.cost, "career-quiet", "career-event-cost")]),
     actions,

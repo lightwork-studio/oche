@@ -405,6 +405,17 @@ export function drawWomansName(
   return free.length === 0 ? null : pick(free, rng);
 }
 
+/** A full name of the kind, whoever may have it already. */
+export function drawNameOf(
+  kind: FirstNameKind,
+  code: CountryCode,
+  rng: Rng,
+): { readonly first: string; readonly last: string } {
+  const name = drawName(code, new Set(), rng);
+  const womans = kind === "woman" ? drawWomansName(code, name.last, new Set(), rng) : null;
+  return womans === null ? name : { ...name, first: womans };
+}
+
 /** A nickname nobody in `taken` has, or "" when a few tries find none. */
 export function drawNickname(taken: ReadonlySet<string>, rng: Rng): string {
   for (let tries = 0; tries < 12; tries++) {

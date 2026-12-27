@@ -57,11 +57,22 @@ export function moveOf(before: number | null, now: number | null): Move | null {
 
 /** `E. Vermeer`, as a table has room for. */
 export function shortName({ first, last }: Pick<Person, "first" | "last">): string {
-  return `${first.slice(0, 1)}. ${last}`;
+  // A letter with the marks on it, also one that takes more than one place in the text.
+  return `${/^.\p{M}*/su.exec(first)?.[0] ?? ""}. ${last}`;
 }
 
 export function fullName({ first, last }: Pick<Person, "first" | "last">): string {
   return `${first} ${last}`;
+}
+
+/** An event in the middle of a sentence that needs the article: "the Seaside Classic", "the Harbour Open". */
+export function withThe(name: string): string {
+  return `the ${name.replace(/^The /, "")}`;
+}
+
+/** As the beginning of a sentence. */
+export function sentence(text: string): string {
+  return text.slice(0, 1).toUpperCase() + text.slice(1);
 }
 
 const MONTHS = [

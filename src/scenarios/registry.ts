@@ -822,6 +822,18 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "rankings" }),
   },
   {
+    name: "career-names",
+    description: "The people and events of a career, to be given other names.",
+    load: async () => (await import("./career/scenes")).careerNames(),
+  },
+  {
+    name: "career-renamed",
+    description:
+      "A career whose player has given everybody and everything the longest name there can be. The seed says which career, and where in it.",
+    shotSeeds: ["wide_board"],
+    load: async () => (await import("./career/renamed")).renamed(),
+  },
+  {
     name: "career-draw",
     description:
       "The draw of a Floor Event being played, as a tree of 128, at the player's section.",

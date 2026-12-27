@@ -1,4 +1,6 @@
 import type { EventPreview, LeavePreview } from "../../core/career/api";
+import { nameKeyOf } from "../../core/career/names/events";
+import type { Called } from "../../core/career/names/show";
 import { groupOf, weekIndex } from "../../core/career/tour/calendar";
 import type {
   EntryCheck,
@@ -8,15 +10,15 @@ import type {
   NoEntry,
   RoundPlan,
 } from "../../core/career/tour/types";
-import type { Career } from "../../core/career/types";
 import { PLAN_AHEAD, SAVE_FROM, schoolPlanned, together } from "../../core/career/week/entries";
 import { schoolCost } from "../../core/career/week/events";
 import { canPay } from "../../core/career/week/money";
-import { eventName } from "./cuts";
-import { dateOf, dates, dayName, lengthText, money, plural } from "./format";
+import { floorEvents, pubNights } from "./cuts";
+import { dateOf, dates, dayName, lengthText, money, plural, sentence } from "./format";
 import {
   type CareerSource,
   calendarIn,
+  calledIn,
   drawIn,
   lostQualifier,
   planIn,
@@ -260,15 +262,17 @@ export interface AutomaticRow {
 }
 
 /** Kinds with more than one event a season. The others go by the name of theirs. */
-const SERIES: readonly { readonly kinds: readonly EventKind[]; readonly name: string }[] = [
-  { kinds: ["pub"], name: "Pub nights" },
+const seriesWith = (
+  called: Called,
+): readonly { readonly kinds: readonly EventKind[]; readonly name: string }[] => [
+  { kinds: ["pub"], name: pubNights(called) },
   { kinds: ["open"], name: "Weekend opens" },
-  { kinds: ["challenge"], name: eventName("challenge") },
-  { kinds: ["next"], name: eventName("next") },
-  { kinds: ["school-first"], name: "The Card School" },
-  { kinds: ["floor"], name: "Floor Events" },
-  { kinds: ["continental"], name: eventName("continental") },
-  { kinds: ["thursday", "thursday-final"], name: eventName("thursday") },
+  { kinds: ["challenge"], name: called.series("challenge") },
+  { kinds: ["next"], name: called.series("next") },
+  { kinds: ["school-first"], name: called.school },
+  { kinds: ["floor"], name: floorEvents(called) },
+  { kinds: ["continental"], name: called.series("continental") },
+  { kinds: ["thursday", "thursday-final"], name: called.series("thursday") },
 ];
 
 /** What somebody like the player never plays. */
@@ -284,12 +288,13 @@ export function automaticOf(source: CareerSource): readonly AutomaticRow[] {
   // Nobody is asked to the invitational without a card.
   const uninvited: readonly NoEntry[] = playerIn(source).card === null ? ["not-invited"] : [];
   const never: ReadonlySet<NoEntry> = new Set([...BARRED, ...uninvited]);
-  const known = new Set(SERIES.flatMap(({ kinds }) => kinds));
+  const series = seriesWith(calledIn(source));
+  const known = new Set(series.flatMap(({ kinds }) => kinds));
   const single = calendarIn(source)
     .filter(({ kind }) => MAJORS.has(kind) && !known.has(kind))
     .map(({ kind, name }) => ({ kinds: [kind], name }));
   const { enter } = career.plan;
-  return [...SERIES, ...single].flatMap(({ kinds, name }): readonly AutomaticRow[] => {
+  return [...series, ...single].flatMap(({ kinds, name }): readonly AutomaticRow[] => {
     const checks = ahead
       .filter((plan) => kinds.includes(plan.kind))
       .map((plan) => api.previewEvent(career, plan.id).entry);
@@ -310,6 +315,8 @@ export function datesOf({ week, rounds }: EventPlan): string {
 /** One event, beside the calendar. */
 export interface EventView {
   readonly event: EventId;
+  /** What its name is kept under. */
+  readonly nameKey: string;
   readonly name: string;
   readonly facts: readonly { readonly label: string; readonly value: string }[];
   readonly rounds: readonly {
@@ -349,6 +356,7 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
         : null;
   return {
     event,
+    nameKey: nameKeyOf(plan),
     name: plan.name,
     facts: [
       { label: "When", value: datesOf(plan) },
@@ -370,7 +378,7 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
     can: action === "leave" || preview.ok,
     cost:
       state === "entered"
-        ? paidOf(source.career, preview, leave)
+        ? paidOf(source, preview, leave)
         : state === "open"
           ? costOf(preview)
           : null,
@@ -397,15 +405,15 @@ function costOf(preview: EventPreview): string {
 }
 
 /** What was paid for an event as it was entered, and what a withdrawal gives back of it. */
-function paidOf({ week }: Career, preview: EventPreview, { ok, refund }: LeavePreview): string {
-  const paid = week.booked.find((b) => together(b.event, preview.plan.id))?.paid ?? 0;
+function paidOf(source: CareerSource, preview: EventPreview, { ok, refund }: LeavePreview): string {
+  const paid = source.career.week.booked.find((b) => together(b.event, preview.plan.id))?.paid ?? 0;
   const isSchool = groupOf(preview.plan) === "school";
   const back = !ok
     ? ""
     : refund >= paid
       ? ", and back if you withdraw"
       : refund === 0 && isSchool
-        ? " for all its days. The School has begun, so nothing comes back if you withdraw"
+        ? ` for all its days. ${sentence(calledIn(source).theSchool)} has begun, so nothing comes back if you withdraw`
         : `. If you withdraw, ${refund === 0 ? "nothing" : money(refund)} comes back: the trip is for something else, too`;
   const pounds = paid === 0 ? "Nothing to pay" : `${money(paid)} paid${back}`;
   return `${pounds}. It takes ${effortOf(preview)}.`;
@@ -460,10 +468,10 @@ function textOf(
   if (why === "slots") return `It takes ${plural(slots, "day")}, and that week hasn't got them.`;
   if (isAutomatic(source, plan)) {
     if (isKeptBack(source, preview)) {
-      return "As things stand you won't be entered by itself: the money is being kept for the School. You still can.";
+      return `As things stand you won't be entered by itself: the money is being kept for ${calledIn(source).theSchool}. You still can.`;
     }
     const enough = isSaving(source, plan)
-      ? "if there is money for it beside the School's fee"
+      ? `if there is money for it beside ${calledIn(source).theSchool}'s fee`
       : "if the money is there";
     return `You'll be entered by itself when it comes closer, ${enough}.${all}`;
   }

@@ -1,10 +1,19 @@
+import type { Called } from "../../core/career/names/show";
 import type { RankingLine, RankingName } from "../../core/career/ranking/types";
 import { leagueTable } from "../../core/career/tour/pub";
 import type { EventPlan } from "../../core/career/tour/types";
 import type { PubLeague } from "../../core/career/world/types";
-import { type Cut, cutsOf, listAbout, listName } from "./cuts";
-import { dateOf, money, plural, shortName } from "./format";
-import { type CareerSource, calendarIn, defendedIn, personIn, playerIn, rankingIn } from "./source";
+import { type Cut, cutsOf, listAbout, listName, pubLeague } from "./cuts";
+import { dateOf, money, plural, shortName, withThe } from "./format";
+import {
+  type CareerSource,
+  calendarIn,
+  calledIn,
+  defendedIn,
+  personIn,
+  playerIn,
+  rankingIn,
+} from "./source";
 
 /**
  * The race that matters to the player now, for the slate in the office: the line of one ranking that is
@@ -20,8 +29,9 @@ export interface RaceView {
   /** How far the player is over or under the line, or null in a table without one. */
   readonly gap: { readonly text: string; readonly tone: "up" | "down" } | null;
   readonly rows: readonly RaceRow[];
-  /** The list it is from, to go to. Null for the pub league. */
+  /** The list it is from, to go to, and its name. Null for the pub league. */
   readonly list: RankingName | null;
+  readonly listName: string;
 }
 
 export interface RaceRow {
@@ -44,7 +54,7 @@ export function raceOf(source: CareerSource): RaceView | null {
   const race = nearestRace(source);
   if (race !== null) return moneyRace(source, race);
   const { pub } = source.career.world;
-  return pub.teams.length === 0 ? null : pubTable(pub);
+  return pub.teams.length === 0 ? null : pubTable(pub, calledIn(source));
 }
 
 interface Race {
@@ -67,7 +77,7 @@ function nearestRace(source: CareerSource): Race | null {
     const lines = rankingIn(source, list);
     const place = lines.find(({ person }) => person === id)?.place;
     if (place === undefined) continue;
-    for (const cut of cutsOf(list, (name) => rankingIn(source, name))) {
+    for (const cut of cutsOf(list, (name) => rankingIn(source, name), calledIn(source))) {
       const weeks = weeksTo(source, cut);
       if (weeks === null) continue;
       const far = Math.abs(place - cut.after) / cut.after + weeks / 40;
@@ -94,9 +104,8 @@ function weeksTo(source: CareerSource, cut: Cut): number | null {
 
 function titleOf(source: CareerSource, cut: Cut): string {
   const event = nextOf(source, cut)?.name;
-  if (event !== undefined)
-    return `The race for ${/^The /.test(event) ? "" : "the "}${event.replace(/^The /, "the ")}`;
-  return cut.after === 16 ? "The race for the School" : "The race for a card";
+  if (event !== undefined) return `The race for ${withThe(event)}`;
+  return cut.after === 16 ? `The race for ${calledIn(source).theSchool}` : "The race for a card";
 }
 
 function moneyRace(source: CareerSource, { list, lines, place, cut }: Race): RaceView {
@@ -124,10 +133,14 @@ function moneyRace(source: CareerSource, { list, lines, place, cut }: Race): Rac
   const mine = lines.find((l) => l.place === place)?.money ?? 0;
   // Inside, what counts is the first one outside, and the other way round.
   const inside = place <= cut.after;
+  const called = calledIn(source);
   const other = lines.find((l) => l.place === (inside ? cut.after + 1 : cut.after));
   return {
     title: titleOf(source, cut),
-    about: list === "world" ? null : `Places in the ${listName(list)}. ${listAbout(list)}`,
+    about:
+      list === "world"
+        ? null
+        : `Places in ${withThe(listName(list, called))}. ${listAbout(list, called)}`,
     text: cut.text,
     gap:
       other === undefined
@@ -140,14 +153,15 @@ function moneyRace(source: CareerSource, { list, lines, place, cut }: Race): Rac
           },
     rows,
     list,
+    listName: listName(list, called),
   };
 }
 
-function pubTable(pub: PubLeague): RaceView {
+function pubTable(pub: PubLeague, called: Called): RaceView {
   const [yours] = pub.teams;
   const points = (t: PubLeague["teams"][number]): number => t.won * 2 + t.drawn;
   return {
-    title: "The pub league",
+    title: pubLeague(called),
     about: null,
     text: `${plural(yours?.played ?? 0, "night")} played. Two points for a win.`,
     gap: null,
@@ -161,10 +175,6 @@ function pubTable(pub: PubLeague): RaceView {
       skipped: false,
     })),
     list: null,
+    listName: "",
   };
-}
-
-/** The name of a race's list, for the button that opens it. */
-export function raceList({ list }: RaceView): string {
-  return list === null ? "" : listName(list);
 }

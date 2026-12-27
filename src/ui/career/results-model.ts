@@ -22,7 +22,7 @@ import {
   signedMoney,
 } from "./format";
 import type { Figure } from "./office-model";
-import { type CareerSource, drawIn, personIn, planIn, playerIn } from "./source";
+import { type CareerSource, calledIn, drawIn, personIn, planIn, playerIn } from "./source";
 
 /** The page after a match. */
 export interface MatchResultView {
@@ -99,7 +99,10 @@ function lastWon(
       return { title: "You're through", text: `On to ${within(name ?? "the event itself")}.` };
     }
     case "school-first":
-      return { title: "You're through", text: "On to the School's final stage." };
+      return {
+        title: "You're through",
+        text: `On to ${calledIn(source).theSchool}'s final stage.`,
+      };
     case "school-final":
       return { title: "The day is yours", text: "That is worth a Circuit Card." };
     case "thursday":

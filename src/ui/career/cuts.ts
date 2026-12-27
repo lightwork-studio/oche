@@ -1,5 +1,5 @@
+import type { Called } from "../../core/career/names/show";
 import type { RankingLine, RankingName } from "../../core/career/ranking/types";
-import { calendar } from "../../core/career/tour/calendar";
 import type { EventKind } from "../../core/career/tour/types";
 import type { PersonId } from "../../core/career/world/types";
 
@@ -21,21 +21,42 @@ export interface Cut {
 
 const SUMMER: readonly EventKind[] = ["seaside", "double-in"];
 
-/** What the calendar calls an event, or a series without the number of the night: "The Thursday Eight". */
-export function eventName(kind: EventKind): string {
-  const name = calendar(1).find((p) => p.kind === kind)?.name ?? "";
-  return name.replace(/(:.*| \d+)$/, "");
+/** An event's or a series' name without the article, as it stands in a line or after "the". */
+const shortWith =
+  (called: Called) =>
+  (kind: EventKind): string =>
+    called.series(kind).replace(/^The /, "");
+
+/** The league the player begins in, at the start of a sentence. */
+export function pubLeague(called: Called): string {
+  const name = called.series("pub");
+  return name === "Pub League" ? "The pub league" : name;
 }
 
-/** The same without the article, as it stands in a line or after "the". */
-function short(kind: EventKind): string {
-  return eventName(kind).replace(/^The /, "");
+/** Its nights. A name of the player's is left as it is. */
+export function pubNights(called: Called): string {
+  const name = called.series("pub");
+  return name === "Pub League" ? "Pub nights" : name;
+}
+
+/** The league in the middle of a sentence that has said which one is meant, or needn't. */
+export function theLeague(called: Called): string {
+  const name = called.series("pub");
+  return name === "Pub League" ? "the league" : name.replace(/^The /, "the ");
+}
+
+/** All the floor events together. A name of the player's is left as it is. */
+export function floorEvents(called: Called): string {
+  const name = called.series("floor");
+  return name === "Floor Event" ? "Floor Events" : name;
 }
 
 export function cutsOf(
   list: RankingName,
   ranking: (name: RankingName) => readonly RankingLine[],
+  called: Called,
 ): readonly Cut[] {
+  const short = shortWith(called);
   const summer = SUMMER.map(short);
   switch (list) {
     case "world":
@@ -113,8 +134,8 @@ export function cutsOf(
         { after: 2, name: "Circuit Card", text: "The best two win a Circuit Card.", events: [] },
         {
           after: 16,
-          name: "School, final stage",
-          text: "Places 3 to 16 skip the first stage of the Card School.",
+          name: `${called.theSchool.replace(/^the /, "")}, final stage`,
+          text: `Places 3 to 16 skip the first stage of ${called.school.replace(/^The /, "the ")}.`,
           events: [],
         },
       ];
@@ -132,46 +153,89 @@ function placeOfNth(lines: readonly RankingLine[], but: ReadonlySet<PersonId>, n
   return (rest[n - 1] ?? rest.at(-1))?.place ?? n;
 }
 
-/** The first word of a series, for its tab. */
-function word(kind: EventKind): string {
-  return eventName(kind).replace(/ .*/, "");
+/** The first word of a series, for its tab, or more of them where that is a very short one. */
+function word(name: string): string {
+  return /^(The )?(.{4}\S*|.*)/.exec(name)?.[2] ?? name;
 }
 
-export const LISTS: readonly {
+/** The lists that go by the name of a series, and by what else they can be told apart. */
+const SERIES_LISTS = [
+  ["continental", "Road"],
+  ["challenge", "No card"],
+  ["next", "Up to 24"],
+] as const;
+const PLAIN_TABS = ["World", "Tour", "Floor"] as const;
+
+/**
+ * What the tabs of those lists say: as many words of the series' name as it takes to tell it from every other
+ * tab. Whoever calls two of them the same gets what they are for instead.
+ */
+function tabNames(called: Called): ReadonlyMap<RankingName, string> {
+  const names = SERIES_LISTS.map(([list, plain]) => {
+    const name = shortWith(called)(list);
+    return { list, plain, words: name.split(" "), shown: word(name).split(" ").length };
+  });
+  type Tab = (typeof names)[number];
+  const text = ({ words, shown }: Tab): string => words.slice(0, shown).join(" ");
+  const isTaken = (one: Tab): boolean => {
+    const own = text(one).toLowerCase();
+    const others = names.filter((other) => other !== one).map(text);
+    return [...PLAIN_TABS, ...others].some((other) => other.toLowerCase() === own);
+  };
+  for (;;) {
+    const longer = names.filter((one) => one.shown < one.words.length && isTaken(one));
+    if (longer.length === 0) break;
+    for (const one of longer) one.shown++;
+  }
+  return new Map(names.map((one) => [one.list, isTaken(one) ? one.plain : text(one)]));
+}
+
+export interface ListText {
   readonly id: RankingName;
   readonly name: string;
   readonly about: string;
-}[] = [
-  {
-    id: "world",
-    name: "World",
-    about: "Prize money of the last two years. It decides nearly everything.",
-  },
-  {
-    id: "tour",
-    name: "Tour",
-    about: `Floor Events and the ${eventName("continental")} of the last twelve months.`,
-  },
-  { id: "floor", name: "Floor", about: "The Floor Events of the last twelve months." },
-  {
-    id: "continental",
-    name: word("continental"),
-    about: `The ${eventName("continental")} of the last twelve months.`,
-  },
-  {
-    id: "challenge",
-    name: word("challenge"),
-    about: `The ${eventName("challenge")}, for everybody without a Circuit Card.`,
-  },
-  { id: "next", name: word("next"), about: `The ${eventName("next")}, up to age 24.` },
-];
+}
 
-export function listName(list: RankingName): string {
-  if (list === "challenge" || list === "next") return eventName(list);
-  return `${LISTS.find(({ id }) => id === list)?.name ?? ""} Ranking`;
+/** The rankings, in the order of their tabs. */
+export function listsOf(called: Called): readonly ListText[] {
+  const eventName = shortWith(called);
+  const tabs = tabNames(called);
+  return [
+    {
+      id: "world",
+      name: "World",
+      about: "Prize money of the last two years. It decides nearly everything.",
+    },
+    {
+      id: "tour",
+      name: "Tour",
+      about: `${floorEvents(called)} and the ${eventName("continental")} of the last twelve months.`,
+    },
+    {
+      id: "floor",
+      name: "Floor",
+      about: `The ${floorEvents(called).replace(/^The /, "")} of the last twelve months.`,
+    },
+    {
+      id: "continental",
+      name: tabs.get("continental") ?? "",
+      about: `The ${eventName("continental")} of the last twelve months.`,
+    },
+    {
+      id: "challenge",
+      name: tabs.get("challenge") ?? "",
+      about: `The ${eventName("challenge")}, for everybody without a Circuit Card.`,
+    },
+    { id: "next", name: tabs.get("next") ?? "", about: `The ${eventName("next")}, up to age 24.` },
+  ];
+}
+
+export function listName(list: RankingName, called: Called): string {
+  if (list === "challenge" || list === "next") return called.series(list);
+  return `${listsOf(called).find(({ id }) => id === list)?.name ?? ""} Ranking`;
 }
 
 /** What a list counts, in a sentence. */
-export function listAbout(list: RankingName): string {
-  return LISTS.find(({ id }) => id === list)?.about ?? "";
+export function listAbout(list: RankingName, called: Called): string {
+  return listsOf(called).find(({ id }) => id === list)?.about ?? "";
 }

@@ -1,4 +1,6 @@
 import { CAREER, TOUR } from "../../core/career/game";
+import { worldMark } from "../../core/career/names/names";
+import { namedApi } from "../../core/career/names/show";
 import type { Career } from "../../core/career/types";
 import { desktopBridge } from "../../platform/desktop";
 import type { SaveStorage } from "../../platform/save-slot";
@@ -11,6 +13,7 @@ import { createBoardHud } from "./board-hud";
 import { createCareerScene } from "./career-scene";
 import type { DeskOptions } from "./desk";
 import { boardKeeping, keepCareer } from "./keeping";
+import { type NameBook, nameBook } from "./name-book";
 import type { Page } from "./page";
 
 export interface SavedCareerOptions extends Pick<DeskOptions, "onQuit"> {
@@ -18,6 +21,16 @@ export interface SavedCareerOptions extends Pick<DeskOptions, "onQuit"> {
   readonly begin?: () => Career;
   /** Opens at the board, if a match is at it, rather than on the page before the match. */
   readonly atBoard?: boolean;
+  /** The player's names. Left out, they are read from `storage`, and last as long as this scene. */
+  readonly names?: NameBook;
+}
+
+/** The way into the career for as long as the game is open. The names are the same ones each time. */
+export function savedCareers(
+  storage: SaveStorage | null,
+): (options: Pick<SavedCareerOptions, "onQuit">) => SceneFactory {
+  const names = nameBook(storage);
+  return (options) => createSavedCareer(storage, { ...options, names });
 }
 
 /**
@@ -33,7 +46,9 @@ export function createSavedCareer(
     const { onQuit, begin, atBoard = false } = options;
     const keeping = keepCareer(storage);
     const opening = keeping.open();
+    const { names = nameBook(storage) } = options;
     const from = opening.career ?? (opening.trouble === null ? (begin?.() ?? null) : null);
+    names.look(from === null ? undefined : worldMark(from.world));
     /** The match that was at the board last, by its seed. The player walks on to each only once. */
     let begun = from?.match?.snapshot.rng.seed ?? null;
     return switchScenes((go) => {
@@ -48,6 +63,7 @@ export function createSavedCareer(
         return createCareerScene({
           api: CAREER,
           tour: TOUR,
+          names,
           career,
           page,
           note,
@@ -71,7 +87,7 @@ export function createSavedCareer(
           const { refused, ...kept } = boardKeeping(keeping, career);
           const game = createCareerGame({
             career,
-            api: CAREER,
+            api: namedApi(CAREER, names.called),
             page: {
               events: window,
               hidden: () => document.visibilityState === "hidden",

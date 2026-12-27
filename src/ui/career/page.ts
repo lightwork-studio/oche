@@ -1,8 +1,10 @@
+import type { Names } from "../../core/career/names/names";
 import type { RankingName } from "../../core/career/ranking/types";
 import type { EventId } from "../../core/career/tour/types";
 import type { Career, MatchMode } from "../../core/career/types";
 import type { PersonId } from "../../core/career/world/types";
 import type { MenuPress } from "../../platform/controls";
+import type { NameBook } from "./name-book";
 import type { CareerSource } from "./source";
 
 /** Where the player can go in the career, and with what the page opens. */
@@ -19,7 +21,9 @@ export type Page =
   | { readonly kind: "player"; readonly person?: PersonId }
   | { readonly kind: "history" }
   | { readonly kind: "training" }
-  | { readonly kind: "money" };
+  | { readonly kind: "money" }
+  /** Opened for somebody or for an event, by its key (`core/career/names/events.ts`), or for all of them. */
+  | { readonly kind: "names"; readonly person?: PersonId; readonly event?: string };
 
 /** A page as the desk shows it. */
 export interface PageView {
@@ -56,6 +60,10 @@ export interface Hands {
   startAnew(): void;
   /** Lays a question over the page until it is answered or put away. */
   ask(question: Question): void;
+  /** The player's own names for people and events, which `source` has over all that it says. */
+  readonly names: NameBook;
+  /** Changes the names, and draws all that shows them. Gives what went wrong with keeping them, or null. */
+  rename(to: (names: Names) => Names): string | null;
   /** Whether matches and drills can be played at the board. */
   readonly board: boolean;
 }
@@ -67,7 +75,8 @@ export interface Question {
   readonly close?: string;
   /**
    * The player didn't ask for it: it comes up over something they pressed for another reason. So for a moment
-   * it takes no answer, or the second of two quick presses puts it away unread.
+   * it takes no answer, or the second of two quick presses puts it away unread. It is for those they have asked
+   * for, too, where that press could be an answer that loses something.
    */
   readonly unasked?: boolean;
   readonly answers: readonly {

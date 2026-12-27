@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAREER } from "../../core/career/game";
+import { firstNameKind } from "../../core/career/world/names";
 import { createRng } from "../../core/rng";
 import { COUNTRY_CHOICES } from "./countries";
 import {
@@ -55,11 +56,13 @@ describe("making a player", () => {
     expect(faces.some(({ eyes }) => eyes === "wide")).toBe(true);
   });
 
-  it("draws names that fit into the fields, for every country", () => {
+  it("draws names that fit into the fields, for every country, and of the kind that is asked for", () => {
     const rng = createRng("names");
     for (const { id } of COUNTRY_CHOICES) {
       for (let i = 0; i < 60; i++) {
-        const { first, last, nickname } = anyName(id, rng);
+        const kind = i % 2 === 0 ? "man" : "woman";
+        const { first, last, nickname } = anyName(id, rng, kind);
+        expect(firstNameKind(first), first).toBe(kind);
         expect(first.length, first).toBeLessThanOrEqual(NAME_LENGTH);
         expect(last.length, last).toBeLessThanOrEqual(NAME_LENGTH);
         expect(nickname.length, nickname).toBeLessThanOrEqual(NICKNAME_LENGTH);
