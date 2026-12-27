@@ -1352,32 +1352,58 @@ test("the prize money in the calendar and its heading have a line each in every 
   }
 });
 
+/** The buttons of a part of the page as the browser tells a screen reader of them, all at once. */
+async function heardButtons(
+  page: Page,
+  testId: string,
+): Promise<{ readonly name: string; readonly description: string; readonly off: boolean }[]> {
+  const cdp = await page.context().newCDPSession(page);
+  const { result } = await cdp.send("Runtime.evaluate", {
+    expression: `document.querySelector('[data-testid="${testId}"]')`,
+  });
+  const { nodes } = await cdp.send("Accessibility.queryAXTree", {
+    objectId: result.objectId ?? "",
+    role: "button",
+  });
+  await cdp.detach();
+  return nodes.map(({ name, description, properties = [] }) => ({
+    name: String(name?.value ?? ""),
+    description: String(description?.value ?? ""),
+    off: properties.some((p) => p.name === "disabled" && p.value.value === true),
+  }));
+}
+
 test("a screen reader hears what each button of the shop is for, and why it can't be had", async ({
   page,
 }) => {
   for (const scenario of ["career-pub", "career-money"]) {
     await open(page, scenario);
     await page.getByTestId("career-nav-money").click();
-    const buttons = page.getByTestId("career-offers").getByRole("button");
-    const names = new Set<string>();
+    // All at once: with a few steps for each of so many buttons, a busy computer ran out of time.
+    const offers = await page.locator(".career-offer").evaluateAll((all) =>
+      all.map((offer) => {
+        const of = (part: string): string => offer.querySelector(part)?.textContent ?? "";
+        return {
+          what: of(".career-offer-name"),
+          says: of(".career-offer-text"),
+          act: of("button"),
+        };
+      }),
+    );
+    const buttons = await heardButtons(page, "career-offers");
+    expect(buttons.length).toBe(offers.length);
     let barred = 0;
-    for (const [i, b] of (await buttons.all()).entries()) {
-      const offer = page.getByTestId(`career-offer-${i}`);
-      const what = (await offer.locator(".career-offer-name").textContent()) ?? "";
-      const says = (await offer.locator(".career-offer-text").textContent()) ?? "";
-      const act = (await b.textContent()) ?? "";
+    for (const [i, { what, says, act }] of offers.entries()) {
+      const heard = buttons[i];
       expect(what).not.toBe("");
-      await expect(b).toHaveAccessibleName(
-        new RegExp(`^${escaped(`${act}: ${what}`)}(, for \\w+)?$`),
-      );
-      names.add((await b.getAttribute("aria-label")) ?? "");
-      await expect(b).toHaveAccessibleDescription(new RegExp(`${escaped(says)}$`));
+      expect(heard?.name).toMatch(new RegExp(`^${escaped(`${act}: ${what}`)}(, for \\w+)?$`));
+      expect(heard?.description).toMatch(new RegExp(`${escaped(says)}$`));
       if (/More than you have\.|Only for/.test(says)) {
-        await expect(b).toHaveAttribute("aria-disabled", "true");
+        expect(heard?.off, heard?.name).toBe(true);
         barred++;
       }
     }
-    expect(names.size).toBe(await buttons.count());
+    expect(new Set(buttons.map((b) => b.name)).size).toBe(buttons.length);
     expect(barred, scenario).toBeGreaterThan(0);
   }
 });
