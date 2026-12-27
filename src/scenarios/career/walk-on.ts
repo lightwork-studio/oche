@@ -36,6 +36,7 @@ export function walkOn(): SceneFactory {
         },
       },
       keep: () => ({ note: null }),
+      overtaken: () => false,
       unsaved: false,
       prove: () => null,
       pace: () => "normal",

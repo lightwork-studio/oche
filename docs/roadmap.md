@@ -288,7 +288,7 @@ The goal is that it runs as a proper Windows game.
 - [x] **M6.T5** Store kit. _after: every task of M3–M5 except the live test of M5.T5_ #42
   - Capsule images, screenshots and a trailer capture script.
   - A store description draft in `docs/store/`.
-- [ ] **M6.T6** Version 1.0.0-rc. _after: every other task up to M6_
+- [ ] **M6.T6** Version 1.0.0-rc. _after: every other task_
   - A changelog, a version shown in game, and a release build artifact.
 
 ## M8: Career
@@ -311,10 +311,20 @@ nothing in the league run, its saves or the profile.
 - [x] **M8.T5** Playing a match. _after: M8.T2, M8.T3_ #68
   - A whole tournament can be played, joined near the end or simulated, in three lengths.
 - [ ] **M8.T6** Training drills. _after: M8.T5_
+  - Every kind of training can be played at the board, and a played one never brings less than it does by itself.
+  - A drill that was left goes on from the same dart, and each training counts once.
 - [x] **M8.T7** Faces and halls. _after: M8.T4_ #71
+  - Everybody on the tour has a face of their own, and the places go from the pub to a big stage with a walk-on.
 - [ ] **M8.T8** Life around the board: messages, sponsors, a coach, darts, rivals. _after: M8.T5_
+  - Every message has a cause in the career.
+  - Sponsors set goals and pay for them. The coach, the darts and the room to practise change the training or the
+    throw, and the page shows by how much before anything is bought.
+  - Whoever is met often becomes a rival, and the game keeps the score between the two.
 - [ ] **M8.T9** Balance over whole careers. _after: M8.T6, M8.T8_
+  - For each of the skills 1 to 5 there is a difficulty at which, over at least 20 careers of ten seasons by
+    `pnpm sim:careers`, at least half reach the top 64 and at most 80 % win the World Championship.
 - [ ] **M8.T10** Names of one's own for people and events. _after: M8.T4_
+  - People and events can be renamed, and the names saved as a file and loaded again. The career's save stays the same.
 
 ## Postponed
 

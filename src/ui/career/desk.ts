@@ -3,6 +3,8 @@ import { bindingsRevision, type Control, isKey, keyLabel, padLabel } from "../..
 import type { ControlsView, MenuPress } from "../../platform/controls";
 import { onLeave } from "../../platform/leaving";
 import type { SettingsStore } from "../../platform/settings";
+import { FIXED_STEP_MS } from "../../render/loop";
+import { SCREEN_GUARD_MS } from "../../render/run-scene";
 import type { ListenPad } from "../binding-rows";
 import { promptsOf } from "../controls-model";
 import { createFocusSystem } from "../focus";
@@ -38,11 +40,18 @@ import "./career.css";
  *
  * Escape and the gamepad's button for it go back page by page to the office, and from there out of the
  * career. The pages stay as they were left, so back is where the player was.
+ *
+ * What comes up to be read, a result, a message that is due or a question nobody asked for, ignores every
+ * press for `SCREEN_GUARD_MS`: the second of two quick ones was meant for what was there before.
  */
 export interface Desk {
   /** Shows the controls of the device the player used last. Call it on every frame. */
   controls(view: ControlsView): void;
   press(press: MenuPress): void;
+  /** A new frame: the player has seen what the last one had. Call it before the frame's presses. */
+  seen(): void;
+  /** Time goes by. */
+  pass(dtMs: number): void;
   settingsOpen(): boolean;
   /** Goes to a page, as a press on the way there does. */
   go(page: Page): void;
@@ -76,6 +85,8 @@ export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
   readonly saved?: Career | null;
   /** A career that found another one in its place, which `career` is: the player says which one goes on. */
   readonly refused?: Career | null;
+  /** Whether it comes after the board or the title, which a second press may still be meant for. */
+  readonly after?: boolean;
   /** Why the career that is there can't be opened. Then nobody new is made before the player says so. */
   readonly trouble?: Trouble | null;
   /** Tries again to open it. */
@@ -100,6 +111,8 @@ const NAV: readonly { readonly page: Page; readonly name: string }[] = [
   { page: { kind: "history" }, name: "You" },
 ];
 
+/** For what has come up since the last frame. Its time only counts from the next one on (`seen`). */
+const UNSEEN = Number.NEGATIVE_INFINITY;
 /** What can have the focus on a page. */
 const CONTROLS = 'button, input, select, [tabindex="0"]';
 /** How far a press scrolls a page, as a share of what is in view. */
@@ -175,6 +188,32 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
         return moneyPage(hands, page);
     }
   };
+  /** How long what came up to be read has been on show, or `UNSEEN`. */
+  let upMs = SCREEN_GUARD_MS;
+  const isUnread = (): boolean => upMs < SCREEN_GUARD_MS;
+  /**
+   * The buttons look off for as long as they take no press, and come on in the second half of that. A slow
+   * computer's frames can make it longer. It is only a look: they keep the focus, and nothing is read out again.
+   */
+  const setUp = (ms: number): void => {
+    upMs = ms;
+    hud.dataset.unread = String(isUnread());
+    hud.style.setProperty("--come-on", String(Math.max(0, (2 * ms) / SCREEN_GUARD_MS - 1)));
+  };
+  /** Goes to a page to be read, which no press takes away again at once. */
+  const bring = (page: Page): void => {
+    go(page);
+    setUp(UNSEEN);
+  };
+  // A press of the mouse, of a key or of the gamepad: they all end in a click. The bars stand where they
+  // were, so a press on them is meant.
+  const onClick = (e: MouseEvent): void => {
+    if (!isUnread() || !(e.target instanceof Node)) return;
+    if (!stage.contains(e.target) && !ask.contains(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  hud.addEventListener("click", onClick, { capture: true });
   const say = (words: string | null): void => {
     note.hidden = words === null;
     text(note, words ?? "");
@@ -193,8 +232,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       unsaved = { career, fresh: over, from, ahead: kept.ahead === true };
     }
     if (kept.career === undefined) return true;
-    // Another window has the career. The player sees where it stands, and may have to choose.
+    // Another window has the career. The player sees where it stands, and may have to choose. A second press
+    // was meant for their own, and must not go on with this one.
     enter();
+    setUp(UNSEEN);
     if (kept.asks === true) askWhich(next);
     return false;
   };
@@ -206,6 +247,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (isSameCareer(career, mine)) {
       openQuestion({
         title: "Which one goes on?",
+        unasked: true,
         text: `Your career went on in another window, to ${when(career)}. Here it is ${when(mine)}, and not all of that is saved. Only one of them can stay.`,
         close: "Go on with the other window's",
         answers: [
@@ -223,6 +265,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     }
     openQuestion({
       title: "There is a career already",
+      unasked: true,
       text: `Another window has one: ${you(career)}, ${when(career)}. It stays unless ${you(mine)} takes its place.`,
       close: `Go on with ${you(career)}`,
       answers: [
@@ -258,6 +301,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
         : `What is saved is at season ${from.world.season}, week ${from.world.week}. If you go now, you come back to that, and the rest is gone.`;
     openQuestion({
       title: "Your career isn't saved",
+      unasked: true,
       text: ahead
         ? "A newer version of the game has a career here now, and only that version can open it. If you go now, you can't come back to this one."
         : saves,
@@ -302,6 +346,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (page.kind === "office") trail = trail.slice(0, 1);
     // From the bar the way back is to the office, however far the player has gone.
     else trail = [...trail, { page, view: make(page), step: -1 }];
+    // The player goes there themselves, away from what they may not have read. `bring` says otherwise.
+    setUp(SCREEN_GUARD_MS);
     showPage(true);
   };
   const back = (): void => {
@@ -317,12 +363,12 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (career === null) return;
     trail = trail.slice(0, 1);
     if (match) {
-      go({ kind: "match-result" });
+      bring({ kind: "match-result" });
       return;
     }
     // All that ended since, however many weeks that was.
     const events = endedSince(source(), before.world);
-    if (events.length > 0) go({ kind: "event-result", events });
+    if (events.length > 0) bring({ kind: "event-result", events });
     else showPage(true);
   };
   /** On to the next tournament. A stop in the pub league's break says why, and what there is to do. */
@@ -345,8 +391,9 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       const waiting = api.waiting(career);
       if (waiting.kind === "match") go({ kind: "match" });
       else if (waiting.kind === "drill") go({ kind: "drill" });
-      else if (waiting.kind === "message") go({ kind: "messages", message: waiting.message.id });
-      else if (waiting.kind === "week") {
+      else if (waiting.kind === "message") {
+        bring({ kind: "messages", message: waiting.message.id });
+      } else if (waiting.kind === "week") {
         if (change((c) => api.goOn(c))) arrive(before);
       }
     },
@@ -357,9 +404,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     takeOn(mode: MatchMode) {
       if (career === null) return;
       const before = career;
-      // A match at the board already goes on there. It isn't taken on again.
+      // A match at the board already goes on there. It isn't taken on again, but another window may have
+      // played it since, which only a save finds out.
       const taken = mode !== "simulate" && career.match !== null;
-      if (!taken && !change((c) => api.takeOn(c, mode))) return;
+      if (taken ? !take(career, false) : !change((c) => api.takeOn(c, mode))) return;
       if (career.match !== null) options.onMatch?.(career);
       else arrive(before, true);
     },
@@ -486,6 +534,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     card.append(text(el("h2", "career-heading"), question.title), line(question.text), list, close);
     ask.replaceChildren(card);
     ask.hidden = false;
+    if (question.unasked === true) setUp(UNSEEN);
     (list.querySelector<HTMLElement>("[data-picked=true]:not(:disabled)") ?? close).focus();
   };
   const closeQuestion = (): void => {
@@ -540,6 +589,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
 
   const goBack = (): void => {
     if (panel.isOpen()) panel.back();
+    else if (isUnread()) return;
     else if (!ask.hidden) closeQuestion();
     else back();
   };
@@ -559,7 +609,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   };
   /** The key for the way on, in the office only: elsewhere it belongs to the page. */
   const onward = (): boolean => {
-    if (trail.length !== 1 || career === null) return false;
+    if (trail.length !== 1 || career === null || isUnread()) return false;
     hands.goOn();
     return true;
   };
@@ -631,9 +681,12 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   };
   enter();
   if (career !== null && options.page !== undefined && options.page.kind !== "office") {
-    go(options.page);
+    // The result of the match that was at the board, which a press there ended.
+    if (options.page.kind === "match-result") bring(options.page);
+    else go(options.page);
     (document.activeElement as HTMLElement | null)?.blur();
   }
+  if (options.after === true) setUp(UNSEEN);
 
   if (options.refused != null) askWhich(options.refused);
   // What isn't saved yet gets its last chance as the page is left.
@@ -669,6 +722,13 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
           ),
         ),
       );
+    },
+    seen() {
+      // The step under way may have begun before.
+      if (upMs === UNSEEN) setUp(-FIXED_STEP_MS);
+    },
+    pass(dtMs) {
+      if (isUnread()) setUp(upMs + dtMs);
     },
     settingsOpen: () => panel.isOpen(),
     press(press) {

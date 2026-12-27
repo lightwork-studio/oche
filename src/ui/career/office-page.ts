@@ -153,6 +153,7 @@ export function askOpen(hands: Hands, playOn: () => void): boolean {
   if (tip === null || tip.asks === null) return false;
   hands.ask({
     title: tip.asks,
+    unasked: true,
     text: `You aren't entered for anything before then. You could enter the ${tip.name}. ${tip.text} ${tip.chance}`,
     answers: [
       {

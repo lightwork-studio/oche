@@ -2301,3 +2301,27 @@ button.career-slot:hover {
     width: calc(8 * var(--u));
   }
 }
+
+/* What has just come up takes no press for a moment. Its buttons come on by then, with the game's clock (`desk.ts`).
+   The page behind a question was there before, so it stays as it is. */
+.career[data-unread="true"]
+  :is(.career-ask, .career-desk:has(+ .career-ask[hidden]) .career-stage)
+  button {
+  opacity: calc(0.45 + 0.55 * var(--come-on));
+  cursor: default;
+}
+
+.career[data-reduced-motion="true"][data-unread="true"]
+  :is(.career-ask, .career-desk:has(+ .career-ask[hidden]) .career-stage)
+  button {
+  opacity: 0.45;
+}
+
+/* A notice about the save stands at the left of the title (`text-size.css`), and so of what lies over the title.
+   In a squarer window that makes way for it. */
+@media (min-aspect-ratio: 3 / 4) {
+  .hud:has(> .hud-notice:not([hidden])) > .career-failed {
+    box-sizing: border-box;
+    padding-left: max(0px, calc(1046 * var(--u) - 100vw));
+  }
+}

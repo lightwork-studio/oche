@@ -139,6 +139,11 @@ interface OwedRun {
   readonly run: RunState;
   /** The leg the player left it in, or null. */
   readonly left: LegRecord | null;
+  /**
+   * The same run as it was counted before it came back from an older save, in another window. It says of legs
+   * that `run` knows nothing of.
+   */
+  readonly earlier: readonly OwedRun[];
 }
 
 /** Something earned since the last save, in the run with the ID `of`. */
@@ -187,11 +192,13 @@ export function createProfileKeeper(
       (a, b) =>
         Number(a.run.provisional) - Number(b.run.provisional) || a.run.number - b.run.number,
     );
-    for (const { run, left } of runs) {
+    const recount = ({ run, left, earlier }: OwedRun): OwedRun => {
+      const before = earlier.map(recount);
       const own: RunState = { ...run, number: ownNumber(next, run), provisional: false };
       next = track(next, own, left, content, true).profile;
-      owed.set(run.id, { run: own, left });
-    }
+      return { run: own, left, earlier: before };
+    };
+    for (const entry of runs) owed.set(entry.run.id, recount(entry));
     // What was earned in the middle of a leg that isn't over. What the file lacks beyond that, another
     // window has reset.
     for (const { kind, id, of: runId } of fresh) {
@@ -278,7 +285,11 @@ export function createProfileKeeper(
     const before = owed.get(run.id);
     const leftBefore =
       before?.run.results.length === run.results.length ? (before?.left ?? null) : null;
-    owed.set(run.id, { run, left: left ? inPlay : leftBefore });
+    const earlier =
+      before === undefined
+        ? []
+        : [...before.earlier, { ...before, earlier: [] }].filter((b) => !goesOnFrom(run, b.run));
+    owed.set(run.id, { run, left: left ? inPlay : leftBefore, earlier });
     const next = track(profile, run, inPlay, content, left);
     if (!same(next.profile, profile)) {
       profile = next.profile;
@@ -370,6 +381,12 @@ export function createProfileKeeper(
       return !slot.readOnly;
     },
   };
+}
+
+/** Whether `run` has every leg that `before`, a state of the same run, has, and so says all of it. */
+function goesOnFrom(run: RunState, before: RunState): boolean {
+  const legs = run.results.slice(0, before.results.length);
+  return JSON.stringify(legs) === JSON.stringify(before.results);
 }
 
 function same(a: Profile, b: Profile): boolean {

@@ -252,11 +252,11 @@ export function createSaveSlot<T>(
     }
     const wasUnread = backupUnread;
     backupUnread = false;
-    // It may be what this slot saved last, if someone else has saved once since.
-    const own = text === seenBackup || text === seen;
-    const decoded = text === null || own ? null : tryDecode(text);
+    // Known or not, it may be a newer game's: a load that found one there has seen it, too.
+    const decoded = text === null ? null : tryDecode(text);
     if (decoded?.ok) {
-      if (!wasUnread) return null;
+      // It may be what this slot saved last, if someone else has saved once since.
+      if (!wasUnread || text === seenBackup || text === seen) return null;
       // Someone else's. The next load finds it.
       locked = true;
       return { ok: false, reason: "locked", message: "the slot's backup hasn't been read yet" };

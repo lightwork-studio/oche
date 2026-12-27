@@ -31,11 +31,17 @@ export function createCareerScene(
       onFocusMove: () => play("hover"),
     });
     const quiet = createUiSounds(root, play);
+    let drawn = false;
     return {
       update() {
         steps++;
+        desk.pass(FIXED_STEP_MS);
       },
       render() {
+        // Before the gamepad's presses: what they bring up is only seen in the next frame, and so is the desk
+        // itself, which is made in its first.
+        if (drawn) desk.seen();
+        drawn = true;
         controls.poll();
         for (const press of controls.menu(true)) desk.press(press);
         controls.lost();

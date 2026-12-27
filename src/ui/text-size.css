@@ -283,6 +283,30 @@
   }
 }
 
+/* In a window about as high as it is wide the card stands right beside the notice, and takes all the room up to
+   the settings' button: with the career on it as well, a narrower one is higher than the window. */
+@media (3 / 4 <= aspect-ratio <= 9 / 8) {
+  .hud:has(> .hud-notice:not([hidden])) > :has(> .hud-title-card) {
+    justify-content: flex-start;
+    padding-left: calc(308 * var(--u));
+  }
+
+  .hud:has(> .hud-notice:not([hidden])) .hud-title-card {
+    width: min(calc(360 * var(--u)), calc(100% - 116 * var(--u)));
+  }
+
+  [data-text-size="largest"] .hud:has(> .hud-notice:not([hidden])) .hud-title-card {
+    width: min(calc(400 * var(--u)), calc(100% - 116 * var(--u)));
+  }
+
+  [data-text-size="largest"]
+    .hud:has(> .hud-notice:not([hidden]))
+    .hud-title-card
+    .hud-menu-button {
+    margin-top: calc(6 * var(--u));
+  }
+}
+
 @media (aspect-ratio < 3 / 4) {
   .hud:has(> :not([hidden]) > .hud-title-card) > .hud-notice.hud-notice.hud-notice {
     bottom: calc(56 * var(--u));

@@ -87,6 +87,7 @@ function sitDown(
       if (leftMs !== undefined) haste.push(leftMs());
       return { note: null, ...answer };
     },
+    overtaken: () => false,
     prove() {
       proven.push(kept.length);
       return answer.unproven ?? null;
@@ -934,6 +935,61 @@ describe("stopping", () => {
     table.page.dispatchEvent(new Event("pagehide"));
     expect(table.kept).toHaveLength(1);
     expect(table.done).toBeNull();
+  });
+
+  it("throws no dart once another window has gone on with the career while it stood still", () => {
+    for (const stop of ["pause", "settings"] as const) {
+      const storage = memorySaveStorage();
+      const mine = keepCareer(storage);
+      const career = atBoard();
+      mine.keep(career, { fresh: true });
+      const table = sitDown(career, "normal", {}, false, undefined, boardKeeping(mine, career));
+      const { game } = table;
+      const now = { held: false };
+      const { read } = storage;
+      storage.read = (name) => {
+        if (now.held) throw new Error("EBUSY");
+        return read(name);
+      };
+      const stand = (): void => {
+        if (stop === "pause") game.pause?.();
+        else game.settingsOver?.(true);
+        expect(game.paused).toBe(true);
+      };
+      const goOn = (): void => {
+        if (stop === "pause") game.resume?.();
+        else game.settingsOver?.(false);
+      };
+      play(game, (g) => past(g) && g.state.turn === 0 && g.state.phase === "aiming");
+      stand();
+      goOn();
+      expect(game.paused, `${stop}, on its own`).toBe(false);
+      expect(table.left).toBeNull();
+
+      stand();
+      const other = keepCareer(storage);
+      const { career: there } = other.open();
+      if (there === null) throw new Error("no career is saved");
+      const over = CAREER.giveUp(there);
+      expect(other.keep(over, { fresh: false }).saved).toBe(true);
+      // While nobody can say what is in the file, the match goes on.
+      now.held = true;
+      goOn();
+      expect(game.paused, `${stop}, held`).toBe(false);
+      expect(game.now().problem).toBeNull();
+      expect(table.left).toBeNull();
+      now.held = false;
+      const { timeMs } = game.state;
+      // Held, so that the save on the way into the menu doesn't find the other one first.
+      now.held = true;
+      stand();
+      now.held = false;
+      goOn();
+      expect(table.left?.step, stop).toBe(over.step);
+      expect(table.left?.match, stop).toBeNull();
+      expect(table.notes, stop).toEqual([expect.stringContaining("went on in another window")]);
+      expect(game.state.timeMs).toBe(timeMs);
+    }
   });
 
   it("leaves with another window's career that the end of a match finds, and has no result", () => {
