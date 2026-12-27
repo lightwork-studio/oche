@@ -380,6 +380,7 @@ test("the match's menu says that the opponent's pace isn't kept, where no settin
   await page.evaluate((text) => localStorage.setItem("oche.settings", text), newer);
   await pause();
   await page.getByTestId("opponent-pace").selectOption("instant");
+  await expect(note).toBeVisible();
   await expect(note).toContainText("from a newer version");
   expect(await page.evaluate(() => localStorage.getItem("oche.settings"))).toBe(newer);
   const faults: string[] = [];
