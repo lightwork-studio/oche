@@ -12,25 +12,40 @@ import type { Career } from "../types";
 import { drawNameOf, firstNameKind } from "../world/names";
 import type { Person } from "../world/types";
 import { NAMED_EVENTS, namedEvent, nameKeyOf } from "./events";
-import { decodeKept, decodeNames, encodeNames, readNamesFile, writeNamesFile } from "./file";
+import {
+  decodeKept,
+  decodeNames,
+  encodeKept,
+  encodeNames,
+  readNamesFile,
+  writeNamesFile,
+} from "./file";
 import {
   byStanding,
-  carryOver,
+  changedTo,
+  comeBackTo,
   countOf,
-  hasAll,
+  type DatedNames,
+  goneFrom,
   inventedName,
+  isOverruled,
+  joined,
   KEPT_CAREERS,
   KEPT_OTHERS,
   leftOver,
+  MOST_TIME,
   type NamedPerson,
   type Names,
   NO_NAMES,
+  NONE_DATED,
   nameEvent,
   namePerson,
   peopleIn,
+  shownOf,
   takeIn,
   toShare,
   waitingIn,
+  withoutOldest,
 } from "./names";
 import { asInvented, calledWith, INVENTED, namedApi, namedTour } from "./show";
 import { briefly, LONGEST, nameFault, tidyName } from "./text";
@@ -500,18 +515,25 @@ describe("another career's names", () => {
   });
 
   it("fit into a file of the desktop game with all the careers there can be", () => {
+    // As many as the plan says (docs/plan.md, "When the file can't be read or written").
+    const PEOPLE = 650;
     // The longest name, of letters that take the most room, and with where it is from.
     const long = (letters: number) => "\u{20000}".repeat(letters);
-    const people = byStanding(world).map((p) => ({
-      ...{ id: 100_000 + p.id, was: inventedName(p), country: p.country },
-      ...{ first: long(LONGEST.first), last: long(LONGEST.last) },
-      ...{ nickname: long(LONGEST.nickname), from: `0123abcd:${100_000 + p.id}` },
-    }));
+    // Who came later has names like theirs.
+    const everybody = byStanding(world);
+    const people = Array.from({ length: PEOPLE }, (_, i) => {
+      const { country, ...p } = everybody[i % everybody.length] ?? first;
+      return {
+        ...{ id: 1000 + i, was: inventedName(p), country },
+        ...{ first: long(LONGEST.first), last: long(LONGEST.last) },
+        ...{ nickname: long(LONGEST.nickname), from: `0123abcd:${1000 + i}` },
+      };
+    });
     const careers = Array.from({ length: KEPT_CAREERS }, (_, i) => ({
       ...{ world: `0000000${i}`, people },
     }));
     const events = new Map(NAMED_EVENTS.map(({ key }) => [key, long(LONGEST.event)]));
-    const text = encodeNames({ events, careers });
+    const text = encodeNames({ events, careers }, 2 ** 32);
     expect(decodeNames(text).careers).toHaveLength(KEPT_CAREERS);
     // `MAX_TEXT_BYTES` in `electron/file-store.ts`.
     expect(new TextEncoder().encode(text).length).toBeLessThan(1_000_000);
@@ -575,70 +597,197 @@ describe("another career's names", () => {
   });
 });
 
-describe("names that couldn't be kept", () => {
+describe("names of two windows", () => {
   const cup = (names: Names, name: string | null) => nameEvent(names, "seaside", name);
   const finals = (names: Names, name: string | null) => nameEvent(names, "world", name);
   const one = namePerson(cup(NO_NAMES, "Example Cup"), world, first.id, NAME);
+  const start = changedTo(NONE_DATED, one, 100);
+  /** `start` with names changed at some time. */
+  const at = (time: number, to: (names: Names) => Names, from = start) =>
+    changedTo(from, to(shownOf(from)), time);
+  const both = (a: DatedNames, b: DatedNames) => shownOf(joined(a, b));
+  /** The same names, with the same times, are the same text. */
+  const same = (a: DatedNames, b: DatedNames) => expect(encodeKept(a)).toBe(encodeKept(b));
+  const inCareers = (...worlds: number[]): Names => ({
+    events: new Map(),
+    careers: worlds.map((n) => ({
+      world: `0000000${n}`,
+      people: [{ id: n, was: "Somebody Else", country: first.country, ...NAME }],
+    })),
+  });
+  const careersOf = (names: DatedNames) =>
+    shownOf(names)
+      .careers.map(({ world }) => Number(world))
+      .join("");
 
-  it("go over what somebody else has kept, which else stays as it is", () => {
-    const mine = finals(namePerson(cup(one, null), world, first.id, null), "Mine");
-    const theirs = nameEvent(namePerson(one, world, second.id, NAME), "floor", "Theirs");
-    const both = carryOver(one, mine, theirs);
-    expect(Object.fromEntries(both.events)).toEqual({ world: "Mine", floor: "Theirs" });
-    expect([...peopleIn(both, world).keys()]).toEqual([second.id]);
-    // The same name changed by both is this window's.
-    expect(carryOver(one, cup(one, "Mine"), cup(one, "Theirs")).events.get("seaside")).toBe("Mine");
-    const other = namePerson(one, world, first.id, { ...NAME, last: "Mine" });
-    const third = namePerson(one, world, first.id, { ...NAME, last: "Theirs" });
-    expect(peopleIn(carryOver(one, other, third), world).get(first.id)?.last).toBe("Mine");
+  it("are joined, and the last change counts, whoever looks first", () => {
+    const mine = at(200, (names) => finals(cup(names, "Mine"), "Mine"));
+    const theirs = at(300, (names) =>
+      nameEvent(cup(namePerson(names, world, second.id, NAME), "Theirs"), "floor", "Theirs"),
+    );
+    expect(Object.fromEntries(both(mine, theirs).events)).toEqual({
+      ...{ seaside: "Theirs", world: "Mine", floor: "Theirs" },
+    });
+    expect(new Set(peopleIn(both(mine, theirs), world).keys())).toEqual(
+      new Set([first.id, second.id]),
+    );
+    same(joined(mine, theirs), joined(theirs, mine));
   });
 
-  it("aren't taken for put back in a file that was begun anew", () => {
-    const theirs = namePerson(finals(NO_NAMES, "Theirs"), world, second.id, NAME);
-    const both = carryOver(one, one, theirs, []);
-    expect(Object.fromEntries(both.events)).toEqual({ seaside: "Example Cup", world: "Theirs" });
-    expect(new Set(peopleIn(both, world).keys())).toEqual(new Set([first.id, second.id]));
-    expect([hasAll(both, one), hasAll(both, theirs), hasAll(theirs, one)]).toEqual([
-      ...[true, true, false],
-    ]);
-    const other = namePerson(one, world, first.id, { ...NAME, last: "Other" });
-    expect(hasAll(other, one)).toBe(false);
-    expect(carryOver(one, one, other, [])).toEqual(other);
-    // One this window has had before is older than what it has.
-    expect(carryOver(one, one, other, [NO_NAMES, other])).toEqual(one);
-    const cups = cup(one, "Older");
-    expect(carryOver(one, one, cups, [cups]).events.get("seaside")).toBe("Example Cup");
+  it("stay put back where somebody still has them, and are named again after that", () => {
+    const back = at(200, (names) => namePerson(cup(names, null), world, first.id, null));
+    expect(both(start, back)).toEqual(NO_NAMES);
+    const again = at(300, (names) => cup(names, "Again"), back);
+    expect(both(again, start).events.get("seaside")).toBe("Again");
+    expect(both(again, start).careers).toEqual([]);
   });
 
-  it("leave the names of the careers that came last", () => {
-    const from = (...worlds: string[]): Names => {
-      const [own] = one.careers;
-      if (own === undefined) throw new Error("there are no names");
-      return { events: new Map(), careers: worlds.map((world) => ({ ...own, world })) };
+  it("go by the names themselves where both were changed in the same second", () => {
+    const [a, b] = [at(200, (names) => cup(names, "A")), at(200, (names) => cup(names, "B"))];
+    const back = at(200, (names) => cup(names, null));
+    for (const [x, y] of [
+      [a, b],
+      [b, a],
+      [b, back],
+      [back, b],
+    ] as const) {
+      expect(both(x, y).events.get("seaside")).toBe("B");
+    }
+    // Only the window whose name went by it has to say so.
+    expect([isOverruled(a, a, b), isOverruled(b, b, joined(a, b))]).toEqual([true, false]);
+  });
+
+  it("can be changed after a clock that was years ahead, or that is put back", () => {
+    const ahead = at(4e9, (names) => cup(names, "Ahead"));
+    for (const clock of [0, 300, 4e9, Number.MAX_SAFE_INTEGER]) {
+      const later = at(clock, (names) => cup(names, "Later"), ahead);
+      expect(both(ahead, later).events.get("seaside")).toBe("Later");
+      same(decodeKept(encodeKept(later)), later);
+    }
+    // No clock gets anywhere near the limit.
+    const mad = at(Number.MAX_SAFE_INTEGER, (names) => cup(names, "Mad"));
+    expect(mad.events.get("seaside")?.at).toBeLessThan(MOST_TIME / 2);
+    // At the limit there is no later. Everything can still be changed and read.
+    const last: DatedNames = {
+      ...start,
+      events: new Map([["seaside", { at: MOST_TIME, name: "Last" }]]),
     };
-    const before = from("c", "b", "a", "z");
-    // Another window has begun the next career in the meantime.
-    const theirs = from("d", "c", "b", "a");
-    const both = carryOver(before, finals(before, "Mine"), theirs);
-    expect(both.careers.map(({ world }) => world)).toEqual(["d", "c", "b", "a"]);
-    expect(both.events.get("world")).toBe("Mine");
+    const after = at(300, (names) => cup(names, "Next"), last);
+    expect(shownOf(after).events.get("seaside")).toBe("Next");
+    expect(after.events.get("seaside")?.at).toBe(MOST_TIME);
+    same(decodeKept(encodeKept(after)), after);
   });
 
-  it("have a mark for that in their own file, and none in one to hand on", () => {
-    expect(decodeKept(encodeNames(one))).toEqual({ names: one, anew: null });
-    expect(decodeKept(encodeNames(one, "0123abcd"))).toEqual({ names: one, anew: "0123abcd" });
-    for (const mark of ["", "0123ABCD", "0123abcd0", "x".repeat(1e5)]) {
-      expect(() => decodeKept(encodeNames(one, mark)), mark.slice(0, 9)).toThrow(/anew/);
+  it("take one entry for everybody and everything, however often they are renamed and put back", () => {
+    let names = start;
+    for (let i = 0; i < 50; i++) {
+      const name = i % 3 === 0 ? null : { ...NAME, last: `Name ${"abcdefghij"[i % 10]}` };
+      names = at(200 + i, (now) => cup(namePerson(now, world, first.id, name), null), names);
+      names = at(200 + i, (now) => cup(now, "Example Cup"), names);
+    }
+    expect(names.events.size).toBe(1);
+    expect([...names.careers.values()].map(({ people }) => people.size)).toEqual([1]);
+  });
+
+  it("of the last careers stay, and one the player comes back to is the last", () => {
+    const four = changedTo(NONE_DATED, inCareers(4, 3, 2, 1), 100);
+    expect(careersOf(four)).toBe("4321");
+    const next = changedTo(four, inCareers(5, 4, 3, 2, 1), 200);
+    expect(careersOf(next)).toBe("54321");
+    expect(careersOf(withoutOldest(next))).toBe("5432");
+    // The dropped one stays dropped.
+    expect(careersOf(withoutOldest(joined(withoutOldest(next), four)))).toBe("5432");
+    const back = comeBackTo(next, "00000001", 300);
+    expect(careersOf(withoutOldest(back))).toBe("1543");
+    expect(comeBackTo(back, "00000001", 400)).toBe(back);
+    expect(comeBackTo(back, "00000009", 400)).toBe(back);
+    // One without names takes no place, but its names don't come back.
+    const none = changedTo(next, inCareers(5, 3, 2, 1), 300);
+    expect(careersOf(withoutOldest(none))).toBe("5321");
+    expect(careersOf(withoutOldest(joined(withoutOldest(none), four)))).toBe("5321");
+  });
+
+  it("that were handed on are only gone for the career the player is in", () => {
+    const four = inCareers(4, 3, 2, 1);
+    const [first, ...others] = four.careers;
+    const [own] = first?.people ?? [];
+    if (own === undefined) throw new Error("nobody has a name");
+    const handedOn = [{ world: "00000005", people: [{ ...own, id: 9, from: "00000004:4" }] }];
+    const mine = changedTo(NONE_DATED, four, 100);
+    const now = changedTo(NONE_DATED, { ...four, careers: [...handedOn, ...others] }, 200);
+    expect(goneFrom(mine, now, null)).toEqual([]);
+    expect(goneFrom(mine, now, "00000003")).toEqual([]);
+    expect(goneFrom(mine, now, "00000004")).toEqual([{ world: "00000004", people: [own] }]);
+  });
+
+  it("are the same however many are joined, in whichever order, and joined again", () => {
+    const EVENTS = ["seaside", "world", "floor"];
+    for (let run = 0; run < 2000; run++) {
+      const rng = createRng(`joined:${run}`);
+      const start = changedTo(NONE_DATED, inCareers(2, 1), 1);
+      /** Something that was changed a few times since, at times that are often the same. */
+      const some = (): DatedNames => {
+        let names = start;
+        for (let i = rng.int(0, 8); i > 0; i--) {
+          const now = shownOf(names);
+          const name = [null, "One", "Two"][rng.int(0, 2)] ?? null;
+          const n = rng.int(1, 7);
+          const mark = `0000000${n}`;
+          const others = now.careers.filter((c) => c.world !== mark);
+          const own = now.careers.find((c) => c.world === mark)?.people ?? [];
+          const id = rng.int(1, 3);
+          const person = { id, was: "Somebody Else", country: first.country, ...NAME };
+          const rest = own.filter((p) => p.id !== id);
+          const people = name === null ? rest : [{ ...person, last: name }, ...rest];
+          names =
+            rng.next() < 0.4
+              ? changedTo(names, nameEvent(now, EVENTS[rng.int(0, 2)] ?? "", name), rng.int(1, 6))
+              : changedTo(
+                  names,
+                  {
+                    ...now,
+                    careers: [...(people.length > 0 ? [{ world: mark, people }] : []), ...others],
+                  },
+                  rng.int(1, 6),
+                );
+        }
+        return names;
+      };
+      const [a, b, c] = [some(), some(), some()];
+      const all = joined(joined(a, b), c);
+      same(all, joined(a, joined(b, c)));
+      same(all, joined(joined(c, a), b));
+      same(all, joined(b, joined(c, a)));
+      same(all, joined(all, b));
+      same(all, joined(all, all));
+      same(decodeKept(encodeKept(withoutOldest(all))), withoutOldest(all));
+      // With only the last careers kept, two windows settle once each has looked.
+      const [x, y] = [withoutOldest(a), withoutOldest(b)];
+      const file = withoutOldest(joined(x, y));
+      same(file, withoutOldest(joined(y, x)));
+      for (const window of [x, y, file]) same(file, withoutOldest(joined(file, window)));
+      expect(shownOf(file).careers.length).toBeLessThanOrEqual(KEPT_CAREERS);
+    }
+  });
+
+  it("have their times in their own file, checked like all else, and none in one to hand on", () => {
+    same(decodeKept(encodeKept(start)), start);
+    const back = at(200, (names) => cup(names, null));
+    expect(decodeKept(encodeKept(back)).events.get("seaside")).toEqual({ at: 200, name: null });
+    for (const time of [-1, 1.5, MOST_TIME + 1, Number.MAX_SAFE_INTEGER]) {
+      for (const from of [start, back]) {
+        const events = new Map([...from.events].map(([key, e]) => [key, { ...e, at: time }]));
+        expect(() => decodeKept(encodeKept({ ...from, events })), `${time}`).toThrow(/at must be/);
+        const careers = new Map([...from.careers].map(([key, c]) => [key, { ...c, at: time }]));
+        expect(() => decodeKept(encodeKept({ ...from, careers })), `${time}`).toThrow(/at must be/);
+      }
     }
     const file = JSON.parse(writeNamesFile(one));
-    expect(() => readNamesFile(JSON.stringify({ ...file, anew: "0123abcd" }))).toThrow(/anew/);
-  });
-
-  it("are nothing where nothing has changed", () => {
-    const theirs = finals(NO_NAMES, "Theirs");
-    expect(carryOver(one, one, theirs)).toBe(theirs);
-    expect(carryOver(one, one, NO_NAMES)).toBe(NO_NAMES);
-    expect(carryOver(NO_NAMES, one, NO_NAMES)).toEqual(one);
+    expect(() => readNamesFile(JSON.stringify({ ...file, at: 1 }))).toThrow(/at isn't a known/);
+    const [event] = file.events;
+    expect(() => readNamesFile(JSON.stringify({ ...file, events: [{ ...event, at: 1 }] }))).toThrow(
+      /at isn't a known/,
+    );
   });
 });
 

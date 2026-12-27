@@ -2,13 +2,25 @@ import { DataError, readList, readNumber, readObject, readString } from "../../p
 import { decodeSaveFile, encodeSaveFile, NewerSaveError, type SaveFormat } from "../../save-file";
 import { countryOf } from "../world/names";
 import { namedEvent } from "./events";
-import { type CareerNames, MOST_PEOPLE, type NamedPerson, type Names } from "./names";
+import {
+  type CareerNames,
+  changedTo,
+  type Dated,
+  type DatedCareer,
+  type DatedNames,
+  MOST_PEOPLE,
+  MOST_TIME,
+  type NamedPerson,
+  type Names,
+  NONE_DATED,
+  shownOf,
+} from "./names";
 import { LONGEST, type NameFault, nameFault, tidyName } from "./text";
 
 /**
- * The names as text, in two wrappings round the same data. Beside the career they are kept like every save,
- * with a checksum (`save-file.ts`). What the player saves as a file is plain JSON over many lines, so that it
- * can be read, changed in any editor and handed on:
+ * The names as text, of which there are two. Beside the career they are kept like every save, with a checksum
+ * (`save-file.ts`) and with when each was last changed (`plainDated`). What the player saves as a file is plain
+ * JSON over many lines, so that it can be read, changed in any editor and handed on:
  *
  * ```json
  * {
@@ -36,57 +48,69 @@ const FORMAT: SaveFormat = { format: "oche-names", version: 1, migrations: {} };
 
 /** More than the names of everybody take, and less than a page has trouble with. */
 export const MOST_BYTES = 1_000_000;
-/** More careers than the game keeps names of may come from a newer one. */
+/** Beside the career there are as many: those with names, and those where all were put back. */
 const MOST_CAREERS = 8;
+const MOST_EVENTS = 1000;
 /** The highest ID, which has to go into a `from`, too, once its name is handed out. */
 const MOST_ID = 999_999_999;
 /** How long a career's mark is, and one with somebody's ID there. */
 const [MARK, FROM_MARK] = [8, 18];
 const MARK_OF = { maxLength: MARK, pattern: /^[0-9a-f]{8}$/ };
 
-function plain({ events, careers }: Names): object {
+const plainEvent = (event: string, name: string): object => ({
+  event,
+  was: namedEvent(event)?.invented ?? "",
+  name,
+});
+
+const plainPerson = (person: NamedPerson): object => {
+  const { id, was, country, first, last, nickname, from } = person;
+  const all = { id, was, country, first, last, nickname };
+  return from === undefined ? all : { ...all, from };
+};
+
+const plain = ({ events, careers }: Names): object => ({
+  events: [...events].map(([event, name]) => plainEvent(event, name)),
+  careers: careers.map(({ world, people }) => ({ world, people: people.map(plainPerson) })),
+});
+
+/** Each with its time, and those that were put back as nothing but that. The same names are the same text. */
+function plainDated({ events, careers }: DatedNames): object {
+  const sorted = <K extends string | number, V>(all: ReadonlyMap<K, V>): [K, V][] =>
+    [...all].sort(([a], [b]) => (a < b ? -1 : 1));
   return {
-    events: [...events].map(([event, name]) => ({
-      event,
-      was: namedEvent(event)?.invented ?? "",
-      name,
-    })),
-    careers: careers.map(({ world, people }) => ({
-      world,
-      people: people.map(({ id, was, country, first, last, nickname, from }) => ({
-        ...{ id, was, country, first, last, nickname },
-        ...(from === undefined ? {} : { from }),
-      })),
+    events: sorted(events).map(([event, { at, name }]) =>
+      name === null ? { at, event } : { at, ...plainEvent(event, name) },
+    ),
+    careers: sorted(careers).map(([world, { at, order, people }]) => ({
+      ...{ world, at, order },
+      people: sorted(people).map(([id, { at, name }]) =>
+        name === null ? { at, id } : { at, ...plainPerson(name) },
+      ),
     })),
   };
 }
 
-/** What lies beside the career. */
-export interface KeptNames {
-  readonly names: Names;
-  /**
-   * A mark that is there since the file was begun anew over a damaged one, and is another one each time. So a
-   * window that still has names from before can tell that they weren't put back (`name-book.ts`).
-   */
-  readonly anew: string | null;
-}
-
-export function encodeNames(names: Names, anew: string | null = null): string {
-  return encodeSaveFile(FORMAT, { ...plain(names), ...(anew === null ? {} : { anew }) });
-}
+export const encodeKept = (names: DatedNames): string => encodeSaveFile(FORMAT, plainDated(names));
 
 /** Throws a `SaveError` for a damaged text, and a `NewerSaveError` for a newer game's. */
-export function decodeKept(text: string): KeptNames {
+export function decodeKept(text: string): DatedNames {
   return decodeSaveFile(text, FORMAT, (data) => {
-    const { events, careers, anew } = readObject(data, "names", ["events", "careers"], ["anew"]);
+    const { events, careers } = readObject(data, "names", ["events", "careers"]);
+    const named = readList(events, "names.events", readDatedEvent, MOST_EVENTS);
+    const of = readList(careers, "names.careers", readDatedCareer, MOST_CAREERS);
     return {
-      names: readNames({ events, careers }, "names"),
-      anew: anew === undefined ? null : readString(anew, "names.anew", MARK_OF),
+      events: new Map(unique(named, "names.events", ([key]) => key)),
+      careers: new Map(unique(of, "names.careers", ([world]) => world)),
     };
   });
 }
 
-export const decodeNames = (text: string): Names => decodeKept(text).names;
+/** What is kept once names have been given, all at the same time. */
+export const encodeNames = (names: Names, at = 1): string =>
+  encodeKept(changedTo(NONE_DATED, names, at));
+
+export const decodeNames = (text: string): Names => shownOf(decodeKept(text));
 
 export function writeNamesFile(names: Names): string {
   const { format, version } = FORMAT;
@@ -114,7 +138,7 @@ export function readNamesFile(text: string): Names {
 
 function readNames(value: unknown, path: string): Names {
   const { events, careers } = readObject(value, path, ["events", "careers"]);
-  const named = readList(events, `${path}.events`, readEvent, 1000);
+  const named = readList(events, `${path}.events`, readEvent, MOST_EVENTS);
   const of = readList(careers, `${path}.careers`, readCareer, MOST_CAREERS);
   return {
     events: new Map(unique(named, `${path}.events`, ([key]) => key)),
@@ -124,10 +148,60 @@ function readNames(value: unknown, path: string): Names {
 
 function readEvent(value: unknown, path: string): readonly [string, string] {
   const o = readObject(value, path, ["event", "name"], ["was"]);
-  const key = readString(o.event, `${path}.event`, { maxLength: 40 });
   if (o.was !== undefined) readString(o.was, `${path}.was`, { maxLength: 200 });
-  if (namedEvent(key) === null) throw new DataError(`${path}.event isn't one the game knows`);
-  return [key, readName(o.name, `${path}.name`, LONGEST.event)];
+  return [readKey(o.event, `${path}.event`), readName(o.name, `${path}.name`, LONGEST.event)];
+}
+
+function readKey(value: unknown, path: string): string {
+  const key = readString(value, path, { maxLength: 40 });
+  if (namedEvent(key) === null) throw new DataError(`${path} isn't one the game knows`);
+  return key;
+}
+
+const readTime = (value: unknown, path: string): number =>
+  readNumber(value, path, { min: 0, max: MOST_TIME, integer: true });
+
+const readId = (value: unknown, path: string): number =>
+  readNumber(value, path, { min: 1, max: MOST_ID, integer: true });
+
+/** Something with its time: as `read` reads it, or, with nothing but its `key`, put back. */
+function readDated<K, T>(
+  value: unknown,
+  path: string,
+  [key, readKeyOf]: readonly [string, (value: unknown, path: string) => K],
+  read: (value: unknown, path: string) => readonly [K, T],
+): readonly [K, Dated<T>] {
+  const isBack = typeof value === "object" && value !== null && Object.keys(value).length === 2;
+  if (isBack) {
+    const o = readObject(value, path, ["at", key]);
+    return [readKeyOf(o[key], `${path}.${key}`), { at: readTime(o.at, `${path}.at`), name: null }];
+  }
+  const { at, ...rest } = (value ?? {}) as Record<string, unknown>;
+  const [id, name] = read(rest, path);
+  return [id, { at: readTime(at, `${path}.at`), name }];
+}
+
+const readDatedEvent = (value: unknown, path: string): readonly [string, Dated<string>] =>
+  readDated(value, path, ["event", readKey], readEvent);
+
+const readDatedPerson = (value: unknown, path: string): readonly [number, Dated<NamedPerson>] =>
+  readDated(value, path, ["id", readId], (person, at) => {
+    const name = readPerson(person, at);
+    return [name.id, name];
+  });
+
+function readDatedCareer(value: unknown, path: string): readonly [string, DatedCareer] {
+  const o = readObject(value, path, ["world", "at", "order", "people"]);
+  const people = readList(o.people, `${path}.people`, readDatedPerson, MOST_PEOPLE);
+  const order = readList(o.order, `${path}.order`, readId, MOST_PEOPLE);
+  return [
+    readString(o.world, `${path}.world`, MARK_OF),
+    {
+      at: readTime(o.at, `${path}.at`),
+      order: unique(order, `${path}.order`, (id) => id),
+      people: new Map(unique(people, `${path}.people`, ([id]) => id)),
+    },
+  ];
 }
 
 function readCareer(value: unknown, path: string): CareerNames {
@@ -145,7 +219,7 @@ function readPerson(value: unknown, path: string): NamedPerson {
   const country = readString(o.country, `${path}.country`, { maxLength: 3 });
   countryOf(country);
   return {
-    id: readNumber(o.id, `${path}.id`, { min: 1, max: MOST_ID, integer: true }),
+    id: readId(o.id, `${path}.id`),
     was: readString(o.was, `${path}.was`, { maxLength: 200 }),
     country,
     first: readName(o.first, `${path}.first`, LONGEST.first),

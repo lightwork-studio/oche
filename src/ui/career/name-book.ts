@@ -1,22 +1,28 @@
-import { decodeKept, encodeNames, type KeptNames } from "../../core/career/names/file";
+import { decodeKept, encodeKept } from "../../core/career/names/file";
 import {
-  carryOver,
-  hasAll,
-  hasReturned,
+  changedTo,
+  comeBackTo,
+  type DatedNames,
+  goneFrom,
   isNone,
+  isOverruled,
+  joined,
+  KEPT_CAREERS,
   type Names,
   NO_NAMES,
+  NONE_DATED,
+  shownOf,
+  withoutOldest,
 } from "../../core/career/names/names";
 import { type Called, calledWith } from "../../core/career/names/show";
-import { checksum } from "../../core/checksum";
 import { NewerSaveError } from "../../core/save-file";
-import { newRunId } from "../../platform/run-id";
 import {
   createSaveSlot,
   type LoadResult,
   type SaveStorage,
   slotFiles,
 } from "../../platform/save-slot";
+import { fullName, plural } from "./format";
 import { type CareerSource, namedSource } from "./source";
 
 /** The names' own files, beside the career's: without them everybody is called what the game calls them. */
@@ -28,8 +34,10 @@ export const NAMES_SLOT = "career-names";
  * written over what may still be good.
  *
  * There is one for as long as the game is open (`saved-career.ts`). So names that couldn't be saved stay, and
- * are tried again whenever the file is looked at. What another window has kept in the meantime stays, too: only
- * what this one has changed goes over it (`carryOver`).
+ * are tried again whenever the file is looked at. Whatever can be read of the file then, or of its backup, is
+ * joined with what this window has, and for each name the last change counts (`joined`). It is only written if
+ * that isn't what it says already. So it makes no difference which window looks first, and once each has looked
+ * they have the same names.
  */
 export interface NameBook {
   readonly names: Names;
@@ -41,15 +49,16 @@ export interface NameBook {
   /**
    * Changes the names and keeps them. If another window has changed them since, it is that window's that are
    * changed. If something turns out to be wrong with the file, nothing is changed before the player has read
-   * that, unless this window had none to put into it again. Gives what to tell the player when they weren't
-   * changed, couldn't be kept or went over a damaged file, or null.
+   * that. Gives what to tell the player when they weren't changed or couldn't be kept, or when names of this
+   * window have gone, or null.
    */
   change(to: (names: Names) => Names): string | null;
   /**
    * Reads the file again if it couldn't be read before, or if another window has written it, and tries again to
-   * save what couldn't be.
+   * save what couldn't be. `world` is the career the player comes to, if it is one (`worldMark`): its names are
+   * the last to go from then on.
    */
-  look(): void;
+  look(world?: string): void;
   /** `source` with the names over all that it says. */
   over(source: CareerSource): CareerSource;
 }
@@ -62,78 +71,90 @@ const LOCKED =
   "Your names are there, but another program has its hands on the file. Give it a moment and come back to this page.";
 const DAMAGED =
   "The file with your names is damaged, so everybody has the name the game gave them.";
-/** What has become of the names over a damaged file, for this window's part. */
-const damageText = ({ isOther = false, isBack = false } = {}): string =>
+/** What has gone of the names this window had, where something has. */
+function lossText(
+  mine: DatedNames,
+  kept: DatedNames,
+  now: DatedNames,
+  here: string | null,
+): readonly string[] {
+  const losses = isOverruled(mine, kept, now)
+    ? ["Another window has a later name for something you have changed here. That one counts."]
+    : [];
+  const careers = goneFrom(mine, now, here);
+  const own = careers.find(({ world }) => world === here);
+  const [first] = (own ?? careers[0])?.people ?? [];
+  if (first === undefined) return losses;
+  const others = careers.reduce((sum, { people }) => sum + people.length, -1);
+  const who = `“${fullName(first)}”${others === 0 ? " is" : ` and ${plural(others, "other name")} are`}`;
+  const older = careers.length - (own === undefined ? 0 : 1);
+  const earlier = older === 0 ? [] : [older === 1 ? "an earlier career" : "earlier careers"];
+  const from = [...(own === undefined ? [] : ["this career"]), ...earlier].join(" and ");
+  return [
+    ...losses,
+    `${who} gone, from ${from}: another window has names from later ones, and only those of ${KEPT_CAREERS} careers are kept.`,
+  ];
+}
+/** The same, where the file was damaged. */
+const damageText = (losses: readonly string[]): string =>
   [
-    "The file with your names was damaged. The names you had here are still here.",
-    ...(isOther ? ["Where another window has a different one, that one counts."] : []),
-    ...(isBack ? ["Some whose name was put back have one again."] : []),
+    "The file with your names was damaged.",
+    ...(losses.length === 0 ? ["The names you had here are still here."] : losses),
     "Have a look at them before you go on.",
   ].join(" ");
-const LOST =
-  "The file with your names was damaged. If another window had saved names in it, they are missing here.";
 const COPIED = " A copy of it is kept.";
 const OLDER = "The last change to your names couldn't be read. These are the ones before it.";
 const UNKEPT = "The names can't be saved right now. They last until you close the game.";
 
-/** How many states of the file a window remembers. */
-const REMEMBERED = 200;
+const inSeconds = (): number => Math.floor(Date.now() / 1000);
+const entriesOf = ({ events, careers }: Names): object => [[...events], careers];
+const isSame = (one: DatedNames, other: DatedNames): boolean =>
+  one === other || encodeKept(one) === encodeKept(other);
 
-export function nameBook(storage: SaveStorage | null): NameBook {
+export function nameBook(storage: SaveStorage | null, clock: () => number = inSeconds): NameBook {
   const slot = createSaveSlot(storage, NAMES_SLOT, {
     decode: decodeKept,
     isNewer: (error) => error instanceof NewerSaveError,
   });
+  /** What this window has. */
+  let mine: DatedNames = NONE_DATED;
+  /** What is in the file, as this window last read or wrote it. */
+  let kept: DatedNames = NONE_DATED;
   let names: Names = NO_NAMES;
-  /** The names in the file, as this window last read or wrote it. Others than `names` when they couldn't be saved. */
-  let kept: Names = NO_NAMES;
-  /** What was in the file before that, or has been here, as far as this window has seen it, the last first. */
-  let past: readonly Names[] = [];
   let called = calledWith(names);
   /** What was wrong with the file as it was last read, or null. */
   let notice: string | null = null;
   /** Whether the last try to save failed. */
   let isUnkept = false;
-  /** The mark of the file as this window last read or wrote it (`KeptNames.anew`). */
-  let mark: string | null = null;
   /** Whether the next save goes over a damaged file. */
   let isDamaged = false;
-  /**
-   * Whether the names have to go into the file even if this window has changed none: it is damaged, or was begun
-   * anew without some of them. `kept` has those, too, so none of them counts as changed here.
-   */
+  /** Whether something has to go into the file. */
   let isDue = false;
+  /** The career the player is in, and whether the names have still to be told. */
+  let here: string | null = null;
+  let isComing = false;
   /** How often the file has been read, so that a change can tell what it is the first to find out. */
   let loads = 0;
-  const set = (next: Names): void => {
-    if (next === names) return;
-    names = next;
-    called = calledWith(next);
+  const set = (next: DatedNames): void => {
+    if (!isSame(next, mine)) {
+      mine = next;
+      const shown = shownOf(next);
+      // Only another date changes nothing that is on show.
+      if (JSON.stringify(entriesOf(shown)) !== JSON.stringify(entriesOf(names))) {
+        names = shown;
+        called = calledWith(shown);
+      }
+    }
+    // Where there never were any names, a damaged file is left as it is.
+    isDue = isDamaged ? mine.events.size + mine.careers.size > 0 : !isSame(mine, kept);
   };
-  const remember = (old: Names): void => {
-    if (old !== past[0]) past = [old, ...past].slice(0, REMEMBERED);
-  };
-  const keep = (now: Names): void => {
-    if (now !== kept) remember(kept);
-    kept = now;
-  };
-  /**
-   * Takes what the file has, with what this window couldn't save over it. If the file was begun anew since, by a
-   * window that didn't know all of this one's names, those it lacks go into it again. Says what to tell the
-   * player then, or null.
-   */
-  const take = ({ names: theirs, anew }: KeptNames): string | null => {
-    const mine = names;
-    const before = [kept, ...past];
-    const plain = carryOver(kept, mine, theirs);
-    // One that still has to go into the file isn't put back either if that lacks it.
-    const isNew = anew !== null && (anew !== mark || isDue);
-    isDue = isNew && !hasAll(plain, mine);
-    set(isDue ? carryOver(kept, mine, theirs, before) : plain);
-    keep(isDue ? carryOver(kept, kept, theirs, before) : theirs);
-    mark = anew;
-    const isBack = isNew && hasReturned(names, mine, before);
-    return isDue || isBack ? damageText({ isOther: !hasAll(names, mine), isBack }) : null;
+  /** Adds what can be read of the file to what this window has. Says what of that has gone by it. */
+  const take = (theirs: DatedNames): readonly string[] => {
+    const next = withoutOldest(joined(mine, theirs));
+    const losses = lossText(mine, kept, next, here);
+    if (!isDamaged) kept = theirs;
+    set(next);
+    return losses;
   };
   const isOpen = (): boolean => !slot.locked && !slot.readOnly;
   /** What a file has, undefined when it can't be read now. */
@@ -144,7 +165,7 @@ export function nameBook(storage: SaveStorage | null): NameBook {
       return undefined;
     }
   };
-  const read = (): LoadResult<KeptNames> => {
+  const read = (): LoadResult<DatedNames> => {
     isDamaged = false;
     const found = slot.load();
     const older =
@@ -163,62 +184,57 @@ export function nameBook(storage: SaveStorage | null): NameBook {
   /** Reads the file, and says whether a change can go on from there. If not, `notice` says why. */
   const load = (): boolean => {
     const found = read();
+    const hadNone = isNone(names);
     loads++;
     notice = null;
     switch (found.status) {
       case "empty":
-        take({ names: NO_NAMES, anew: null });
+        // What couldn't be saved yet stays.
+        kept = NONE_DATED;
+        set(isDue ? mine : NONE_DATED);
         return true;
-      case "loaded":
-        if (found.from === "save") {
-          notice = take(found.value);
-          // Should the file be damaged later, this backup is known to be older than what is here.
-          slot.peekBackup("quick");
-          return notice === null;
-        }
-        if (found.foreign !== false) {
-          notice = take(found.value) ?? OLDER;
-          return false;
-        }
-        if (isNone(names)) {
-          // Nothing to look at first. That there are none goes into it, or the backup's would be back next time.
-          isDue = true;
-          notice = LOST + (isCopied() ? COPIED : "");
-          return true;
-        }
-        break;
       case "newer":
-        notice = isNone(names) ? NEWER : NEWER_SINCE;
+        notice = hadNone ? NEWER : NEWER_SINCE;
         return false;
       case "locked":
         notice = LOCKED;
         return false;
+      case "loaded": {
+        const losses = take(found.value);
+        if (found.from === "save") {
+          notice = losses.length === 0 ? null : losses.join(" ");
+          return true;
+        }
+        if (hadNone && !isNone(names)) notice = OLDER;
+        else if (!hadNone) notice = damageText(losses);
+        break;
+      }
       case "unreadable":
-        notice = found.kept ? `${DAMAGED}${COPIED}` : DAMAGED;
+        set(mine);
+        if (!hadNone) notice = damageText([]);
     }
-    // What this window has is the newest there is. It goes back into the file.
-    isDue = !isNone(names);
-    if (isDue) notice = damageText();
+    notice ??= DAMAGED + (isCopied() ? COPIED : "");
     return false;
   };
-  const isSaved = (): boolean => names === kept && !isDue;
   const save = (): void => {
-    // Drawn, since two windows can come to the same names over the same damage.
-    const anew = isDamaged || isDue ? checksum(newRunId()) : mark;
-    isUnkept = !slot.save(encodeNames(names, anew)).ok;
+    isUnkept = !slot.save(encodeKept(mine)).ok;
     if (isUnkept) return;
-    keep(names);
-    [mark, isDamaged, isDue] = [anew, false, false];
+    kept = mine;
+    [isDamaged, isDue] = [false, false];
   };
   /** What is wrong, with what to say before it. */
   const troubleNow = (first = notice): string | null => {
-    const all = [first, isOpen() && isUnkept && !isSaved() ? UNKEPT : null].filter(Boolean);
+    const all = [first, isOpen() && isUnkept && isDue ? UNKEPT : null].filter(Boolean);
     return all.length === 0 ? null : all.join(" ");
   };
   /** `NameBook.look`. Says whether all was well with the file. */
   const look = (): boolean => {
     const isWell = (isOpen() && slot.look() === "same") || load();
-    if (!isSaved() && isOpen()) save();
+    if (isComing && here !== null && isOpen()) {
+      isComing = false;
+      set(comeBackTo(mine, here, clock()));
+    }
+    if (isDue && isOpen()) save();
     return isWell;
   };
   load();
@@ -235,7 +251,9 @@ export function nameBook(storage: SaveStorage | null): NameBook {
     get open() {
       return isOpen();
     },
-    look() {
+    look(world) {
+      // Once for each time they come from another one, or two windows would go on taking turns.
+      if (world !== undefined && world !== here) [here, isComing] = [world, true];
       look();
     },
     change(to) {
@@ -244,12 +262,10 @@ export function nameBook(storage: SaveStorage | null): NameBook {
       // Whoever has been told of it already needn't hear it again.
       const news = loads === before ? null : notice;
       const next = to(names);
-      if (next === names) return isSaved() ? null : troubleNow();
-      // Also what never gets into the file: one put back counts as put back then, too.
-      remember(names);
-      set(next);
+      if (next === names) return isDue ? troubleNow() : null;
+      set(withoutOldest(changedTo(mine, next, clock())));
       notice = null;
-      save();
+      if (isDue) save();
       return troubleNow(news === null ? null : `The change is made. ${news}`);
     },
     over: (source) => namedSource(source, called),

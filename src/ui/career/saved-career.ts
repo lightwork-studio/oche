@@ -1,4 +1,5 @@
 import { CAREER, TOUR } from "../../core/career/game";
+import { worldMark } from "../../core/career/names/names";
 import { namedApi } from "../../core/career/names/show";
 import type { Career } from "../../core/career/types";
 import { desktopBridge } from "../../platform/desktop";
@@ -46,8 +47,8 @@ export function createSavedCareer(
     const keeping = keepCareer(storage);
     const opening = keeping.open();
     const { names = nameBook(storage) } = options;
-    names.look();
     const from = opening.career ?? (opening.trouble === null ? (begin?.() ?? null) : null);
+    names.look(from === null ? undefined : worldMark(from.world));
     /** The match that was at the board last, by its seed. The player walks on to each only once. */
     let begun = from?.match?.snapshot.rng.seed ?? null;
     return switchScenes((go) => {

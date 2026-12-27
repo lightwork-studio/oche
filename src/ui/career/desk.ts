@@ -505,6 +505,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     (again ?? here()?.first?.())?.focus();
   };
 
+  /** Whether the question that is up takes no press for a moment. */
+  let isGuarded = false;
   const openQuestion = (question: Question): void => {
     const card = el("div", "hud-panel career-ask-card");
     card.setAttribute("role", "dialog");
@@ -541,9 +543,16 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     card.append(text(el("h2", "career-heading"), question.title), line(question.text), list, close);
     ask.replaceChildren(card);
     ask.hidden = false;
-    if (question.unasked === true) setUp(UNSEEN);
+    isGuarded = question.unasked === true;
+    if (isGuarded) setUp(UNSEEN);
     (list.querySelector<HTMLElement>("[data-picked=true]:not(:disabled)") ?? close).focus();
   };
+  // The system's window for a file covers the question for longer than that. The second of two quick presses on
+  // its button comes through to here.
+  const onFocus = (): void => {
+    if (isGuarded && !ask.hidden) setUp(UNSEEN);
+  };
+  window.addEventListener("focus", onFocus);
   const closeQuestion = (): void => {
     ask.hidden = true;
     ask.replaceChildren();
@@ -747,6 +756,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     career: () => career,
     dispose() {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("focus", onFocus);
       stayed();
       unsubscribe();
       fades.dispose();

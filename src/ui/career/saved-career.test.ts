@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CAREER } from "../../core/career/game";
-import { nameEvent } from "../../core/career/names/names";
+import { decodeNames, encodeNames } from "../../core/career/names/file";
+import { type Names, nameEvent, worldMark } from "../../core/career/names/names";
 import type { Career } from "../../core/career/types";
 import { careerSaves } from "../../platform/career-save";
 import { memorySaveStorage, type SaveStorage } from "../../platform/save-slot";
@@ -153,5 +154,20 @@ describe("the player's names", () => {
     full = false;
     expect(enter().trouble).toBeNull();
     expect(files.files.get(NAMES_SLOT)).toContain("Example Cup");
+  });
+
+  it("are the last to go from when the player comes back to their career", () => {
+    const career = atFloorEvent("saved");
+    const person = { id: 1, was: "Somebody Else", country: "NED", first: "Some", last: "Body" };
+    const worlds = ["00000001", worldMark(career.world)];
+    const names: Names = {
+      events: new Map(),
+      careers: worlds.map((world) => ({ world, people: [{ ...person, nickname: "" }] })),
+    };
+    const storage = memorySaveStorage({ [NAMES_SLOT]: encodeNames(names) });
+    expect(careerSaves(storage).save(career).ok).toBe(true);
+    open(storage);
+    const { careers } = decodeNames(storage.files.get(NAMES_SLOT) ?? "");
+    expect(careers.map(({ world }) => world)).toEqual([...worlds].reverse());
   });
 });

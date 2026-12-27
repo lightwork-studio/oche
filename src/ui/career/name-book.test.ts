@@ -4,7 +4,12 @@ import { type Names, NO_NAMES, nameEvent } from "../../core/career/names/names";
 import { createRng } from "../../core/rng";
 import { encodeSaveFile } from "../../core/save-file";
 import { memorySaveStorage, type SaveStorage } from "../../platform/save-slot";
-import { NAMES_SLOT, type NameBook, nameBook } from "./name-book";
+import { NAMES_SLOT, type NameBook, nameBook as openBook } from "./name-book";
+
+/** A second later each time somebody asks, for all windows. */
+let now = 1000;
+const clock = () => ++now;
+const nameBook = (storage: SaveStorage | null): NameBook => openBook(storage, clock);
 
 /** How many random sequences each of two windows goes through. */
 const RUNS = 1000;
@@ -196,8 +201,8 @@ describe("names that couldn't be saved", () => {
     expect(book.change(cup("Another Cup"))).toMatch(/newer version.*you see last until/);
     expect(cupIn(book)).toBe("Example Cup");
     expect(files.get(NAMES_SLOT)).toBe(NEWER);
-    // Whoever puts the old one back can go on.
-    files.set(NAMES_SLOT, encodeNames(TWO));
+    // Whoever puts another one there can go on.
+    files.set(NAMES_SLOT, encodeNames(TWO, 2));
     expect(book.change(finals("Example Finals"))).toBeNull();
     expect(cupIn(book)).toBe("Another Cup");
   });
@@ -261,7 +266,7 @@ describe("a file that is damaged while the game is open", () => {
     there.change(cup("Another Cup"));
     there.change(finals("Example Finals"));
     files.set(NAMES_SLOT, "{");
-    expect(here.change(finals("Mine"))).toMatch(/ones before it/);
+    expect(here.change(finals("Mine"))).toMatch(/was damaged/);
     expect(Object.fromEntries(here.names.events)).toEqual({ seaside: "Another Cup" });
   });
 
@@ -288,311 +293,330 @@ describe("a file that is damaged while the game is open", () => {
   it("changes a name or says why not, also with none to put into it again", () => {
     // The backup is this window's own, there is none, or it can't be read either.
     for (const backup of ["own", null, "{"]) {
-      for (const none of [NO_NAMES, nameEvent(ONE, "seaside", null)]) {
-        const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
-        const book = nameBook(storage);
-        book.change(() => none);
-        files.set(NAMES_SLOT, "{");
-        if (backup === null) files.delete(BACKUP);
-        else if (backup !== "own") files.set(BACKUP, backup);
-        const says = book.change(finals("Example Finals"));
-        if (backup === "own") {
-          // Another window may have saved something in it that this one has never seen.
-          expect(says).toMatch(
-            /^The change is made\..*was damaged.*another window.*copy of it is kept/,
-          );
-          expect(book.trouble).toBeNull();
-          expect([...files.values()]).toContain("{");
-        } else {
-          expect(says).toMatch(/is damaged/);
-          expect(book.names.events.size).toBe(0);
-          expect(book.change(finals("Example Finals"))).toBeNull();
-        }
-        const all = { world: "Example Finals" };
-        expect(Object.fromEntries(book.names.events)).toEqual(all);
-        expect(Object.fromEntries(decodeNames(files.get(NAMES_SLOT) ?? "").events)).toEqual(all);
-      }
+      const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+      const book = nameBook(storage);
+      book.change((names) => nameEvent(names, "seaside", null));
+      files.set(NAMES_SLOT, "{");
+      if (backup === null) files.delete(BACKUP);
+      else if (backup !== "own") files.set(BACKUP, backup);
+      expect(book.change(finals("Example Finals"))).toMatch(/is damaged.*A copy of it is kept/);
+      expect(book.names.events.size).toBe(0);
+      expect(book.change(finals("Example Finals"))).toBeNull();
+      expect([book.trouble, all(book)]).toEqual([null, { world: "Example Finals" }]);
+      expect(kept(files)).toEqual({ world: "Example Finals" });
+      expect([...files.values()]).toContain("{");
     }
   });
 });
 
-describe("a file that another window has begun anew over a damaged one", () => {
-  const again = /was damaged.*still here/;
-  const all = (of: { names: Names }) => Object.fromEntries(of.names.events);
-  const kept = (files: ReadonlyMap<string, string>) =>
-    Object.fromEntries(decodeNames(files.get(NAMES_SLOT) ?? "").events);
+const all = (of: { names: Names }) => Object.fromEntries(of.names.events);
+const kept = (files: ReadonlyMap<string, string>) =>
+  Object.fromEntries(decodeNames(files.get(NAMES_SLOT) ?? "").events);
+const mark = (n: number) => `0000000${n}`;
+/** Gives somebody in a career a name, or with null their own back. */
+const person =
+  (n: number, id: number, last: string | null) =>
+  (names: Names): Names => {
+    const own = names.careers.find(({ world }) => world === mark(n))?.people ?? [];
+    const rest = own.filter((p) => p.id !== id);
+    const named = {
+      id,
+      was: "Somebody Else",
+      country: "NED",
+      first: "Example",
+      nickname: "",
+    } as const;
+    const people = last === null ? rest : [...rest, { ...named, last }];
+    const others = names.careers.filter(({ world }) => world !== mark(n));
+    return {
+      ...names,
+      careers: [...(people.length === 0 ? [] : [{ world: mark(n), people }]), ...others],
+    };
+  };
+const careersOf = ({ names }: { names: Names }) =>
+  names.careers.map(({ world }) => Number(world)).join("");
+/** Everybody's names in the file and in the windows, for how often they change. */
+const inCareers = (book: NameBook, ...careers: number[]) => {
+  for (const n of careers) book.change(person(n, 1, `Name ${"abcdefghi"[n]}`));
+};
 
-  it("gets the names again that only this window has, which says so", () => {
-    // The other window's own backup, none, and one that can't be read either.
-    for (const backup of ["own", null, "{"]) {
-      const { files, storage } = troubled();
-      const [here, there] = [nameBook(storage), nameBook(storage)];
-      here.change(finals("Put Back"));
-      here.change((names) => nameEvent(names, "world", null));
-      there.change(cup("Example Cup"));
-      files.set(NAMES_SLOT, "{");
-      if (backup === null) files.delete(BACKUP);
-      else if (backup !== "own") files.set(BACKUP, backup);
-      if (here.change(finals("Example Finals"))?.startsWith("The change is made.") !== true) {
-        expect(here.change(finals("Example Finals"))).toBeNull();
+describe("a file that is damaged with two windows open", () => {
+  /** Looks into each window in turn, and says when the file stopped changing. */
+  function settle(files: ReadonlyMap<string, string>, ...books: readonly NameBook[]): number {
+    let last = -1;
+    for (let i = 0; i < 6 * books.length; i++) {
+      const before = files.get(NAMES_SLOT);
+      books[i % books.length]?.look();
+      if (files.get(NAMES_SLOT) !== before) last = i;
+    }
+    return last + 1;
+  }
+
+  it("has all their names again once both have looked, whoever does first", () => {
+    for (const first of [0, 1]) {
+      for (const backup of ["own", null, "{"]) {
+        const { files, storage } = troubled();
+        const books = [nameBook(storage), nameBook(storage)] as const;
+        const [here, there] = books;
+        here.change(cup("Example Cup"));
+        here.change(finals("Put Back"));
+        there.change(finals(""));
+        there.change((names) => nameEvent(names, "world", null));
+        there.change((names) => nameEvent(names, "floor", "Example Day"));
+        files.set(NAMES_SLOT, "{");
+        if (backup === null) files.delete(BACKUP);
+        else if (backup !== "own") files.set(BACKUP, backup);
+        const order = first === 0 ? books : ([there, here] as const);
+        order[0].look();
+        expect(order[0].trouble).toMatch(/was damaged\. The names you had here are still here/);
+        order[1].look();
+        // Nothing has gone for the other one, so there is nothing to say.
+        expect(order[1].trouble).toBeNull();
+        expect(settle(files, ...order)).toBeLessThanOrEqual(1);
+        const names = { seaside: "Example Cup", floor: "Example Day" };
+        expect([all(here), all(there), kept(files)]).toEqual([names, names, names]);
       }
-      expect(kept(files)).toEqual({ world: "Example Finals" });
-      // It looks because the player changes something, or without that.
-      if (backup === null) there.look();
-      else expect(there.change(cup("Later Cup"))).toMatch(again);
-      expect(there.trouble).toMatch(again);
-      const both = { seaside: "Example Cup", world: "Example Finals" };
-      expect(all(there)).toEqual(both);
-      expect(kept(files)).toEqual(both);
-      here.look();
-      expect([all(here), here.trouble]).toEqual([both, null]);
-      // From there on it is a file like any other: what is put back is gone for both.
-      expect(here.change((names) => nameEvent(names, "seaside", null))).toBeNull();
-      there.look();
-      expect([all(there), there.trouble]).toEqual([{ world: "Example Finals" }, null]);
     }
   });
 
-  it("keeps the name it has for what both have named", () => {
+  it("settles on the name that was given last, though each has had the other's before", () => {
+    const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(cup("One")(NO_NAMES)) });
+    const [here, there] = [nameBook(storage), nameBook(storage)];
+    here.change(cup("Two"));
+    there.look();
+    there.change(cup("One"));
+    files.set(NAMES_SLOT, "{");
+    expect(settle(files, here, there)).toBeLessThanOrEqual(2);
+    expect([all(here), all(there), kept(files)]).toEqual(Array(3).fill({ seaside: "One" }));
+  });
+
+  it("settles on the careers that came last, and the one that goes is told of by who had it", () => {
+    const { files, storage } = troubled();
+    const old = nameBook(storage);
+    inCareers(old, 1, 2, 3, 4);
+    expect(careersOf(old)).toBe("4321");
+    const next = nameBook(storage);
+    next.look(mark(5));
+    inCareers(next, 5);
+    // The question that ended the career before has said that the first one's would go.
+    expect([careersOf(next), next.trouble]).toEqual(["5432", null]);
+    files.set(NAMES_SLOT, "{");
+    old.look();
+    expect(old.trouble).toMatch(/still here/);
+    next.look();
+    expect([careersOf(next), next.trouble]).toEqual(["5432", null]);
+    old.look();
+    expect(careersOf(old)).toBe("5432");
+    expect(old.trouble).toMatch(
+      /^“Example Name b” is gone, from an earlier career: .* of 4 careers/,
+    );
+    expect(old.trouble).not.toContain("still here");
+    expect(settle(files, old, next)).toBe(0);
+    expect(careersOf(next)).toBe("5432");
+  });
+
+  it("says as it happens that names have gone with the repair", () => {
     const { files, storage } = troubled();
     const [here, there] = [nameBook(storage), nameBook(storage)];
-    here.change(cup("Example Cup"));
-    there.change(finals("Example Finals"));
+    inCareers(here, 1, 2, 3, 4);
+    there.look();
+    inCareers(there, 5, 6);
+    // The backup already has the fifth.
     files.set(NAMES_SLOT, "{");
     here.look();
-    expect(here.change(cup("Newer Cup"))).toBeNull();
-    there.change(cup("Last Cup"));
-    expect(there.trouble).toMatch(/another window has a different one, that one counts/);
-    expect(all(there)).toEqual({ seaside: "Newer Cup", world: "Example Finals" });
+    expect(careersOf(here)).toBe("5432");
+    expect(here.trouble).toMatch(/was damaged\. “Example Name b” is gone.* Have a look/);
+    expect(here.trouble).not.toContain("still here");
   });
+});
 
-  it("gets the last name of the window that looks second, and not the older one of the first", () => {
-    // It can be a name both know, or one that only the second window has given.
-    for (const later of [cup("Later Cup"), finals("Example Finals")]) {
-      const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
-      const [here, there] = [nameBook(storage), nameBook(storage)];
-      there.change(later);
-      const last = all(there);
-      files.set(NAMES_SLOT, "{");
-      here.look();
-      expect(kept(files)).toEqual({ seaside: "Example Cup" });
-      there.look();
-      expect(there.trouble).toMatch(/was damaged.*still here\. Have a look/);
-      expect(all(there)).toEqual(last);
-      expect(kept(files)).toEqual(last);
-      here.look();
-      expect(all(here)).toEqual(last);
-      if (last.seaside === "Example Cup") expect(here.trouble).toBeNull();
-      else expect(here.trouble).toMatch(/another window has a different one/);
-    }
-  });
-
-  it("says nothing where nothing of this window's is missing", () => {
-    const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+describe("more careers than are kept", () => {
+  it("leave the last ones, and a window says what it has lost, also of the career it is in", () => {
+    const { now: disk, storage } = troubled();
     const [here, there] = [nameBook(storage), nameBook(storage)];
-    files.set(NAMES_SLOT, "{");
+    here.look(mark(4));
+    disk.full = true;
+    inCareers(here, 1, 2, 3, 4);
+    here.change(person(4, 2, "Another"));
+    disk.full = false;
+    inCareers(there, 5, 6, 7);
     here.look();
-    expect(here.change(finals("Example Finals"))).toBeNull();
-    expect(there.change((names) => nameEvent(names, "floor", "Example Day"))).toBeNull();
-    const names = { seaside: "Example Cup", world: "Example Finals", floor: "Example Day" };
-    expect(all(there)).toEqual(names);
+    there.look();
+    expect([careersOf(here), careersOf(there), there.trouble]).toEqual(["7654", "7654", null]);
+    expect(here.trouble).toMatch(
+      /^“Example Name d” and 2 other names are gone, from earlier careers/,
+    );
+    inCareers(there, 8);
+    here.look();
+    expect(careersOf(here)).toBe("8765");
+    expect(here.trouble).toMatch(
+      /^“Example Name e” and 1 other name are gone, from this career: another window/,
+    );
   });
 
-  it("says it again when it happens again", () => {
+  it("don't push out the one a player comes back to, and nothing goes in a circle", () => {
     const { files, storage } = troubled();
-    const [here, there] = [nameBook(storage), nameBook(storage)];
-    here.change(cup("Put Back"));
-    here.change(() => NO_NAMES);
-    for (const damage of ["{", "{ again"]) {
-      there.change(finals("Example Finals"));
-      files.set(NAMES_SLOT, damage);
-      here.look();
-      expect(here.trouble).toMatch(/was damaged/);
-      // Read once is enough.
-      if (damage === "{") there.look();
-      else expect(here.change(cup("Example Cup"))).toBeNull();
-    }
-    there.look();
-    expect(all(there)).toEqual({ seaside: "Example Cup", world: "Example Finals" });
-  });
-
-  it("isn't gone over with older names by a window that couldn't repair it at once", () => {
-    const { files, now, storage } = troubled({
-      [NAMES_SLOT]: encodeNames(finals("Gone")(ONE)),
+    inCareers(nameBook(storage), 1, 2, 3, 4, 5, 6);
+    const books = [3, 4, 5, 6, 3].map((n) => {
+      const book = nameBook(storage);
+      book.look(mark(n));
+      return book;
     });
+    expect(books[4] && careersOf(books[4])).toBe("3654");
+    const text = files.get(NAMES_SLOT);
+    for (const book of [...books, ...books]) book.look();
+    expect(files.get(NAMES_SLOT)).toBe(text);
+    // To look again in the same career is not to come back to it.
     const [here, there] = [nameBook(storage), nameBook(storage)];
-    files.set(NAMES_SLOT, "{");
-    now.full = true;
-    there.look();
-    expect(there.trouble).toMatch(/still here.*until you close the game/);
-    now.full = false;
-    here.look();
-    here.change(cup("Newest"));
-    here.change((names) => nameEvent(names, "world", null));
-    there.look();
-    // The one put back is there again, since this window can't tell. Both say so.
-    expect(all(there)).toEqual({ seaside: "Newest", world: "Gone" });
-    expect(there.trouble).toMatch(/another window has a different one, that one counts/);
-    here.look();
-    expect(all(here)).toEqual(all(there));
-    expect(here.trouble).toMatch(/put back have one again/);
-    expect(there.change((names) => nameEvent(names, "world", null))).toBeNull();
-    here.look();
-    expect([all(here), here.trouble]).toEqual([{ seaside: "Newest" }, null]);
-  });
-
-  it("isn't gone over either with names that couldn't go into it again at once", () => {
-    const { files, now, storage } = troubled({
-      [NAMES_SLOT]: encodeNames(finals("Old Finals")(ONE)),
-    });
-    const [here, there] = [nameBook(storage), nameBook(storage)];
-    here.change((names) => nameEvent(names, "world", null));
-    files.set(NAMES_SLOT, "{");
-    here.look();
-    now.full = true;
-    there.look();
-    expect(all(there)).toEqual({ seaside: "Example Cup", world: "Old Finals" });
-    now.full = false;
-    here.change(finals("New Finals"));
-    there.look();
-    expect(all(there)).toEqual({ seaside: "Example Cup", world: "New Finals" });
-    expect(kept(files)).toEqual(all(there));
-  });
-
-  it("still gets the names that couldn't go into it at once after it has been saved again", () => {
-    const { files, now, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
-    const there = nameBook(storage);
-    files.set(NAMES_SLOT, "{");
-    files.delete(BACKUP);
-    const here = nameBook(storage);
-    here.look();
-    here.change(finals("Example Finals"));
-    now.full = true;
-    there.look();
-    now.full = false;
-    expect(here.change(finals("New Finals"))).toBeNull();
-    there.look();
-    expect(all(there)).toEqual({ seaside: "Example Cup", world: "New Finals" });
-    expect(kept(files)).toEqual(all(there));
-  });
-
-  it("is told from another one, though both had the same names over the same damage", () => {
-    const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
-    const [here, there] = [nameBook(storage), nameBook(storage)];
-    files.set(NAMES_SLOT, "{");
-    there.look();
-    there.change(finals("Example Finals"));
-    files.set(NAMES_SLOT, "{");
-    files.delete(BACKUP);
-    here.look();
-    there.look();
-    expect(all(there)).toEqual({ seaside: "Example Cup", world: "Example Finals" });
-    expect(there.trouble).toMatch(again);
-  });
-
-  it("says so where a name that was put back is there again", () => {
-    const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(finals("Gone")(ONE)) });
-    const [here, there] = [nameBook(storage), nameBook(storage)];
-    here.change((names) => nameEvent(names, "world", null));
-    files.set(NAMES_SLOT, "{");
-    files.delete(BACKUP);
-    there.look();
-    expect(here.change(cup("Another Cup"))).toMatch(/put back have one again\. Have a look/);
-    expect(all(here)).toEqual({ seaside: "Example Cup", world: "Gone" });
-    // Once it has been said, it goes on.
-    expect(here.change((names) => nameEvent(names, "world", null))).toBeNull();
-    expect(here.trouble).toBeNull();
-  });
-
-  it("says so, too, where the one put back had never been saved", () => {
-    const { files, now, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
-    const [here, there] = [nameBook(storage), nameBook(storage)];
-    here.change(finals("Example Finals"));
-    files.set(NAMES_SLOT, "{");
-    files.delete(BACKUP);
-    now.full = true;
-    there.look();
-    there.change(finals("Unsaved Finals"));
-    there.change((names) => nameEvent(names, "world", null));
-    now.full = false;
-    here.look();
-    there.look();
-    expect(all(there)).toEqual({ seaside: "Example Cup", world: "Example Finals" });
-    expect(there.trouble).toMatch(/put back have one again/);
-  });
-
-  it("loses no name and brings none back without a word, whatever is damaged and full when", {
-    timeout: 60_000,
-  }, () => {
-    const KEYS = ["seaside", "world", "floor", "next"];
-    for (let run = 0; run < RUNS; run++) {
-      const rng = createRng(`damaged:${run}`);
-      const { files, now, storage } = troubled();
-      const books: NameBook[] = [nameBook(storage), nameBook(storage)];
-      /** What was last done to each name, by which window, and whether that window has said something since. */
-      const last = new Map<string, { at: number; name: string | null; told: boolean }>();
-      /** The names that were given while they couldn't be saved. They win without a word. */
-      const unsaved = new Set<string | null>();
-      const log: string[] = [];
-      const hear = (at: number, says: string | null) => {
-        if (!/damaged|ones before it/.test(says ?? "")) return;
-        for (const done of last.values()) if (done.at === at) done.told = true;
-      };
-      for (let step = 0; step < 24; step++) {
-        const at = rng.int(0, 1);
-        const book = books[at];
-        if (book === undefined) throw new Error("no window");
-        const what = rng.int(0, 8);
-        if (what === 0) now.full = !now.full;
-        else if (what === 1) {
-          if (files.has(NAMES_SLOT)) files.set(NAMES_SLOT, "{".repeat(rng.int(1, 3)));
-          if (rng.next() < 0.3) files.delete(BACKUP);
-        } else if (what === 2) book.look();
-        else if (what === 3) now.held = !now.held;
-        else {
-          const key = KEYS[rng.int(0, 3)] ?? "";
-          const name = rng.next() < 0.3 ? null : `Name ${step}`;
-          let done = false;
-          let isNothing = false;
-          const says = book.change((names) => {
-            done = true;
-            isNothing = name === null && !names.events.has(key);
-            return nameEvent(names, key, name);
-          });
-          if (!done) expect(says, log.join()).not.toBeNull();
-          hear(at, says);
-          // To put back what this window doesn't know as named says nothing about it.
-          if (done && !isNothing) last.set(key, { at, name, told: false });
-          if (done && (now.full || now.held)) unsaved.add(`${key}: ${name}`);
-          log.push(`${at} ${key} ${name}${done ? "" : " (not done)"}`);
-        }
-        if (what < 4) log.push(["full", "damage", `${at} looks`, "held"][what] ?? "");
-        hear(at, book.trouble);
-      }
-      Object.assign(now, { full: false, held: false });
-      for (const at of [0, 1, 0, 1, 0, 1]) {
-        books[at]?.look();
-        hear(at, books[at]?.trouble ?? null);
-      }
-      if (files.get(NAMES_SLOT)?.startsWith("{{") || files.get(NAMES_SLOT) === "{") {
-        // It is still damaged, since nobody has had anything newer to put into it. Then that is on show.
-        for (const book of books) expect(book.trouble, `${run}: ${log.join()}`).not.toBeNull();
-        continue;
-      }
-      const kept = all(nameBook(storage));
-      for (const book of books) expect(all(book), `${run}: ${log.join()}`).toEqual(kept);
-      for (const [key, { at, name, told }] of last) {
-        const is = kept[key] ?? null;
-        if (is === name || told || unsaved.has(`${key}: ${is}`)) continue;
-        throw new Error(
-          `${run}: ${key} is ${is}, not ${name}, and ${at} said nothing: ${log.join()}`,
-        );
-      }
-    }
+    here.look(mark(3));
+    inCareers(there, 7);
+    here.look(mark(3));
+    expect(careersOf(here)).toBe("7365");
+    books[0]?.look(mark(3));
+    expect(books[0]?.trouble).toMatch(/gone/);
+    for (const book of books) book.look();
+    for (const book of books) expect(careersOf(book)).toBe(careersOf(books[1] as NameBook));
   });
 });
 
 describe("two windows", () => {
+  it("say so when one loses to a name from the same second, and settle", () => {
+    const { files, now: disk, storage } = troubled();
+    const same = () => 5000;
+    const [here, there] = [openBook(storage, same), openBook(storage, same)];
+    disk.full = true;
+    there.change(cup("B"));
+    disk.full = false;
+    here.change(cup("A"));
+    there.look();
+    expect([all(there), there.trouble]).toEqual([{ seaside: "B" }, null]);
+    here.look();
+    expect(all(here)).toEqual({ seaside: "B" });
+    expect(here.trouble).toMatch(/later name.*That one counts/);
+    const text = files.get(NAMES_SLOT);
+    there.look();
+    here.look();
+    expect(files.get(NAMES_SLOT)).toBe(text);
+  });
+
+  it("say so when a name that couldn't be saved is older than another window's", () => {
+    const { now: disk, storage } = troubled();
+    const [here, there] = [nameBook(storage), nameBook(storage)];
+    disk.full = true;
+    here.change(cup("Mine"));
+    disk.full = false;
+    there.change(cup("Later"));
+    expect(here.change(finals("Example Finals"))).toMatch(
+      /^The change is made\. Another window has a later name/,
+    );
+    expect(all(here)).toEqual({ seaside: "Later", world: "Example Finals" });
+  });
+
+  it("have the last names there are once both have looked, whatever has happened to the file", {
+    timeout: 60_000,
+  }, () => {
+    const KEYS = ["seaside", "world", "floor"];
+    for (let run = 0; run < RUNS; run++) {
+      const rng = createRng(`settled:${run}`);
+      const { files, now: disk, storage } = troubled();
+      const books = [nameBook(storage), nameBook(storage)] as const;
+      const last = new Map<string, string | null>();
+      /** Whoever was put back at some time, since the other window may only learn of that later. */
+      const back = new Set<string>();
+      /** The careers a window has dropped. If the other one goes on with it, that one's names are all there is. */
+      const dropped = new Set<string>();
+      const log: string[] = [];
+      const why = () => `${run}: ${log.join()}`;
+      /** Who has a name, by career. */
+      const peopleOf = ({ names }: NameBook) =>
+        new Map(
+          names.careers.flatMap(({ world, people }) =>
+            people.map((p) => [`${Number(world)}/${p.id}`, p.last] as [string, string]),
+          ),
+        );
+      /** Whatever a window doesn't show any more was put back, or it says so. */
+      const watched = (at: 0 | 1, does: () => void) => {
+        const before = peopleOf(books[at]);
+        does();
+        const said = books[at].trouble ?? "";
+        const after = peopleOf(books[at]);
+        for (const who of before.keys()) {
+          if (after.has(who) || back.has(who)) continue;
+          expect(said, why()).toMatch(/gone/);
+          expect(said, why()).not.toContain("still here");
+        }
+      };
+      const careers = ["", ""];
+      let career = 1;
+      for (let step = 0; step < 30; step++) {
+        const at = rng.int(0, 1) === 0 ? 0 : 1;
+        const book = books[at];
+        for (const [i, had] of careers.entries()) {
+          const has = careersOf(books[i] ?? book);
+          for (const n of had) if (!has.includes(n)) dropped.add(n);
+          careers[i] = has;
+        }
+        const what = rng.int(0, 9);
+        if (what === 0) disk.full = !disk.full;
+        else if (what === 1) disk.held = !disk.held;
+        else if (what === 2) {
+          if (files.has(NAMES_SLOT)) files.set(NAMES_SLOT, "{".repeat(rng.int(1, 3)));
+          if (rng.next() < 0.3) files.delete(BACKUP);
+        } else if (what === 3) {
+          // Somebody begins another career, or comes back to one.
+          career = rng.int(1, 7);
+          watched(at, () => book.look(mark(career)));
+        } else if (what === 4) {
+          watched(at, () => book.look());
+        } else {
+          // The same few names again and again, so one window's old name is another one's new.
+          const name = [null, "One", "Two"][rng.int(0, 2)] ?? null;
+          const isEvent = rng.next() < 0.5;
+          const key = isEvent ? (KEYS[rng.int(0, 2)] ?? "") : `${rng.int(1, 7)}/${rng.int(1, 2)}`;
+          const [n = 0, id = 0] = key.split("/").map(Number);
+          let done = false;
+          let isGiven = false;
+          const before = peopleOf(book);
+          let found = before;
+          const said = book.change((names) => {
+            done = true;
+            const to = isEvent ? nameEvent(names, key, name) : person(n, id, name)(names);
+            const is = isEvent ? names.events.get(key) : peopleOf(book).get(key);
+            isGiven = (is ?? null) !== name;
+            found = peopleOf({ ...book, names });
+            return to;
+          });
+          if (!done) expect(said, why()).not.toBeNull();
+          // What is gone by the career it makes room for was announced as that one began.
+          const isGone = [...before.keys()].some((who) => !found.has(who) && !back.has(who));
+          if (done && isGone) expect(said, why()).toMatch(/^The change is made\. .*gone/);
+          if (isGiven) last.set(key, name);
+          if (isGiven && name === null) back.add(key);
+          log.push(`${at} ${key} ${name}${done ? "" : " (not done)"}`);
+          continue;
+        }
+        log.push(["full", "held", "damage", `${at} comes to ${career}`, `${at} looks`][what] ?? "");
+      }
+      Object.assign(disk, { full: false, held: false });
+      const [here, there] = books;
+      // One look each is enough, but for one case: a career that had gone from one window and has got names there
+      // again. The other one can still have older ones for it, which are written once more then.
+      for (const at of [0, 1, 0, 1] as const) watched(at, () => books[at].look());
+      const text = files.get(NAMES_SLOT);
+      for (let i = 0; i < 6; i++) books[i % 2]?.look();
+      expect(files.get(NAMES_SLOT), why()).toBe(text);
+      const file = nameBook(storage);
+      expect([here.names, there.names], why()).toEqual([file.names, file.names]);
+      expect(file.names.careers.length, why()).toBeLessThanOrEqual(4);
+      const events = [...last].filter(([key, name]) => KEYS.includes(key) && name !== null);
+      expect(all(file), why()).toEqual(Object.fromEntries(events));
+      // Those that are there have the last name.
+      for (const [who, name] of peopleOf(file)) {
+        if (!dropped.has(who[0] ?? "")) expect(name, `${who}, ${why()}`).toBe(last.get(who));
+      }
+    }
+  });
+
   it("never lose a name to each other, whatever happens to the file in between", {
     timeout: 60_000,
   }, () => {

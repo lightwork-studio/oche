@@ -75,7 +75,8 @@ export interface Question {
   readonly close?: string;
   /**
    * The player didn't ask for it: it comes up over something they pressed for another reason. So for a moment
-   * it takes no answer, or the second of two quick presses puts it away unread.
+   * it takes no answer, or the second of two quick presses puts it away unread. It is for those they have asked
+   * for, too, where that press could be an answer that loses something.
    */
   readonly unasked?: boolean;
   readonly answers: readonly {
