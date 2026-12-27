@@ -85,8 +85,7 @@ describe("the names of the player's own", () => {
       expect([...before].filter((text) => old.test(text)).length).toBeGreaterThan(20);
       expect(after.filter((text) => old.test(text))).toEqual([]);
       // Nor by what the game says for short.
-      // A coach is only somebody "from the league", whichever that was.
-      const short = /(?<!hand from )\b(the league|pub league|pub nights?)\b/i;
+      const short = /\b(the league|pub league|pub nights?)\b/i;
       expect([...before].filter((text) => short.test(text))).not.toEqual([]);
       expect(after.filter((text) => short.test(text))).toEqual([]);
     },
