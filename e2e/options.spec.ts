@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { SETTINGS_VERSION } from "../src/platform/settings";
 import { focused, hold, look, PAD, plugIn, tap } from "./gamepad";
 import { drawNothing } from "./gpu-work";
 import {
@@ -249,4 +250,27 @@ test("a mouse with the breath on one button throws with the other", async ({ pag
   expect((await readState(page)).input.buttons).toEqual([0]);
   await page.mouse.up();
   expect((await readState(page)).input.buttons).toEqual([]);
+});
+
+test("settings of a newer version are left as they are, and the title and the panel say so", async ({
+  page,
+}) => {
+  const newer = JSON.stringify({ version: SETTINGS_VERSION + 1, volume: 11 });
+  await page.addInitScript((text) => localStorage.setItem("oche.settings", text), newer);
+  await drawNothing(page);
+  await page.goto("/?seed=newer-settings");
+  await waitForReady(page);
+  await expect(page.getByTestId("save-notice-text")).toHaveText(
+    "Your settings are from a newer version of Oche. They are kept as they are, and what you change here won't be saved.",
+  );
+  await page.getByTestId("save-notice-dismiss").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("save-notice")).toBeHidden();
+  await page.getByTestId("title-settings").click();
+  await settingsPage(page, "sound");
+  await page.getByTestId("mute").check();
+  await expect(page.getByTestId("settings-not-kept")).toHaveText(
+    "Your settings are from a newer version of Oche, so they are kept as they are and what you change here isn't saved.",
+  );
+  expect(await page.evaluate(() => localStorage.getItem("oche.settings"))).toBe(newer);
 });

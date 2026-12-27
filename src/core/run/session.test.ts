@@ -73,6 +73,7 @@ describe("a run", () => {
   it("starts on the first of 13 legs across 4 venues, with no gold, run score or upgrades", () => {
     const session = startRunSession("ladder", OPTIONS);
     expect(session.run).toEqual({
+      id: "1 ladder",
       seed: "ladder",
       number: 1,
       provisional: false,
@@ -377,8 +378,8 @@ describe("what a run takes from the player's profile, and keeps for it", () => {
 
   it("deals the same ladder from a seed whatever is unlocked, and the same shops from the same set", () => {
     const all = startRunSession("meta", OPTIONS);
-    const few = startRunSession("meta", OPTIONS, { number: 3, unlocked: FEW });
-    expect(few.run).toEqual({ ...all.run, number: 3, unlocked: FEW });
+    const few = startRunSession("meta", OPTIONS, { id: "few", number: 3, unlocked: FEW });
+    expect(few.run).toEqual({ ...all.run, id: "few", number: 3, unlocked: FEW });
     expect(few.state).toEqual(all.state);
     const fewCounters = counters(few);
     expect(fewCounters.flat().every((id) => id !== null && FEW.includes(id))).toBe(true);

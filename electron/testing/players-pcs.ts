@@ -114,6 +114,9 @@ export function createPc(server: CloudServer, name: string) {
     }
     if (failure !== null) throw failure;
   };
+  let runs = 0;
+  /** A new run's ID. It isn't random, so that a history goes the same way every time. */
+  const newId = (seed: string): string => `${name} ${seed} ${++runs}`;
   let game: { readonly sync: CloudSync | null; readonly saves: TextStorage } | null = null;
   const playing = () => {
     if (game === null) throw new Error("the game isn't running");
@@ -234,7 +237,7 @@ export function createPc(server: CloudServer, name: string) {
       const goesOn = saved?.status === "playing";
       const start = goesOn
         ? saved
-        : { ...keeper.newRun(saved?.number ?? 0), ...(style && { style }) };
+        : { ...keeper.newRun(saved?.number ?? 0), id: newId(seed), ...(style && { style }) };
       const night = !goesOn ? tier : saved.terms.spares > 0 ? saved.terms.tier : undefined;
       const leg = won ? legWon({ darts }) : { ...legLost(), darts };
       const dealt = runWith(
@@ -262,11 +265,11 @@ export function createPc(server: CloudServer, name: string) {
       const goesOn = saved?.status === "playing" && !again;
       const leg = won ? legWon({ darts }) : { ...legLost(), darts };
       const last = Math.max(saved?.number ?? 0, pc.run()?.number ?? 0);
-      const start = goesOn ? saved : keeper.newRun(last);
-      const { number = 1, provisional = false } = start;
+      const start = goesOn ? saved : { ...keeper.newRun(last), id: newId(dailySeed(TODAY)) };
+      const { id, number = 1, provisional = false } = start;
       const dealt = runWith(
         [...(goesOn ? saved.results : []), leg],
-        { ...dailyRun(TODAY, CONTENT).start, number, provisional },
+        { ...dailyRun(TODAY, CONTENT).start, id, number, provisional },
         dailySeed(TODAY),
       );
       const score = 100 * dealt.results.filter((r) => r.won).length;

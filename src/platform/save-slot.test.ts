@@ -968,6 +968,216 @@ describe("the run save slot", () => {
     expect(storage.files.get("x.backup")).toBe("next");
   });
 
+  it("says what someone else saved, also when only the backup still has it", () => {
+    const storage = memorySaveStorage({ x: "1", "x.backup": "0" });
+    const { read } = storage;
+    let held = "";
+    storage.read = (name) => {
+      if (name === held) throw new Error("EBUSY");
+      return read(name);
+    };
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text.startsWith("bad")) throw new Error(text);
+        return text;
+      },
+      isNewer: (error) => (error as Error).message === "bad: newer",
+    });
+    slot.load();
+    slot.save("2");
+    expect(slot.peekOthers()).toBeNull();
+    storage.files.set("x", "3");
+    expect(slot.peekOthers()).toBe("3");
+    // Damaged: the backup says it, unless this slot wrote that.
+    storage.files.set("x", "bad");
+    expect(slot.peekOthers()).toBeNull();
+    storage.files.set("x.backup", "theirs");
+    expect(slot.peekOthers()).toBe("theirs");
+    held = "x.backup";
+    expect(slot.peekOthers()).toBe("held");
+    held = "x";
+    expect(slot.peekOthers()).toBe("held");
+    held = "";
+    storage.files.set("x", "bad: newer");
+    expect(slot.peekOthers()).toBeNull();
+    storage.files.delete("x");
+    expect(slot.peekOthers()).toBeNull();
+  });
+
+  it("knows the backup it has loaded, however the save is damaged after that", () => {
+    const storage = memorySaveStorage({ x: "bad", "x.backup": "1" });
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text.startsWith("bad")) throw new Error(text);
+        return text;
+      },
+    });
+    expect(slot.load()).toMatchObject({ status: "loaded", from: "backup", value: "1" });
+    storage.files.set("x", "bad again");
+    expect(slot.peekOthers()).toBeNull();
+    storage.files.set("x.backup", "theirs");
+    expect(slot.peekOthers()).toBe("theirs");
+  });
+
+  it.each([
+    { was: "held", isOwn: true, foreign: false },
+    { was: "held", isOwn: false, foreign: true },
+    { was: "missing", isOwn: true, foreign: true },
+    { was: "different", isOwn: true, foreign: true },
+  ])(
+    "takes a backup that was $was for its own only if it never could read it: $isOwn",
+    ({ was, isOwn, foreign }) => {
+      const storage = memorySaveStorage({ x: "1" });
+      if (was === "different") storage.files.set("x.backup", "0");
+      const { read } = storage;
+      const slot = createSaveSlot(storage, "x", {
+        decode: (text) => {
+          if (text === "bad") throw new Error(text);
+          return text;
+        },
+      });
+      slot.load();
+      storage.read = (name) => {
+        if (was === "held" && name === "x.backup") throw new Error("EBUSY");
+        return read(name);
+      };
+      slot.peekBackup();
+      slot.claimBackup(() => true);
+      storage.read = read;
+      storage.files.set("x", "bad");
+      storage.files.set("x.backup", "2");
+      slot.claimBackup((value) => value === "2" && isOwn);
+      expect(slot.load()).toMatchObject({ from: "backup", value: "2", foreign });
+    },
+  );
+
+  it("says whether someone else saved since a save that failed, too", () => {
+    const storage = memorySaveStorage({ x: "1" });
+    const { read, write } = storage;
+    const slot = createSaveSlot(storage, "x", { decode: (text) => text });
+    slot.load();
+    storage.files.set("x", "theirs");
+    expect(slot.look(undefined, "tried")).toBe("changed");
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    slot.save("2");
+    storage.read = read;
+    // It couldn't tell what it was to go over.
+    expect(slot.look(undefined, "tried")).toBe("changed");
+    storage.write = () => {
+      throw new Error("EPERM");
+    };
+    slot.save("2");
+    storage.write = write;
+    expect(slot.look(undefined, "tried")).toBe("same");
+    expect(slot.look()).toBe("changed");
+    storage.files.set("x", "theirs, later");
+    expect(slot.look(undefined, "tried")).toBe("changed");
+    slot.load();
+    storage.files.set("x", "theirs");
+    expect(slot.look(undefined, "tried")).toBe("changed");
+  });
+
+  it("never goes over a backup it can't read behind a damaged save, whatever it knew before", () => {
+    const storage = memorySaveStorage({ x: "1" });
+    const { read } = storage;
+    let held = "";
+    storage.read = (name) => {
+      if (name === held) throw new Error("EBUSY");
+      return read(name);
+    };
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text.startsWith("bad")) throw new Error(text);
+        return text;
+      },
+      check: () => {},
+      isNewer: (error) => (error as Error).message === "bad: newer",
+    });
+    slot.load();
+    storage.files.set("x", "bad");
+    storage.files.set("x.backup", "bad: newer");
+    expect(slot.save("2")).toMatchObject({ ok: false, reason: "read-only" });
+    // The next load forgets that, and can't see that it is still so.
+    held = "x.backup";
+    expect(slot.load(undefined, true)).toMatchObject({ status: "locked" });
+    expect(slot.readOnly).toBe(false);
+    expect(slot.save("2")).toMatchObject({ ok: false, reason: "storage" });
+    held = "";
+    expect(slot.save("2")).toMatchObject({ ok: false, reason: "read-only" });
+    expect(Object.fromEntries(storage.files)).toEqual({
+      x: "bad",
+      "x.backup": "bad: newer",
+      "x.corrupt.1": "bad",
+    });
+    // Once the newer game's has gone, it saves again.
+    storage.files.set("x", "3");
+    expect(slot.load()).toMatchObject({ status: "loaded", value: "3" });
+    expect(slot.save("4")).toEqual({ ok: true });
+    expect(Object.fromEntries(storage.files)).toEqual({
+      x: "4",
+      "x.backup": "3",
+      "x.corrupt.1": "bad",
+    });
+  });
+
+  it("knows its backup again after a save tried again that found it right already", () => {
+    const storage = memorySaveStorage({ x: "1" });
+    const { write } = storage;
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text === "bad") throw new Error(text);
+        return text;
+      },
+    });
+    slot.load();
+    storage.write = (name, text) => {
+      if (name === "x") throw new Error("EPERM");
+      write(name, text);
+    };
+    expect(slot.save("2")).toMatchObject({ ok: false, reason: "storage" });
+    // Someone else's is there for a while, and the slot has seen it.
+    storage.files.set("x.backup", "theirs");
+    expect(slot.peekBackup()).toBe("theirs");
+    storage.files.set("x.backup", "1");
+    storage.write = write;
+    expect(slot.save("2")).toEqual({ ok: true });
+    storage.files.set("x", "bad");
+    expect(slot.peekOthers()).toBeNull();
+    expect(slot.load()).toMatchObject({ from: "backup", value: "1", foreign: false });
+  });
+
+  it("keeps its backup from its own save that can't be read, also while the backup is held", () => {
+    const storage = memorySaveStorage();
+    const { read } = storage;
+    let held = "";
+    storage.read = (name) => {
+      if (name === held) throw new Error("EBUSY");
+      return read(name);
+    };
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text === "misfit") throw new Error(text);
+        return text;
+      },
+      check: () => {},
+    });
+    slot.save("good");
+    slot.save("misfit");
+    held = "x.backup";
+    // The owner goes on with what it has.
+    expect(slot.load(undefined, true)).toMatchObject({ status: "locked" });
+    expect(slot.save("next")).toMatchObject({ ok: false, reason: "storage" });
+    held = "";
+    expect(slot.save("next")).toEqual({ ok: true });
+    expect(Object.fromEntries(storage.files)).toEqual({
+      x: "next",
+      "x.backup": "good",
+      "x.corrupt.1": "misfit",
+    });
+  });
+
   it("runs the full decode on load but only the quick check on save", () => {
     const decoded: string[] = [];
     const checked: string[] = [];

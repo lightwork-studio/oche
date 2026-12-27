@@ -75,8 +75,8 @@ describe("a daily run", () => {
       const { seed, start } = dailyRun(day, TODAY);
       return startRun(seed, LADDER, undefined, GAME_CONTENT, { ...start, number });
     };
-    const { number: _, ...first } = start(DAY, 1);
-    const { number: __, ...later } = start(DAY, 214);
+    const { id: _, number: _1, ...first } = start(DAY, 1);
+    const { id: __, number: _214, ...later } = start(DAY, 214);
     expect(later).toEqual(first);
     expect(first).toMatchObject({
       seed: "daily-2026-12-24",

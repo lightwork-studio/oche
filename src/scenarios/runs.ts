@@ -15,6 +15,7 @@ import {
   chooseOpponent,
   finishLeg,
   PLAYER,
+  plainId,
   type RunState,
   startRun,
 } from "../core/run/run";
@@ -114,6 +115,11 @@ export function choice(): SceneFactory {
     [RUN_SLOT]: encodeRunSave({ run: choiceRun(), leg: null }),
   });
   return createRunScene({ storage, start: "play", profile: false });
+}
+
+/** `run` as the player's run of this number: a run of its own beside the ones with other numbers. */
+export function numbered(run: RunState, number: number): RunState {
+  return { ...run, number, id: plainId({ ...run, number }) };
 }
 
 /** The clock of every scenario that says what day it is: the evening of the 24th of December 2026. */

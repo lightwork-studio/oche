@@ -79,6 +79,8 @@ export interface SceneView {
 
 /** A run as the test hook sees it. */
 export interface RunView {
+  /** What tells it from every other run (`RunState.id`). */
+  readonly id: string;
   readonly seed: string;
   /** The ladder index of the leg at the oche: the leg in play, or the leg just finished. */
   readonly leg: number;
