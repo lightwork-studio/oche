@@ -2302,6 +2302,12 @@ button.career-slot:hover {
   }
 }
 
+/* What has just come up takes no press for a moment (`desk.ts`). */
+.career[data-unread="true"] :is(.career-stage, .career-ask) button {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* A notice about the save stands at the left of the title (`text-size.css`), and so of what lies over the title.
    In a squarer window that makes way for it. */
 @media (min-aspect-ratio: 3 / 4) {

@@ -117,7 +117,7 @@ test("a short match, from the throw at the bull to the result and on in the tour
   await expect(page.getByTestId("career-match-result")).toBeVisible();
   await expect(page.getByTestId("career-final-score")).toHaveText(score ?? "");
   // From there the week goes on.
-  await lookAt(page);
+  await lookAt(page, "career-match-result");
   await page.getByRole("button", { name: "Go on" }).click();
   await expect(page.getByTestId("career-office")).toBeVisible();
 });
@@ -433,7 +433,7 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await page.getByTestId("career-leave").click();
   await expect(page.getByTestId("career-question")).toBeVisible();
   await files("");
-  await lookAt(page);
+  await lookAt(page, "career-question");
   await page.getByTestId("career-answer-again").click();
   await settle(page);
   await expect(page.getByTestId("title")).toBeVisible();
@@ -453,7 +453,7 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await page.getByTestId("career-board-leave").click();
   await settle(page);
   await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
-  await lookAt(page);
+  await lookAt(page, "career-question");
   await page.getByTestId("career-answer-replace").click();
   await settle(page);
   await page.getByTestId("career-go-on").click();

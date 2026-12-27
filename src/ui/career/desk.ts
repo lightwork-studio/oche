@@ -179,10 +179,16 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   /** How long what came up to be read has been on show. */
   let upMs = SCREEN_GUARD_MS;
   const isUnread = (): boolean => upMs < SCREEN_GUARD_MS;
+  /** The buttons look off for as long as they take no press. A slow computer's frames can make that longer. */
+  const setUp = (ms: number): void => {
+    upMs = ms;
+    const unread = String(isUnread());
+    if (hud.dataset.unread !== unread) hud.dataset.unread = unread;
+  };
   /** Goes to a page to be read, which no press takes away again at once. */
   const bring = (page: Page): void => {
     go(page);
-    upMs = 0;
+    setUp(0);
   };
   // A press of the mouse, of a key or of the gamepad: they all end in a click. The bars stand where they
   // were, so a press on them is meant.
@@ -324,7 +330,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     // From the bar the way back is to the office, however far the player has gone.
     else trail = [...trail, { page, view: make(page), step: -1 }];
     // The player goes there themselves, away from what they may not have read. `bring` says otherwise.
-    upMs = SCREEN_GUARD_MS;
+    setUp(SCREEN_GUARD_MS);
     showPage(true);
   };
   const back = (): void => {
@@ -504,7 +510,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     card.append(text(el("h2", "career-heading"), question.title), line(question.text), list, close);
     ask.replaceChildren(card);
     ask.hidden = false;
-    if (question.unasked === true) upMs = 0;
+    if (question.unasked === true) setUp(0);
     (list.querySelector<HTMLElement>("[data-picked=true]:not(:disabled)") ?? close).focus();
   };
   const closeQuestion = (): void => {
@@ -693,7 +699,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       );
     },
     pass(dtMs) {
-      upMs = Math.min(SCREEN_GUARD_MS, upMs + dtMs);
+      if (isUnread()) setUp(upMs + dtMs);
     },
     settingsOpen: () => panel.isOpen(),
     press(press) {
