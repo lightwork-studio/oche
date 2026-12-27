@@ -5,6 +5,7 @@ class LongestFirst extends BaseSequencer {
   /**
    * CI splits the files (`--shard=1/2`). Vitest's own split goes by a hash of the path, which can put most of
    * the slow files together. The simulations take most of the time, so they are dealt out first, one at a time.
+   * That goes by name, not by time, so more parts aren't always faster: look at the times when the count changes.
    */
   override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { shard } = this.ctx.config;
