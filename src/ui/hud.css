@@ -812,13 +812,13 @@
   }
 }
 
-/* A big moment's callout is wide enough to reach them in every window but a tall one, and in a square
-   one any callout is. They make way for it until the visit is over. */
-.hud-hazard-notes:is([data-called="maximum"], [data-called="checkout"]) {
+/* The callouts with the most words are wide enough to reach them in every window but a tall one, and in a
+   square one any callout is. They make way for it until the visit is over. */
+.hud-hazard-notes:is([data-called="maximum"], [data-called="checkout"], [data-called="shove"]) {
   visibility: hidden;
 }
 
-@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 6 / 5) {
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 56 / 45) {
   .hud-hazard-notes[data-called] {
     visibility: hidden;
   }

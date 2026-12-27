@@ -314,7 +314,8 @@ test.describe("hazards", () => {
     await page.goto(scenarioUrl("twist-head-start", "1"));
     await waitForReady(page);
     await expect(page.locator(".hud-hazard-about")).toHaveCount(2);
-    for (const [width, height] of SIZES) {
+    // The last two are either side of the shape up to which any callout reaches them.
+    for (const [width, height] of [...SIZES, [1090, 900], [1120, 900], [1121, 900]] as const) {
       await page.setViewportSize({ width, height });
       const { clash, treble } = await page.evaluate(async (wordiest) => {
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -335,6 +336,7 @@ test.describe("hazards", () => {
         for (const [tone, text] of [
           ["maximum", "ONE HUNDRED AND EIGHTY"],
           ["checkout", "CHECKOUT 170"],
+          ["shove", "THEY GO BACK UP 20"],
           ["treble", "TREBLE 20"],
           ["bull", "BULLSEYE"],
           ["bust", "BUST"],
@@ -362,7 +364,7 @@ test.describe("hazards", () => {
       }, WORDIEST);
       expect.soft(clash, `at ${width}×${height}`).toEqual([]);
       // Where a treble's callout is clear of them, they don't come and go with every treble.
-      if (width / height > 6 / 5) expect.soft(treble, `at ${width}×${height}`).toBe(false);
+      if (width / height > 56 / 45) expect.soft(treble, `at ${width}×${height}`).toBe(false);
     }
   });
 
