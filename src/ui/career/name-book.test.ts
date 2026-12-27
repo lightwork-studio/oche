@@ -283,8 +283,14 @@ describe("a file that is damaged while the game is open", () => {
         if (backup === null) files.delete(BACKUP);
         else if (backup !== "own") files.set(BACKUP, backup);
         const says = book.change(finals("Example Finals"));
-        if (backup === "own") expect(says).toBeNull();
-        else {
+        if (backup === "own") {
+          // Another window may have saved something in it that this one has never seen.
+          expect(says).toMatch(
+            /^The change is made\..*was damaged.*another window.*copy of it is kept/,
+          );
+          expect(book.trouble).toBeNull();
+          expect([...files.values()]).toContain("{");
+        } else {
           expect(says).toMatch(/is damaged/);
           expect(book.names.events.size).toBe(0);
           expect(book.change(finals("Example Finals"))).toBeNull();
@@ -293,6 +299,136 @@ describe("a file that is damaged while the game is open", () => {
         expect(Object.fromEntries(book.names.events)).toEqual(all);
         expect(Object.fromEntries(decodeNames(files.get(NAMES_SLOT) ?? "").events)).toEqual(all);
       }
+    }
+  });
+});
+
+describe("a file that another window has begun anew over a damaged one", () => {
+  const again = /was damaged.*in it again.*another window/;
+  const all = (of: { names: Names }) => Object.fromEntries(of.names.events);
+  const kept = (files: ReadonlyMap<string, string>) =>
+    Object.fromEntries(decodeNames(files.get(NAMES_SLOT) ?? "").events);
+
+  it("gets the names again that only this window has, which says so", () => {
+    // The other window's own backup, none, and one that can't be read either.
+    for (const backup of ["own", null, "{"]) {
+      const { files, storage } = troubled();
+      const [here, there] = [nameBook(storage), nameBook(storage)];
+      here.change(finals("Put Back"));
+      here.change((names) => nameEvent(names, "world", null));
+      there.change(cup("Example Cup"));
+      files.set(NAMES_SLOT, "{");
+      if (backup === null) files.delete(BACKUP);
+      else if (backup !== "own") files.set(BACKUP, backup);
+      if (here.change(finals("Example Finals"))?.startsWith("The change is made.") !== true) {
+        expect(here.change(finals("Example Finals"))).toBeNull();
+      }
+      expect(kept(files)).toEqual({ world: "Example Finals" });
+      // It looks because the player changes something, or without that.
+      if (backup === null) there.look();
+      else expect(there.change(cup("Later Cup"))).toMatch(again);
+      expect(there.trouble).toMatch(again);
+      const both = { seaside: "Example Cup", world: "Example Finals" };
+      expect(all(there)).toEqual(both);
+      expect(kept(files)).toEqual(both);
+      here.look();
+      expect([all(here), here.trouble]).toEqual([both, null]);
+      // From there on it is a file like any other: what is put back is gone for both.
+      expect(here.change((names) => nameEvent(names, "seaside", null))).toBeNull();
+      there.look();
+      expect([all(there), there.trouble]).toEqual([{ world: "Example Finals" }, null]);
+    }
+  });
+
+  it("keeps the name it has for what both have named", () => {
+    const { files, storage } = troubled();
+    const [here, there] = [nameBook(storage), nameBook(storage)];
+    here.change(cup("Example Cup"));
+    there.change(finals("Example Finals"));
+    files.set(NAMES_SLOT, "{");
+    here.look();
+    expect(here.change(cup("Newer Cup"))).toBeNull();
+    there.change(cup("Last Cup"));
+    expect(there.trouble).toMatch(again);
+    expect(all(there)).toEqual({ seaside: "Newer Cup", world: "Example Finals" });
+  });
+
+  it("says nothing where nothing of this window's is missing", () => {
+    const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+    const [here, there] = [nameBook(storage), nameBook(storage)];
+    files.set(NAMES_SLOT, "{");
+    here.look();
+    expect(here.change(finals("Example Finals"))).toBeNull();
+    expect(there.change((names) => nameEvent(names, "floor", "Example Day"))).toBeNull();
+    const names = { seaside: "Example Cup", world: "Example Finals", floor: "Example Day" };
+    expect(all(there)).toEqual(names);
+  });
+
+  it("says it again when it happens again", () => {
+    const { files, storage } = troubled();
+    const [here, there] = [nameBook(storage), nameBook(storage)];
+    here.change(cup("Put Back"));
+    here.change(() => NO_NAMES);
+    for (const damage of ["{", "{ again"]) {
+      there.change(finals("Example Finals"));
+      files.set(NAMES_SLOT, damage);
+      here.look();
+      expect(here.trouble).toMatch(/was damaged/);
+      // Read once is enough.
+      if (damage === "{") there.look();
+      else expect(here.change(cup("Example Cup"))).toBeNull();
+    }
+    there.look();
+    expect(all(there)).toEqual({ seaside: "Example Cup", world: "Example Finals" });
+  });
+
+  it("never loses a name for good that a window still has, whatever is damaged when", {
+    timeout: 60_000,
+  }, () => {
+    const KEYS = [
+      ["seaside", "world", "floor"],
+      ["double-in", "winter-masters", "next"],
+    ] as const;
+    for (let run = 0; run < 300; run++) {
+      const rng = createRng(`damaged:${run}`);
+      const { files, storage } = troubled();
+      const books: NameBook[] = [nameBook(storage), nameBook(storage)];
+      const mine = [new Map<string, string>(), new Map<string, string>()];
+      const log: string[] = [];
+      for (let step = 0; step < 24; step++) {
+        const at = rng.int(0, 1);
+        const [book, own] = [books[at], mine[at]];
+        if (book === undefined || own === undefined) throw new Error("no window");
+        const what = rng.int(0, 5);
+        log.push(`${at}:${what}`);
+        if (what === 0 && files.has(NAMES_SLOT)) files.set(NAMES_SLOT, "{".repeat(rng.int(1, 3)));
+        else if (what === 1) book.look();
+        else {
+          const key = KEYS[at]?.[rng.int(0, 2)] ?? "";
+          const name = rng.next() < 0.3 ? null : `Name ${step}`;
+          let done = false;
+          const says = book.change((names) => {
+            done = true;
+            return nameEvent(names, key, name);
+          });
+          if (!done) expect(says, log.join()).not.toBeNull();
+          else if (name === null) own.delete(key);
+          else own.set(key, name);
+        }
+        // Where another name counts now, or an older one, the window says so. It never is none.
+        const told = /that one counts|ones before it/.test(book.trouble ?? "");
+        for (const [key, name] of own) {
+          const now = book.names.events.get(key);
+          if (told && now !== undefined) own.set(key, now);
+          else expect(now, `${run}: ${log.join()}, ${key}`).toBe(name);
+        }
+      }
+      for (const book of [...books, ...books]) book.look();
+      const keys = [...(mine[0] ?? []), ...(mine[1] ?? [])].map(([key]) => key);
+      const last = all(nameBook(storage));
+      // One that was put back may be there again. None that was given is missing, and all see the same.
+      expect(Object.keys(last), `${run}: ${log.join()}`).toEqual(expect.arrayContaining(keys));
+      for (const book of books) expect(all(book), `${run}: ${log.join()}`).toEqual(last);
     }
   });
 });

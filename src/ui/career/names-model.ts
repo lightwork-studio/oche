@@ -6,14 +6,16 @@ import {
   countOf,
   inventedName,
   isNone,
+  KEPT_OTHERS,
   type Names,
   NO_NAMES,
   nameEvent,
-  othersOnly,
+  othersIn,
   type PersonName,
   peopleIn,
   type Taking,
   takeIn,
+  waitingIn,
 } from "../../core/career/names/names";
 import {
   briefly,
@@ -302,11 +304,6 @@ export function countText(names: Names, world: World): string {
   return amount === null ? "Every name is the game's own." : `${amount} renamed.`;
 }
 
-/** How many names from other careers are kept, to be handed out here. */
-export function waitingIn(names: Names, world: World): number {
-  return othersOnly(names, world).careers.reduce((sum, { people }) => sum + people.length, 0);
-}
-
 /** The question before all original names are back. */
 export interface ResetView {
   readonly title: string;
@@ -331,7 +328,7 @@ export interface ResetView {
  */
 export function resetOf(names: Names, world: World): ResetView | null {
   const { events, people } = countOf(names, world);
-  const others = othersOnly(names, world);
+  const others: Names = { events: new Map(), careers: othersIn(names, world) };
   const waiting = waitingIn(names, world);
   const from = others.careers.length > 1 ? "other careers" : "another career";
   const all = waiting === 1 ? "the one" : `the ${waiting}`;
@@ -340,7 +337,7 @@ export function resetOf(names: Names, world: World): ResetView | null {
     if (waiting === 0) return null;
     return {
       title: `Delete the names from ${from}?`,
-      text: `${plural(waiting, "name")} from ${from} ${waiting === 1 ? "waits" : "wait"} to be handed out. Nothing else is renamed.`,
+      text: `${plural(waiting, "name")} from ${from} ${waiting === 1 ? "is" : "are"} kept. Nothing else is renamed.`,
       loses: false,
       answers: [
         {
@@ -362,7 +359,7 @@ export function resetOf(names: Names, world: World): ResetView | null {
   if (waiting === 0) {
     return { ...view, answers: [{ id: "reset", name: "Yes, all of them", names: NO_NAMES, done }] };
   }
-  const stay = `${plural(waiting, "name")} from ${from} ${waiting === 1 ? "stays" : "stay"}, to be handed out.`;
+  const stay = `${plural(waiting, "name")} from ${from} ${waiting === 1 ? "stays" : "stay"}.`;
   return {
     ...view,
     answers: [
@@ -384,9 +381,17 @@ export function staying(names: Names): string {
   if (names.careers.length === 0) return " The names you have given stay.";
   // Everybody in the new one is somebody else.
   const people = "those for people can be handed out in the new one: You, Names on the tour.";
-  return names.events.size === 0
-    ? ` The names you have given are kept, and ${people}`
-    : ` Your names for events stay, and ${people}`;
+  const gone = names.careers.slice(KEPT_OTHERS).reduce((sum, c) => sum + c.people.length, 0);
+  return [
+    names.events.size === 0
+      ? ` The names you have given are kept, and ${people}`
+      : ` Your names for events stay, and ${people}`,
+    ...(gone === 0
+      ? []
+      : [
+          `Only those of the last ${KEPT_OTHERS} careers are kept, so ${plural(gone, "older one")} will be gone.`,
+        ]),
+  ].join(" ");
 }
 
 /** What the game calls the file it hands out. */

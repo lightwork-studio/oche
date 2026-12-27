@@ -11,9 +11,11 @@ import {
   nameEvent,
   namePerson,
   toShare,
+  worldMark,
 } from "../../core/career/names/names";
 import { LONGEST } from "../../core/career/names/text";
 import { newPlayer } from "../../core/career/testing/careers";
+import type { World } from "../../core/career/world/types";
 import { everybodyNamed, LONG_NAMES } from "../../scenarios/career/names";
 import { sampleCareer } from "../../scenarios/career/sample";
 import {
@@ -207,10 +209,17 @@ describe("a file that is opened", () => {
     timeout: 60_000,
   }, () => {
     const third = CAREER.create(newPlayer("a third")).world;
+    // Every country has room for its own.
+    const playing = byStanding(world).filter((p) => p.retired === null);
     const wait = (from: string, count: number) => ({
       world: from,
       people: Array.from({ length: count }, (_, i) => ({
-        ...{ ...NAME, id: 5000 + i, was: "Somebody Else", country: best.country },
+        ...{
+          ...NAME,
+          id: 5000 + i,
+          was: "Somebody Else",
+          country: playing[(from === "b" ? 100 : 50) + i]?.country ?? best.country,
+        },
       })),
     });
     const events = one.events;
@@ -228,6 +237,13 @@ describe("a file that is opened", () => {
       // Handed out here, they still wait, too.
       leftOver(one, third)?.names ?? NO_NAMES,
     ];
+    /** Whose names wait. One handed on from career to career is one name. */
+    const waiting = ({ careers }: Names, here: World) =>
+      new Set(
+        careers
+          .filter((c) => c.world !== worldMark(here))
+          .flatMap((c) => c.people.map((p) => p.from ?? `${c.world}:${p.id}`)),
+      );
     const entries = ({ events, careers }: Names) => [
       ...[...events].map(([key, name]) => `${key}: ${name}`),
       ...careers.flatMap((c) => c.people.map((p) => `${c.world}:${p.id}: ${p.first} ${p.last}`)),
@@ -249,6 +265,20 @@ describe("a file that is opened", () => {
           expect(says).toMatch(lost === 1 ? /delete the one\b/ : `delete the ${lost} `);
           expect(says).toMatch(/n't in the file .* gone for good/);
         }
+        if (answer.id === "reset" && missing.length > 0) {
+          // What stays is what is said, still there after the next change, and all of it is offered.
+          const [, stay = 0] = /^(\d+) names? from .* stays?\.$/.exec(answer.text ?? "") ?? [];
+          expect(answer.done).toContain(answer.text);
+          const [somebody] = byStanding(here).slice(-1);
+          let now = namePerson(answer.names, here, somebody?.id ?? 0, NAME);
+          expect(waiting(now, here).size, `${at}`).toBe(Number(stay));
+          let offered = 0;
+          for (let next = leftOver(now, here); next !== null; next = leftOver(now, here)) {
+            offered += next.people;
+            now = next.names;
+          }
+          expect(offered, `${at}`).toBe(Number(stay));
+        }
         // This career's are gone with either.
         expect(entries(answer.names).filter((name) => shared.has(name))).toEqual([]);
       }
@@ -267,5 +297,14 @@ describe("a file that is opened", () => {
     // Nobody in the next one is who they are here, so theirs wait to be handed out, and it says where.
     expect(staying(one)).toMatch(/events stay.*people can be handed out.*Names on the tour/);
     expect(staying({ ...one, events: new Map() })).toMatch(/^ The names.*handed out/);
+    // Nobody's are dropped without a word.
+    const [career] = one.careers;
+    if (career === undefined) throw new Error("there are no names");
+    const many = (count: number): Names => ({
+      ...one,
+      careers: Array.from({ length: count }, (_, i) => ({ ...career, world: `0000000${i}` })),
+    });
+    expect(staying(many(7))).toBe(staying(one));
+    expect(staying(many(8))).toMatch(/last 7 careers are kept, so 1 older one will be gone\.$/);
   });
 });

@@ -2,7 +2,7 @@ import { DataError, readList, readNumber, readObject, readString } from "../../p
 import { decodeSaveFile, encodeSaveFile, NewerSaveError, type SaveFormat } from "../../save-file";
 import { countryOf } from "../world/names";
 import { namedEvent } from "./events";
-import { type CareerNames, MOST_PEOPLE, type NamedPerson, type Names } from "./names";
+import { type CareerNames, KEPT_CAREERS, MOST_PEOPLE, type NamedPerson, type Names } from "./names";
 import { LONGEST, type NameFault, nameFault, tidyName } from "./text";
 
 /**
@@ -36,10 +36,9 @@ const FORMAT: SaveFormat = { format: "oche-names", version: 1, migrations: {} };
 
 /** More than the names of everybody take, and less than a page has trouble with. */
 export const MOST_BYTES = 1_000_000;
-/** More careers than the game keeps names of may come from a newer one. */
-const MOST_CAREERS = 8;
 /** How long a career's mark is, and one with somebody's ID there. */
 const [MARK, FROM_MARK] = [8, 18];
+const MARK_OF = { maxLength: MARK, pattern: /^[0-9a-f]{8}$/ };
 
 function plain({ events, careers }: Names): object {
   return {
@@ -58,14 +57,32 @@ function plain({ events, careers }: Names): object {
   };
 }
 
-export function encodeNames(names: Names): string {
-  return encodeSaveFile(FORMAT, plain(names));
+/** What lies beside the career. */
+export interface KeptNames {
+  readonly names: Names;
+  /**
+   * A mark that is there since the file was begun anew over a damaged one, and is another one each time. So a
+   * window that still has names from before can tell that they weren't put back (`name-book.ts`).
+   */
+  readonly anew: string | null;
+}
+
+export function encodeNames(names: Names, anew: string | null = null): string {
+  return encodeSaveFile(FORMAT, { ...plain(names), ...(anew === null ? {} : { anew }) });
 }
 
 /** Throws a `SaveError` for a damaged text, and a `NewerSaveError` for a newer game's. */
-export function decodeNames(text: string): Names {
-  return decodeSaveFile(text, FORMAT, (data) => readNames(data, "names"));
+export function decodeKept(text: string): KeptNames {
+  return decodeSaveFile(text, FORMAT, (data) => {
+    const { events, careers, anew } = readObject(data, "names", ["events", "careers"], ["anew"]);
+    return {
+      names: readNames({ events, careers }, "names"),
+      anew: anew === undefined ? null : readString(anew, "names.anew", MARK_OF),
+    };
+  });
 }
+
+export const decodeNames = (text: string): Names => decodeKept(text).names;
 
 export function writeNamesFile(names: Names): string {
   const { format, version } = FORMAT;
@@ -94,7 +111,7 @@ export function readNamesFile(text: string): Names {
 function readNames(value: unknown, path: string): Names {
   const { events, careers } = readObject(value, path, ["events", "careers"]);
   const named = readList(events, `${path}.events`, readEvent, 1000);
-  const of = readList(careers, `${path}.careers`, readCareer, MOST_CAREERS);
+  const of = readList(careers, `${path}.careers`, readCareer, KEPT_CAREERS);
   return {
     events: new Map(unique(named, `${path}.events`, ([key]) => key)),
     careers: unique(of, `${path}.careers`, ({ world }) => world),
@@ -111,7 +128,7 @@ function readEvent(value: unknown, path: string): readonly [string, string] {
 
 function readCareer(value: unknown, path: string): CareerNames {
   const o = readObject(value, path, ["world", "people"]);
-  const world = readString(o.world, `${path}.world`, { maxLength: MARK, pattern: /^[0-9a-f]{8}$/ });
+  const world = readString(o.world, `${path}.world`, MARK_OF);
   const people = readList(o.people, `${path}.people`, readPerson, MOST_PEOPLE);
   return { world, people: unique(people, `${path}.people`, ({ id }) => id) };
 }

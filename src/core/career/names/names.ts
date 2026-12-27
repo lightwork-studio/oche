@@ -40,8 +40,10 @@ export interface NamedPerson extends PersonName {
 
 export const NO_NAMES: Names = { events: new Map(), careers: [] };
 
-/** The careers whose names are kept: this one's, and those of the one before. */
-export const KEPT_CAREERS = 2;
+/** How many careers before this one have their names kept, to be handed out here. */
+export const KEPT_OTHERS = 7;
+/** All careers whose names are kept: this one's come on top. */
+export const KEPT_CAREERS = KEPT_OTHERS + 1;
 /** A world has 400 people, and some forty new ones a year. */
 export const MOST_PEOPLE = 2000;
 
@@ -88,7 +90,7 @@ function withPeople(names: Names, world: World, people: ReadonlyMap<PersonId, Na
   const others = names.careers.filter((c) => c.world !== mark);
   const list = byStanding(world).flatMap(({ id }) => people.get(id) ?? []);
   const own = list.length === 0 ? [] : [{ world: mark, people: list }];
-  return { ...names, careers: [...own, ...others].slice(0, KEPT_CAREERS) };
+  return { ...names, careers: [...own, ...others.slice(0, KEPT_OTHERS)] };
 }
 
 /** Whose name it was first, in whichever career that was. */
@@ -144,21 +146,38 @@ export const isNone = ({ events, careers }: Names): boolean => events.size + car
 /**
  * `theirs` with all that has become different from `before` to `mine`: what one window has changed and couldn't
  * keep, over what another one has kept since. Where both have changed the same name, it is `mine`.
+ *
+ * With `anew`, `theirs` was begun anew over a damaged file by somebody who may not have known them all. Then
+ * nobody can tell a name that was put back from one that was lost, and those that only `mine` has stay. Where
+ * both have one, it is `theirs`, since that may have been given after the damage.
  */
-export function carryOver(before: Names, mine: Names, theirs: Names): Names {
-  if (mine === before) return theirs;
+export function carryOver(before: Names, mine: Names, theirs: Names, anew = false): Names {
+  if (mine === before && !anew) return theirs;
   const peopleOf = ({ careers }: Names, world: string): ReadonlyMap<PersonId, NamedPerson> =>
     new Map((careers.find((c) => c.world === world)?.people ?? []).map((p) => [p.id, p]));
   const worlds = new Set([...mine.careers, ...theirs.careers].map(({ world }) => world));
   const careers = [...worlds].flatMap((world) => {
     const [was, is, others] = [before, mine, theirs].map((names) => peopleOf(names, world));
-    const people = [...changedIn(was, is, others, isSameEntry).values()];
+    const people = [...changedIn(was, is, others, isSameEntry, anew).values()];
     return people.length === 0 ? [] : [{ world, people }];
   });
   return {
-    events: changedIn(before.events, mine.events, theirs.events, Object.is),
+    events: changedIn(before.events, mine.events, theirs.events, Object.is, anew),
     careers: careers.slice(0, KEPT_CAREERS),
   };
+}
+
+/** Whether every name of `mine` is in `all`, too, and the same there. */
+export function hasAll(all: Names, mine: Names): boolean {
+  const peopleOf = (world: string): ReadonlyMap<PersonId, NamedPerson> =>
+    new Map((all.careers.find((c) => c.world === world)?.people ?? []).map((p) => [p.id, p]));
+  return (
+    [...mine.events].every(([key, name]) => all.events.get(key) === name) &&
+    mine.careers.every(({ world, people }) => {
+      const others = peopleOf(world);
+      return people.every((p) => isSame(p, others.get(p.id)));
+    })
+  );
 }
 
 function changedIn<K, V>(
@@ -166,11 +185,13 @@ function changedIn<K, V>(
   mine: ReadonlyMap<K, V> = new Map(),
   theirs: ReadonlyMap<K, V> = new Map(),
   isEqual: (a: V, b: V) => boolean,
+  anew: boolean,
 ): ReadonlyMap<K, V> {
   const all = new Map(theirs);
   for (const [key, value] of mine) {
     const was = before.get(key);
-    if (was === undefined || !isEqual(was, value)) all.set(key, value);
+    const isLost = anew && !theirs.has(key);
+    if (was === undefined || !isEqual(was, value) || isLost) all.set(key, value);
   }
   for (const key of before.keys()) if (!mine.has(key)) all.delete(key);
   return all;
@@ -186,16 +207,16 @@ export function countOf(names: Names, world: World): Count {
   return { events: names.events.size, people: peopleIn(names, world).size };
 }
 
-/** The names for people of another career, the last one's first. */
-export function othersIn(names: Names, world: World): CareerNames | null {
+/** The names for people of the careers before this one that are kept, the last one's first. */
+export function othersIn(names: Names, world: World): readonly CareerNames[] {
   const mark = worldMark(world);
-  return names.careers.find((c) => c.world !== mark) ?? null;
+  return names.careers.filter((c) => c.world !== mark).slice(0, KEPT_OTHERS);
 }
 
-/** The names for people of every career but this one. */
-export function othersOnly(names: Names, world: World): Names {
-  const mark = worldMark(world);
-  return { events: new Map(), careers: names.careers.filter((c) => c.world !== mark) };
+/** How many names those are. One that was handed out from one of them to the next is one name. */
+export function waitingIn(names: Names, world: World): number {
+  const all = othersIn(names, world).flatMap((c) => c.people.map((p) => originOf(c.world, p)));
+  return new Set(all).size;
 }
 
 /** What goes into a file: the events, and this career's people. */
@@ -234,7 +255,7 @@ export function takeIn(
 ): Taking {
   const before = peopleIn(names, world);
   const own = peopleIn(file, world);
-  const others = own.size > 0 ? null : othersIn(file, world);
+  const others = own.size > 0 ? null : (othersIn(file, world)[0] ?? null);
   const { people, given, left } = !withThem
     ? { people: before, given: 0, left: 0 }
     : others === null
@@ -261,15 +282,16 @@ export function takeIn(
 }
 
 /**
- * What there is to hand out of the names for the last career's people, now that this one has others: only
- * those who have no name yet get one. Null when nobody would.
+ * What there is to hand out of the names for another career's people, now that this one has others: only those
+ * who have no name yet get one. It is one career at a time, the last one first. Null when nobody would.
  */
 export function leftOver(names: Names, world: World): Taking | null {
-  const others = othersIn(names, world);
-  if (others === null) return null;
-  const file = { events: new Map(), careers: [others] };
-  const taking = takeIn(names, world, file, { yoursStay: true });
-  return taking.people === 0 ? null : taking;
+  for (const others of othersIn(names, world)) {
+    const file = { events: new Map(), careers: [others] };
+    const taking = takeIn(names, world, file, { yoursStay: true });
+    if (taking.people > 0) return taking;
+  }
+  return null;
 }
 
 /** How many of a file's names for this very career are for people who aren't in it any more. */

@@ -492,6 +492,39 @@ test("a file that is damaged in the meantime stops a change, which is still writ
   await expect(count(page)).toHaveText("2 people renamed.");
 });
 
+test("two windows lose no name over a damaged file, and both say what happened", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(240_000);
+  await putCareer(page);
+  await openSaved(page);
+  await rename(page, 0, "One");
+  await page.getByTestId("career-name-back").click();
+  await settle(page);
+  const other = await context.newPage();
+  await openSaved(other);
+  await rename(other, 1, "Two");
+  await page.evaluate(() => localStorage.setItem("oche.save.career-names", "{ damaged"));
+  // This one has no names to put in again, and has never seen the other's.
+  await rename(page, 2, "Three");
+  await expect(news(page)).toContainText("The change is made.");
+  await expect(news(page)).toContainText("was damaged");
+  await expect(count(page)).toHaveText("1 person renamed.");
+  await rename(other, 3, "Four");
+  await expect(news(other)).toContainText("in it again");
+  await expect(count(other)).toHaveText("2 people renamed.");
+  for (const at of [page, other]) {
+    for (const [width, height] of WINDOWS) {
+      await at.setViewportSize({ width, height });
+      await drawFrame(at);
+      expect(await textFaults(at), `${width}x${height}`).toEqual([]);
+    }
+  }
+  await rename(page, 0, "One");
+  await expect(count(page)).toHaveText("3 people renamed.");
+});
+
 test("a question is about the names as they are now, whatever another window does", async ({
   page,
   context,

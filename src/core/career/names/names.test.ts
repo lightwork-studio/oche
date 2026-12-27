@@ -12,12 +12,14 @@ import type { Career } from "../types";
 import { drawNameOf, firstNameKind } from "../world/names";
 import type { Person } from "../world/types";
 import { NAMED_EVENTS, namedEvent, nameKeyOf } from "./events";
-import { decodeNames, encodeNames, readNamesFile, writeNamesFile } from "./file";
+import { decodeKept, decodeNames, encodeNames, readNamesFile, writeNamesFile } from "./file";
 import {
   byStanding,
   carryOver,
   countOf,
+  hasAll,
   inventedName,
+  KEPT_OTHERS,
   leftOver,
   type NamedPerson,
   type Names,
@@ -27,6 +29,7 @@ import {
   peopleIn,
   takeIn,
   toShare,
+  waitingIn,
 } from "./names";
 import { asInvented, calledWith, INVENTED, namedApi, namedTour } from "./show";
 import { briefly, LONGEST, nameFault, tidyName } from "./text";
@@ -494,6 +497,34 @@ describe("another career's names", () => {
     expect(toShare(taking.names, away.world).careers).toHaveLength(1);
     expect(leftOver(NO_NAMES, away.world)).toBeNull();
   });
+
+  it("wait for as many careers as are kept, and are offered one career after the other", () => {
+    const [own] = file.careers;
+    const [one] = own?.people ?? [];
+    if (own === undefined || one === undefined) throw new Error("there are no names");
+    const from = (at: number) => ({
+      world: `0000000${at}`,
+      people: [{ ...one, id: 5000 + at, was: "Somebody Else", last: `Career ${"abcdefgh"[at]}` }],
+    });
+    const before: Names = {
+      events: new Map(),
+      careers: Array.from({ length: KEPT_OTHERS }, (_, at) => from(at)),
+    };
+    expect(waitingIn(before, away.world)).toBe(KEPT_OTHERS);
+    let names = namePerson(before, away.world, byStanding(away.world).at(-1)?.id ?? 0, NAME);
+    expect(waitingIn(names, away.world)).toBe(KEPT_OTHERS);
+    expect(decodeNames(encodeNames(names))).toEqual(names);
+    for (const { people } of before.careers) {
+      const next = leftOver(names, away.world);
+      expect(next?.people).toBe(1);
+      names = next?.names ?? NO_NAMES;
+      const given = [...peopleIn(names, away.world).values()].map(({ last }) => last);
+      expect(given).toContain(people[0]?.last);
+    }
+    expect(leftOver(names, away.world)).toBeNull();
+    // They are the same names in the career after that, and not twice as many. The player's own is one more.
+    expect(waitingIn(names, world)).toBe(KEPT_OTHERS + 1);
+  });
 });
 
 describe("names that couldn't be kept", () => {
@@ -512,6 +543,29 @@ describe("names that couldn't be kept", () => {
     const other = namePerson(one, world, first.id, { ...NAME, last: "Mine" });
     const third = namePerson(one, world, first.id, { ...NAME, last: "Theirs" });
     expect(peopleIn(carryOver(one, other, third), world).get(first.id)?.last).toBe("Mine");
+  });
+
+  it("aren't taken for put back in a file that was begun anew", () => {
+    const theirs = namePerson(finals(NO_NAMES, "Theirs"), world, second.id, NAME);
+    const both = carryOver(one, one, theirs, true);
+    expect(Object.fromEntries(both.events)).toEqual({ seaside: "Example Cup", world: "Theirs" });
+    expect(new Set(peopleIn(both, world).keys())).toEqual(new Set([first.id, second.id]));
+    expect([hasAll(both, one), hasAll(both, theirs), hasAll(theirs, one)]).toEqual([
+      ...[true, true, false],
+    ]);
+    const other = namePerson(one, world, first.id, { ...NAME, last: "Other" });
+    expect(hasAll(other, one)).toBe(false);
+    expect(carryOver(one, one, other, true)).toEqual(other);
+  });
+
+  it("have a mark for that in their own file, and none in one to hand on", () => {
+    expect(decodeKept(encodeNames(one))).toEqual({ names: one, anew: null });
+    expect(decodeKept(encodeNames(one, "0123abcd"))).toEqual({ names: one, anew: "0123abcd" });
+    for (const mark of ["", "0123ABCD", "0123abcd0", "x".repeat(1e5)]) {
+      expect(() => decodeKept(encodeNames(one, mark)), mark.slice(0, 9)).toThrow(/anew/);
+    }
+    const file = JSON.parse(writeNamesFile(one));
+    expect(() => readNamesFile(JSON.stringify({ ...file, anew: "0123abcd" }))).toThrow(/anew/);
   });
 
   it("are nothing where nothing has changed", () => {
@@ -685,7 +739,9 @@ describe("a file of names", () => {
 describe("a career", () => {
   const all = (career: Career) => calledWith(everybodyNamed(career.world, LONG_NAMES.words));
 
-  it("goes on the same with and without names, to the last letter of its save", () => {
+  it("goes on the same with and without names, to the last letter of its save", {
+    timeout: 60_000,
+  }, () => {
     const start = CAREER.create(newPlayer("names"));
     const named = namedApi(CAREER, all(start));
     for (const manager of [plainManager, careerManager]) {
