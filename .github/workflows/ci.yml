@@ -100,7 +100,8 @@ jobs:
           # How many tests each shard gets, relative to the others. Playwright deals them out in the order
           # of the files, and some files are slower than others, such as the career's matches, the gamepad
           # and the scenarios. The numbers come from the times of three runs. The slowest runners take
-          # almost twice as long as the fastest, so a shard should stay under 9 minutes on a usual one.
+          # almost twice as long as the fastest, so a shard should have less than 9 minutes of tests on a
+          # usual one. Setting up comes on top of that, about a minute.
           # Every test still runs in exactly one shard, as long as the numbers aren't all 0: then nothing
           # would run, and it would pass. Playwright stops when there isn't one number for each shard. A
           # version that ignores the variable makes equal shards. When a shard takes much longer than the
