@@ -33,7 +33,8 @@ export {
  * the leg is against, with their strength and their quirk, and the legs of the climb (`v10ToV11`),
  * version 12 the style the run was started with, and its numbers (`v11ToV12`), version 13 the terms
  * the run is played on, and which leg each result is of (`v12ToV13`), version 14 the visits in which two
- * of the habits rest (`v13ToV14`), and version 15 the run's ID (`v14ToV15`).
+ * of the habits rest (`v13ToV14`), version 15 the run's ID (`v14ToV15`), and version 16 nothing but its
+ * number, for a game with more content (`v15ToV16`).
  *
  * Reading it checks every field (`readRunState`, `readPlaySnapshot`). That a leg in play replays
  * under the rules is checked when the session resumes it (`resumeRunSession`), so a loader should
@@ -43,7 +44,7 @@ export {
  * tests load them all with the current code.
  */
 export const SAVE_FORMAT = "oche-run";
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 
 /** Where the crowd started each leg in version 2, which a migrated leg in play starts from. */
 const V2_CROWD_START = 30;
@@ -757,6 +758,15 @@ export function v14ToV15(data: unknown): unknown {
   return { ...data, run: { id: `${number}${provisional ? "?" : ""} ${seed}`, ...data.run } };
 }
 
+/**
+ * Version 15 to 16, the wider content (M7): the data stays as it is. A run can name upgrades, hazards, twists
+ * and people now that the last game to write version 15 doesn't have. That game would take such a save for a
+ * damaged one and save its next run over it. A newer one it leaves alone, which is all this version is for.
+ */
+export function v15ToV16(data: unknown): unknown {
+  return data;
+}
+
 /** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
@@ -773,6 +783,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   12: v12ToV13,
   13: v13ToV14,
   14: v14ToV15,
+  15: v15ToV16,
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
