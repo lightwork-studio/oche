@@ -655,6 +655,34 @@ describe("the upgrades that finish or lengthen a visit", () => {
     }
   });
 
+  it.each([
+    ["on the plain board", [], 170, "- -", "T20 T20 Bull"],
+    // Only the last of the three can finish 39.
+    ["on any bed with the last dart", ["last-gasp"], 159, "- -", "T20 T20 T13"],
+    // One more in the 20 buries it, so T20 S20 D20 would not do.
+    ["with a number about to be buried", ["snowed-under"], 120, "S20 -", "T20 T16 D6"],
+  ] as const)(
+    "a player who throws two and is owed one sees three darts that win the leg: %s",
+    (_, more, left, before, shown) => {
+      const pipeline = createPipeline(
+        ["go-on-then", ...more].map((id) =>
+          GAME_CONTENT.createEffect(id, id, id === "snowed-under" ? { from: 1 } : {}),
+        ),
+      );
+      const startScore = left + (before.startsWith("S20") ? 20 : 0);
+      const config = { ...sure(pipeline, startScore), match: { startScore, visitDarts: [2] } };
+      let state = playOn(config, startPlay(config, createRng("pair")), before);
+      while (state.phase !== "aiming") {
+        const idle = { aim: null, breathe: false, throw: false };
+        state = stepPlay(state, config, idle, 100, createRng("wait")).state;
+      }
+      expect(currentLeg(state.match).scores[0]).toBe(left);
+      const route = (summarizePlay(state, config).checkout ?? []).map((t) => t.label).join(" ");
+      expect(route).toBe(shown);
+      expect(playOn(config, state, route).match.winner, route).toBe(0);
+    },
+  );
+
   it("Spare Flight goes by what the dart is counted for, and keeps its charge for one that scores", () => {
     const flights = (ids: readonly string[], mine: string, startScore = 501, twist?: string) => {
       const pipeline = createPipeline([
