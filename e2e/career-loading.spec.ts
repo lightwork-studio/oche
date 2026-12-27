@@ -86,6 +86,7 @@ test("a press that comes before the career waits for it, and pressing twice does
   // Back on the title it is there already.
   await lookAt(page, "career-create");
   await page.getByTestId("career-start").click();
+  await lookAt(page, "career-office");
   await page.getByTestId("career-go-on").click();
   await page.getByTestId("career-leave").click();
   await advance(page, 20);

@@ -227,10 +227,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       unsaved = { career, fresh: over, from, ahead: kept.ahead === true };
     }
     if (kept.career === undefined) return true;
-    // Another window has the career. The player sees where it stands, and may have to choose. A second press
-    // was meant for their own, and must not go on with this one.
+    // Another window has the career. The player sees where it stands, and may have to choose.
     enter();
-    setUp(UNSEEN);
     if (kept.asks === true) askWhich(next);
     return false;
   };
@@ -238,11 +236,14 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const askWhich = (mine: Career): void => {
     const you = (of: Career): string => stripOf({ career: of, api, tour }).name;
     if (career === null) return;
+    // Under the question is the other window's career, which nobody has looked at yet.
+    const unseen = (): void => setUp(UNSEEN);
     const when = ({ world }: Career): string => `season ${world.season}, week ${world.week}`;
     if (isSameCareer(career, mine)) {
       openQuestion({
         title: "Which one goes on?",
         unasked: true,
+        closed: unseen,
         text: `Your career went on in another window, to ${when(career)}. Here it is ${when(mine)}, and not all of that is saved. Only one of them can stay.`,
         close: "Go on with the other window's",
         answers: [
@@ -261,6 +262,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     openQuestion({
       title: "There is a career already",
       unasked: true,
+      closed: unseen,
       text: `Another window has one: ${you(career)}, ${when(career)}. It stays unless ${you(mine)} takes its place.`,
       close: `Go on with ${you(career)}`,
       answers: [
@@ -487,7 +489,9 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     (again ?? here()?.first?.())?.focus();
   };
 
+  let closed: Question["closed"];
   const openQuestion = (question: Question): void => {
+    closed = question.closed;
     const card = el("div", "hud-panel career-ask-card");
     card.setAttribute("role", "dialog");
     card.setAttribute("aria-label", question.title);
@@ -530,6 +534,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     ask.hidden = true;
     ask.replaceChildren();
     focusBack();
+    closed?.();
   };
   // A press beside the card puts the question away.
   ask.addEventListener("click", (e) => {
@@ -614,6 +619,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   showLooks();
   const unsubscribe = settings.subscribe(showLooks);
 
+  /**
+   * Shows the career as it stands now, or who makes one. A second press was meant for what was there before,
+   * and must not play on.
+   */
   const enter = (): void => {
     nav.hidden = career === null;
     if (career === null && trouble !== null) {
@@ -629,6 +638,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       trail = [{ page: { kind: "office" }, view: officePage(hands, { kind: "office" }), step: -1 }];
     showPage(false);
     if (career === null) hud.dataset.page = "create";
+    setUp(UNSEEN);
   };
   const troublePage = (now: Trouble): PageView => {
     const again = button("hud-action", "career-again", "Try again", () => {
@@ -669,6 +679,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     };
   };
   enter();
+  setUp(SCREEN_GUARD_MS);
   if (career !== null && options.page !== undefined && options.page.kind !== "office") {
     // The result of the match that was at the board, which a press there ended.
     if (options.page.kind === "match-result") bring(options.page);

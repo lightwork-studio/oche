@@ -212,6 +212,7 @@ test("the title only has the way to the career where there is one, and it leads 
   await page.getByTestId("career-first").fill("Robin");
   await page.getByTestId("career-start").click();
   await expect(page.getByTestId("career-you-name")).toContainText("Robin");
+  await lookAt(page, "career-office");
   await page.getByTestId("career-go-on").click();
   await page.getByTestId("career-nav-office").click();
   const week = await page.getByTestId("career-office").textContent();
@@ -249,15 +250,18 @@ test("a career that can't be opened is tried again, and nobody new is made over 
   await expect(page.getByTestId("career-create")).toHaveCount(0);
   await expect(page.getByTestId("career-trouble-anew")).toHaveCount(0);
   await page.getByTestId("career-again").click();
+  await lookAt(page, "hud");
   await expect(page.getByTestId("career-note")).toBeVisible();
   // Only a damaged one can be replaced, and not without a question.
   await files("damaged");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "hud");
   await page.getByTestId("career-trouble-anew").click();
   await expect(page.getByTestId("career-question")).toBeVisible();
   await page.keyboard.press("Escape");
   await files("");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "hud");
   await expect(page.getByTestId("career-office")).toBeVisible();
   await expect(page.getByTestId("career-you-name")).toContainText("Ada");
   await expect(page.getByTestId("career-note")).toBeHidden();
@@ -304,6 +308,7 @@ test("a new career doesn't take the place of another window's without asking", a
   }
   await other.getByTestId("career-start").click();
   await expect(other.getByTestId("career-office")).toBeVisible();
+  await lookAt(other, "career-office");
   const theirs = await saved();
 
   await page.getByTestId("career-start").click();
@@ -334,6 +339,7 @@ test("a new career doesn't take the place of another window's without asking", a
       setTimeout: (what: () => void, ms = 0) => setTimeout(what, ms + 700),
     });
   });
+  await lookAt(page, "career-create");
   await page.getByTestId("career-start").click();
   await lookAt(page, "career-question");
   await page.getByTestId("career-answer-replace").click();
@@ -387,6 +393,7 @@ test("weeks that couldn't be saved don't make room for another window's without 
   await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "hud");
   await files("full");
   await page.getByTestId("career-slot-0").click();
   await page.getByTestId("career-answer-pressure").click();
@@ -410,7 +417,9 @@ test("weeks that couldn't be saved don't make room for another window's without 
   await page.getByTestId("career-answer-anew").click();
   await files("full");
   await page.getByTestId("career-first").fill("Cleo");
+  await lookAt(page, "career-create");
   await page.getByTestId("career-start").click();
+  await lookAt(page, "career-office");
   await page.getByTestId("career-slot-0").click();
   await page.getByTestId("career-answer-pressure").click();
   await page.getByTestId("career-leave").click();
@@ -492,6 +501,7 @@ test("the question which career goes on stays up, whatever the player did as ano
       await openCareer(page);
       await files("");
       await press("career-again");
+      await lookAt(page, "hud");
       await before?.();
       await files("full");
       await unsaved();
@@ -537,9 +547,11 @@ test("leaving never promises a way back to a career that a newer game's save has
   // The newer save has gone again as the player tries once more, and from there on all is saved.
   await files("newer");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "hud");
   await expect(page.getByTestId("career-trouble")).toBeVisible();
   await files("");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "hud");
   await page.getByTestId("career-slot-0").click();
   await page.getByTestId("career-answer-pressure").click();
   await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
@@ -599,6 +611,69 @@ test("a second press on the title doesn't play a week of the career it opens", a
   await expect(page.getByTestId("career-office")).not.toHaveText(week ?? "");
 });
 
+/** The ways into a career from inside its pages: what comes before each, and the button that leads there. */
+const WAYS_IN: readonly {
+  readonly name: string;
+  readonly before: (page: Page) => Promise<void>;
+  readonly id: string;
+}[] = [
+  { name: "a new career", before: (page) => open(page, "career-new"), id: "career-start" },
+  { name: "a career that couldn't be opened", before: inTrouble, id: "career-again" },
+  { name: "this window's career", before: asksWhich, id: "career-answer-replace" },
+  { name: "the other window's career", before: asksWhich, id: "career-ask-close" },
+];
+
+async function setFiles(page: Page, now: "full" | "other" | ""): Promise<void> {
+  await page.evaluate((now) => {
+    document.documentElement.dataset.files = now;
+  }, now);
+}
+
+/** The page that says the career can't be opened, which it can by now. */
+async function inTrouble(page: Page): Promise<void> {
+  await open(page, "career-trouble");
+  await openCareer(page);
+  await setFiles(page, "");
+}
+
+/** Another window has gone on with the career while this one couldn't save its own. */
+async function asksWhich(page: Page): Promise<void> {
+  await inTrouble(page);
+  await page.getByTestId("career-again").click();
+  await lookAt(page, "career-office");
+  await setFiles(page, "full");
+  await page.getByTestId("career-slot-0").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await setFiles(page, "other");
+  await page.getByTestId("career-go-on").click();
+  await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
+  await lookAt(page, "career-question");
+}
+
+for (const { name, before, id } of WAYS_IN) {
+  test(`a second press doesn't play on in ${name}, which the first one led to`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await before(page);
+    await page.getByTestId(id).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("career-office")).toBeVisible();
+    await expect(page.getByTestId("career-question")).toBeHidden();
+    const stage = page.locator(".career-stage");
+    const stands = await stage.textContent();
+    // Once for what has the focus, and once for the key that goes on without it.
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Enter");
+    await advance(page, 20);
+    expect(await stage.textContent()).toBe(stands);
+    await lookAt(page, "career-office");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => stage.textContent()).not.toBe(stands);
+  });
+}
+
 test("a second press doesn't go on with another window's career that has just come up", async ({
   page,
 }) => {
@@ -612,6 +687,7 @@ test("a second press doesn't go on with another window's career that has just co
   await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "hud");
   await files("other");
   await goOn.click();
   await expect(page.getByTestId("career-note")).toContainText("another window");
@@ -647,6 +723,7 @@ test("an open is neither entered nor turned down in a career that another window
   await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "hud");
   await files("other");
   await page.getByTestId("career-tip-enter").click();
   await theirs();
@@ -686,6 +763,7 @@ test("what couldn't be saved in the office is tried again as the page is left", 
   await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "hud");
   await files("full");
   await page.getByTestId("career-slot-0").click();
   await page.getByTestId("career-answer-pressure").click();

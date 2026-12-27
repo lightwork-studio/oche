@@ -405,6 +405,7 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "career-office");
   // Through the week to its league night, and then to the match.
   await page.getByTestId("career-go-on").click();
   await settle(page);
@@ -457,7 +458,7 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
   await lookAt(page, "career-question");
   await page.getByTestId("career-answer-replace").click();
-  await settle(page);
+  await lookAt(page, "career-office");
   await page.getByTestId("career-go-on").click();
   await settle(page);
   await expect(page.getByTestId("career-take-play")).toHaveText("Back to the board");
@@ -476,6 +477,7 @@ test("nobody throws on in a match left in the middle of a leg that has ended in 
   await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "career-office");
   await page.getByTestId("career-go-on").click();
   await settle(page);
   await page.getByTestId("career-go-on").click();
@@ -509,6 +511,7 @@ test("a second press for the board doesn't go on with the other window's career 
   await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
+  await lookAt(page, "career-office");
   await page.getByTestId("career-go-on").click();
   await settle(page);
   await page.getByTestId("career-go-on").click();

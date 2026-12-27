@@ -70,6 +70,8 @@ export interface Question {
    * it takes no answer, or the second of two quick presses puts it away unread.
    */
   readonly unasked?: boolean;
+  /** Called once it has been put away without an answer. */
+  readonly closed?: () => void;
   readonly answers: readonly {
     readonly id: string;
     readonly name: string;
