@@ -73,7 +73,7 @@ export const rankingsPage: PageMaker<"rankings"> = (hands, page) => {
     title: "Rankings",
     draw,
     pages: true,
-    first: () => (rows.control.hidden ? null : rows.control),
+    first: () => (rows.element.hidden ? tabs.element.querySelector("button") : rows.control),
     press(press) {
       if (press === "reroll" && you >= 0) {
         me.click();

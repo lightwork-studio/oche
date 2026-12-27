@@ -67,7 +67,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     title: "Calendar",
     draw,
     pages: true,
-    first: () => (rows.element.hidden ? null : rows.control),
+    first: () => (rows.element.hidden ? tabs.element.querySelector("button") : rows.control),
     press(press) {
       if (document.activeElement === rows.control && rows.press(press)) return true;
       return tabs.turn(press);

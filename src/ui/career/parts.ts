@@ -27,6 +27,26 @@ export function box(className: string, ...children: readonly (Node | string)[]):
   return element;
 }
 
+/** What scrolls on a page. A long list sees to itself (`long-list.ts`). */
+export const SCROLLS = ".hud-scrolls:not(.career-list-scroll)";
+
+/**
+ * Draws `root` anew, and leaves what scrolls in it where it was, also where that is made anew. Otherwise it
+ * jumps to its start, and the next press of the mouse finds something else under it.
+ */
+export function keepScrolled(root: HTMLElement, draw: () => void, scrolls = SCROLLS): void {
+  const all = (): readonly HTMLElement[] =>
+    [root, ...root.querySelectorAll<HTMLElement>(scrolls)].filter((e) => e.matches(scrolls));
+  // The first class is the name of what it is.
+  const before = all().map((e) => ({ name: e.classList[0], top: e.scrollTop, left: e.scrollLeft }));
+  draw();
+  const after = all();
+  for (const { name, top, left } of before) {
+    const e = after.find((e) => e.classList[0] === name);
+    if (e !== undefined) [e.scrollTop, e.scrollLeft] = [top, left];
+  }
+}
+
 /** Somebody's portrait in its frame. */
 export function face(id: string, look: Look, testId = "career-face"): HTMLElement {
   const frame = el("div", "hud-portrait career-face", testId);

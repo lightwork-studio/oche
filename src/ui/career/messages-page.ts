@@ -27,9 +27,10 @@ export const messagesPage: PageMaker<"messages"> = (hands, page) => {
     onOpen: () => hands.focus(side.querySelector<HTMLElement>("button")),
   });
   const empty = line("Nobody has written. Enjoy it.", "career-empty");
-  const first = (): HTMLElement | null =>
+  empty.tabIndex = 0;
+  const first = (): HTMLElement =>
     side.querySelector<HTMLElement>("[data-testid^=career-choice]") ??
-    (shown.length === 0 ? null : rows.control);
+    (shown.length === 0 ? empty : rows.control);
   element.append(box("career-main career-plain", rows.element, empty), side);
   return {
     element,

@@ -28,8 +28,11 @@ export interface PageView {
   readonly title: string;
   /** Draws it anew from the source: as it opens, and when the career has changed. */
   draw(): void;
-  /** What has the focus first. */
-  first?(): HTMLElement | null | undefined;
+  /**
+   * What has the focus first. Every page needs something, also if it is only there to be read: otherwise the
+   * focus goes to what is nearest, such as the bar under the page, which always takes a press.
+   */
+  first(): HTMLElement | null | undefined;
   /** Takes a press for itself, and says whether it did. The arrows come here first, too. */
   press?(press: MenuPress): boolean;
   /** Whether the gamepad's page buttons turn something on it. */

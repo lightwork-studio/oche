@@ -43,6 +43,8 @@ export async function lookAt(page: Page, up: string): Promise<void> {
       await new Promise((r) => requestAnimationFrame(r));
     }
     window.__oche?.advance(ms);
+    // Its frame may still be to come. What a press brings up now must not count as seen in that one.
+    await new Promise((r) => requestAnimationFrame(r));
   }, SCREEN_GUARD_MS + 40);
 }
 

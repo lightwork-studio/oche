@@ -78,6 +78,7 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
         ),
       );
     },
+    first: () => element.querySelector<HTMLElement>(".career-account-pages"),
   };
 };
 

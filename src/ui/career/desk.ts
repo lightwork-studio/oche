@@ -22,7 +22,7 @@ import { moneyPage } from "./money-page";
 import { stripOf } from "./office-model";
 import { askOpen, officePage } from "./office-page";
 import type { Hands, Page, PageView, Question } from "./page";
-import { box, face, line } from "./parts";
+import { box, face, keepScrolled, line } from "./parts";
 import { historyPage, playerPage } from "./player-page";
 import { rankingsPage } from "./rankings-page";
 import { endedSince } from "./results-model";
@@ -46,12 +46,14 @@ import "./career.css";
  *
  * - another page has come up (`showPage`),
  * - time has gone by in the career (`arrive`),
- * - the focus has gone to another control without the player moving it (`moveFocus`), as with every question, or
+ * - the focus has gone to another control without the player moving it (`moveFocus`), as with every question,
+ * - what was pressed isn't under the press any more, now that the page is drawn anew (`change`), or
  * - the settings over the page have closed.
  *
- * Where a button only means something else after its press, such as "Enter" that is now "Withdraw", or
- * "Withdraw" that is for the next event now, it alone waits (`change`). Whoever presses a switch several times, or one thing after another, loses no press. The
- * bars at the top and the bottom stay where they are, and always take one.
+ * Where a button is still there and only means something else after its press, such as "Enter" that is now
+ * "Withdraw", or "Withdraw" that is for the next event now, it alone waits. Whoever presses a switch several
+ * times, or one thing after another, loses no press. The bars at the top and the bottom stay where they are,
+ * and always take one. The way back takes one press after another as far as the office.
  */
 export interface Desk {
   /** Shows the controls of the device the player used last. Call it on every frame. */
@@ -197,6 +199,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   let upMs = SCREEN_GUARD_MS;
   /** The test ID of the one button that is new, or null for all that is on show. */
   let only: string | null = null;
+  /** Whether what is new is a page on the way back, which the player has seen before. */
+  let onWayBack = false;
   const isUnread = (): boolean => only === null && upMs < SCREEN_GUARD_MS;
   /**
    * The buttons look off for as long as they take no press, and come on in the second half of that. A slow
@@ -205,6 +209,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const setUp = (ms: number, button: string | null = null): void => {
     upMs = ms;
     only = ms < SCREEN_GUARD_MS ? button : null;
+    if (ms === UNSEEN) onWayBack = false;
     hud.dataset.unread = String(isUnread());
     for (const b of stage.querySelectorAll<HTMLElement>("[data-unread]")) delete b.dataset.unread;
     if (only !== null) onStage(only)?.setAttribute("data-unread", "true");
@@ -215,14 +220,28 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   /** What a button says it does, and to what. */
   const wordsOf = (b: HTMLElement): string => b.getAttribute("aria-label") ?? b.textContent ?? "";
   /** The button of a page or a question whose press is being handled now, as it was before. */
-  let underPress: { readonly id: string; readonly words: string; readonly onPage: boolean } | null =
-    null;
+  let underPress: {
+    readonly id: string;
+    readonly words: string;
+    readonly onPage: boolean;
+    /** Where the mouse pressed it, or else its middle. */
+    readonly x: number;
+    readonly y: number;
+  } | null = null;
+  /** Whether the press under way would press `b`, too. */
+  const isUnderPress = (b: HTMLElement): boolean => {
+    if (underPress === null) return false;
+    const { x, y } = underPress;
+    const { left, right, top, bottom } = b.getBoundingClientRect();
+    return x >= left && x <= right && y >= top && y <= bottom;
+  };
   /**
    * Puts the focus where the player didn't move it. The next press may not be meant for what is there, unless
    * that is what was just pressed, drawn anew.
    */
   const moveFocus = (to: HTMLElement | null | undefined): void => {
     const { activeElement } = document;
+    if (to != null && to === activeElement) return;
     const from =
       underPress?.id ?? (activeElement instanceof HTMLElement ? activeElement.dataset.testid : "");
     to?.focus();
@@ -241,9 +260,31 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       e.stopImmediatePropagation();
       return;
     }
-    underPress = b === null ? null : { id, words: wordsOf(b), onPage };
+    if (b === null) {
+      underPress = null;
+      return;
+    }
+    const box = b.getBoundingClientRect();
+    // A key or the gamepad has no place of its own.
+    const [x, y] =
+      e.detail > 0
+        ? [e.clientX, e.clientY]
+        : [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+    underPress = { id, words: wordsOf(b), onPage, x, y };
   };
   hud.addEventListener("click", onClick, { capture: true });
+  // The long lists take these keys themselves, without a click. Whoever writes or picks something goes on.
+  desk.addEventListener(
+    "keydown",
+    (e) => {
+      if (!isUnread() || (e.key !== "Enter" && e.key !== " ")) return;
+      if (!(e.target instanceof Element) || !stage.contains(e.target)) return;
+      if (e.target.matches("input, select")) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    { capture: true },
+  );
   hud.addEventListener("click", () => {
     underPress = null;
   });
@@ -351,7 +392,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     const step = career?.step ?? 0;
     if (now.step !== step) {
       now.step = step;
-      view.draw();
+      keepScrolled(view.element, view.draw);
       // It may have changed the career, and found another window's: then that one is on show already.
       if (trail.at(-1) !== now) return;
     }
@@ -360,7 +401,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     for (const [i, b] of tabs.entries()) {
       b.setAttribute("aria-current", NAV[i]?.page.kind === page.kind ? "page" : "false");
     }
-    if (focus) moveFocus(view.first?.());
+    if (focus) moveFocus(view.first());
   };
 
   /** Says whether it still is the career it was, which another window may have gone on with. */
@@ -374,7 +415,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (underPress?.onPage === true && !isUnread()) {
       const { id, words } = underPress;
       const now = onStage(id);
-      if (now === null) setUp(UNSEEN);
+      if (now === null || !isUnderPress(now)) setUp(UNSEEN);
       else if (wordsOf(now) !== words) setUp(UNSEEN, id);
     }
     return true;
@@ -392,6 +433,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     }
     trail = trail.slice(0, -1);
     showPage(true);
+    onWayBack = true;
   };
   /** Where the career has got to after a match or a step of the week: its result, or the office. */
   const arrive = (before: Career, match = false): void => {
@@ -450,6 +492,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       seed = nextSeed(options.seed, career?.world.seed ?? null);
       career = null;
       enter();
+      moveFocus(here()?.first());
     },
     ask: (question) => openQuestion(question),
     focus: moveFocus,
@@ -526,7 +569,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       pressed?.isConnected === true
         ? pressed
         : desk.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-    moveFocus(again ?? here()?.first?.());
+    moveFocus(again ?? here()?.first());
   };
 
   const openQuestion = (question: Question): void => {
@@ -565,7 +608,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     card.append(text(el("h2", "career-heading"), question.title), line(question.text), list, close);
     ask.replaceChildren(card);
     ask.hidden = false;
-    moveFocus(list.querySelector<HTMLElement>("[data-picked=true]:not(:disabled)") ?? close);
+    const first = list.querySelector<HTMLElement>("[data-picked=true]:not(:disabled)") ?? close;
+    moveFocus(first);
+    // It may be the same question again, after a switch in it.
+    if (underPress !== null && !isUnderPress(first)) setUp(UNSEEN);
   };
   const closeQuestion = (): void => {
     ask.hidden = true;
@@ -617,7 +663,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     // With the gear of the settings, which stands beside the desk.
     element: hud,
     shown: () => true,
-    first: () => here()?.first?.() ?? null,
+    first: () => here()?.first() ?? null,
     press: (press) => here()?.press?.(press) === true || scrollPage(press),
   });
   focus.add({ element: ask, shown: () => !ask.hidden });
@@ -625,7 +671,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
 
   const goBack = (): void => {
     if (panel.isOpen()) panel.back();
-    else if (isUnread()) return;
+    else if (isUnread() && !(onWayBack && trail.length > 1)) return;
     else if (!ask.hidden) closeQuestion();
     else back();
   };
@@ -686,7 +732,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       saved = career;
       enter();
       say(trouble === null ? opening.note : "Still no luck.");
-      moveFocus(here()?.first?.());
+      moveFocus(here()?.first());
     });
     const anew = button("career-link", "career-trouble-anew", "Start a new career", () =>
       openQuestion({

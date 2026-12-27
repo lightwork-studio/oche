@@ -46,6 +46,12 @@ function escaped(words: string): string {
   return words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Only the frame in which what was drawn anew has the focus again: hardly any time goes by. */
+async function next(page: Page): Promise<void> {
+  await advance(page, 0);
+  await drawFrame(page);
+}
+
 async function open(page: Page, scenario: string): Promise<void> {
   await page.goto(scenarioUrl(scenario, "career"));
   await waitForReady(page);
@@ -629,6 +635,7 @@ const WAYS_IN: readonly {
   { name: "the week of an open", before: stopsInTheBreak, id: "career-answer-enter" },
   { name: "the week of an open entered in the office", before: inTheBreak, id: "career-tip-enter" },
   { name: "a week with an open turned down", before: inTheBreak, id: "career-tip-no" },
+  { name: "a week like the one before", before: inTheLongBreak, id: "career-go-on" },
   { name: "the week after a tournament", before: endsAnEvent, id: "career-result-on" },
 ];
 
@@ -708,6 +715,14 @@ async function stopsInTheBreak(page: Page): Promise<void> {
 /** The office points to an open as the next thing to do. */
 async function inTheBreak(page: Page): Promise<void> {
   await open(page, "career-break");
+}
+
+/** Nothing waits in the next weeks: the way on is the same button with the same words, before and after. */
+async function inTheLongBreak(page: Page): Promise<void> {
+  await inTheBreak(page);
+  await pressOn(page.getByTestId("career-tip-no"));
+  await lookAt(page, "career-office");
+  await expect(page.getByTestId("career-go-on")).toHaveText(/^Play the week/);
 }
 
 /** Through every match of the week, to how it went. */
@@ -803,9 +818,7 @@ for (const { name, scenario, before, on, keys } of UNDER_THE_PRESS) {
     const stage = page.locator(".career-stage");
     await lookAt(page, "hud");
     await press();
-    // What was drawn anew has the focus again in the next frame.
-    await advance(page, 0);
-    await drawFrame(page);
+    await next(page);
     const stands = await stage.textContent();
     await press();
     expect(await stage.textContent()).toBe(stands);
@@ -826,10 +839,6 @@ test("a second press doesn't withdraw from the next event, nor open anything onc
   const events = page.getByTestId("career-events").getByRole("option");
   const count = await events.count();
   expect(count).toBeGreaterThan(1);
-  const frame = async (): Promise<void> => {
-    await advance(page, 0);
-    await drawFrame(page);
-  };
   for (let left = count - 1; left >= 0; left--) {
     await lookAt(page, "hud");
     await expect(button).toHaveAccessibleName(/^Withdraw: .+, \d/);
@@ -840,7 +849,7 @@ test("a second press doesn't withdraw from the next event, nor open anything onc
     const press = async (): Promise<void> => {
       if (left % 2 === 0) await page.keyboard.press("Enter");
       else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      await frame();
+      await next(page);
     };
     await press();
     await expect(events).toHaveCount(left);
@@ -1289,10 +1298,8 @@ test("the calendar says what can be entered and why not, and enters it", async (
   await expect(row).toContainText(CAN_ENTER);
   await pressOn(page.getByTestId("career-enter"));
   await expect(row).toContainText("Entered");
-  await list
-    .getByText(new RegExp(`^${eventName("challenge")}`))
-    .last()
-    .click();
+  const card = list.getByText(new RegExp(`^${eventName("challenge")}`)).last();
+  await pressOn(card);
   await expect(page.getByTestId("career-event-text")).toContainText("without a Circuit Card");
 });
 
@@ -1325,11 +1332,6 @@ test("the kinds entered by themselves are switched one by one", async ({ page })
 test("quick presses on the same switch, list or shop all count", async ({ page }) => {
   test.setTimeout(60_000);
   await plugIn(page);
-  /** Only the frame in which what was drawn anew has the focus again: hardly any time goes by. */
-  const next = async (): Promise<void> => {
-    await advance(page, 0);
-    await drawFrame(page);
-  };
   await open(page, "career-pub");
   await pressOn(page.getByTestId("career-nav-calendar"));
   await pressOn(page.getByTestId("career-automatic"));
@@ -1345,7 +1347,7 @@ test("quick presses on the same switch, list or shop all count", async ({ page }
       await press();
       on = !on;
       expect(await nights.getAttribute("aria-checked"), `press ${i + 1}`).toBe(String(on));
-      await next();
+      await next(page);
     }
   }
 
@@ -1356,16 +1358,16 @@ test("quick presses on the same switch, list or shop all count", async ({ page }
     const last = (await list.locator("option").count()) - 1;
     await list.selectOption({ index: 0 });
     await list.focus();
-    await next();
+    await next(page);
     for (let i = 1; i <= last; i++) {
       await page.keyboard.press("ArrowRight");
       expect(await at(), `${id} by key`).toBe(i);
-      await next();
+      await next(page);
     }
     for (let i = last - 1; i >= 0; i--) {
       await tap(page, PAD.left);
       expect(await at(), `${id} by gamepad`).toBe(i);
-      await next();
+      await next(page);
     }
   }
 
@@ -1378,6 +1380,174 @@ test("quick presses on the same switch, list or shop all count", async ({ page }
     const before = await account.textContent();
     await buys.filter({ hasText: "Buy" }).first().click();
     expect(await account.textContent(), `buy ${what}`).not.toBe(before);
+  }
+});
+
+/** Things to have, each under others, so that the list is scrolled when it is pressed. */
+const BOUGHT_ONCE: readonly {
+  readonly what: string;
+  readonly scenario: string;
+  readonly window: readonly [number, number];
+  readonly size?: (typeof TEXT_SIZES)[number];
+  /** The offers after it move up or down with it, and something else to hire stands under the press. */
+  readonly moves?: boolean;
+}[] = [
+  { what: "Buy: Short stems", scenario: "career-pub", window: [1280, 720] },
+  { what: "Buy: Slim flights", scenario: "career-money", window: [1024, 768], size: "largest" },
+  { what: "Say goodbye: No coach", scenario: "career-money", window: [1280, 720], moves: true },
+];
+
+for (const { what, scenario, window: size, size: writing, moves = false } of BOUGHT_ONCE) {
+  test(`a double click in a scrolled shop only does one thing: ${what}`, async ({ page }) => {
+    const [width, height] = size;
+    await page.setViewportSize({ width, height });
+    const side = page.locator(".career-money-side");
+    const offers = page.locator('[data-testid^="career-buy-"]');
+    const scrolled = (): Promise<number> => side.evaluate((e) => e.scrollTop);
+    /** Presses it so many times, and gives what there is to have after that, and the account. */
+    const after = async (times: number): Promise<readonly (string | null)[]> => {
+      await open(page, scenario);
+      if (writing !== undefined) await write(page, writing);
+      await pressOn(page.getByTestId("career-nav-money"));
+      await lookAt(page, "hud");
+      const button = page.getByRole("button", { name: what, exact: true });
+      await button.evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await next(page);
+      const before = await scrolled();
+      expect(before).toBeGreaterThan(0);
+      const box = await button.boundingBox();
+      if (box === null) throw new Error(`${what} isn't there`);
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.click(x, y, { clickCount: times });
+      if (!moves) expect(await scrolled()).toBe(before);
+      const under = await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent,
+        [x, y] as const,
+      );
+      if (moves) expect(under).toBe("Hire");
+      else expect(under).not.toBe("Buy");
+      return [
+        await page.getByTestId("career-account").textContent(),
+        ...(await offers.evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")))),
+      ];
+    };
+    const once = await after(1);
+    expect(once).not.toContain(what);
+    expect(await after(2)).toEqual(once);
+  });
+}
+
+test("what scrolls stays where it is as the page is drawn anew", async ({ page }) => {
+  const top = (of: Locator): Promise<number> => of.evaluate((e) => e.scrollTop);
+  /** Scrolls half the way, since a list can get a little shorter. */
+  const scroll = async (of: Locator): Promise<number> => {
+    await of.evaluate((e) => e.scrollTo(0, Math.floor((e.scrollHeight - e.clientHeight) / 2)));
+    const at = await top(of);
+    expect(at).toBeGreaterThan(0);
+    return at;
+  };
+  await page.setViewportSize({ width: 800, height: 600 });
+
+  // The calendar, as an event is entered.
+  await open(page, "career-calendar");
+  await pressOn(page.getByTestId("career-filter-all"));
+  const events = page.getByTestId("career-events");
+  await pressOn(events.getByRole("option").filter({ hasText: CAN_ENTER }).nth(1));
+  const rows = events.locator(".hud-scrolls");
+  await rows.evaluate((e) => e.scrollBy(0, 40));
+  const row = await top(rows);
+  await pressOn(page.getByTestId("career-enter"));
+  await expect(page.getByTestId("career-enter")).toHaveText("Withdraw");
+  expect(await top(rows)).toBe(row);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // The sections of a draw, as another one is opened, and its tree, as a match is picked.
+  await open(page, "career-draw");
+  await write(page, "largest");
+  const rail = page.getByTestId("career-sections");
+  const railAt = await scroll(rail);
+  await pressOn(page.locator(".career-section").nth(4));
+  expect(await top(rail)).toBe(railAt);
+  const tree = page.getByTestId("career-tree");
+  const treeAt = await scroll(tree);
+  await pressOn(page.locator(".career-column:first-child button.career-match").nth(4));
+  expect(await top(tree)).toBe(treeAt);
+});
+
+test("every page has the focus on something of its own", async ({ page }) => {
+  test.setTimeout(60_000);
+  const own = page.locator(".career-stage :focus");
+  // At the start of a career a draw, a ranking or a message may still be missing.
+  for (const scenario of ["career-pub", "career-office"]) {
+    await open(page, scenario);
+    for (const kind of ["calendar", "rankings", "draw", "training", "money", "history", "office"]) {
+      await page.getByTestId(`career-nav-${kind}`).focus();
+      await page.keyboard.press("Enter");
+      await expect(own, `${kind} of ${scenario}`).toBeVisible();
+    }
+  }
+  // It is there before anything was pressed, and nothing moves on from it.
+  await open(page, "career-result");
+  await lookAt(page, "hud");
+  await page.getByTestId("career-result-opponent").focus();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Enter");
+    await next(page);
+    await expect(page.getByTestId("career-player")).toBeVisible();
+    await expect(own).toBeVisible();
+  }
+  await open(page, "career-history");
+  await lookAt(page, "hud");
+  await page.getByTestId("career-anew").focus();
+  await page.keyboard.press("Enter");
+  await lookAt(page, "career-question");
+  await page.getByTestId("career-answer-anew").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("career-first")).toBeFocused();
+});
+
+test("quick presses of Enter on a list that was just found don't open anything", async ({
+  page,
+}) => {
+  await open(page, "career-rankings");
+  const list = page.getByTestId("career-ranking");
+  await lookAt(page, "hud");
+  await page.getByTestId("career-find-me").focus();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Enter");
+    await next(page);
+    await expect(list).toBeVisible();
+    await expect(list).toBeFocused();
+  }
+  await lookAt(page, "hud");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("career-player")).toBeVisible();
+});
+
+test("quick presses go all the way back to the office, and not out of the career", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await plugIn(page);
+  const office = page.getByTestId("career-office");
+  for (const press of [() => page.keyboard.press("Escape"), () => tap(page, PAD.b)]) {
+    await open(page, "career-title");
+    await openCareer(page);
+    await pressOn(page.getByTestId("career-start"));
+    await pressOn(page.getByTestId("career-nav-history"));
+    await pressOn(page.getByTestId("career-own-page"));
+    await lookAt(page, "career-player");
+    await press();
+    await expect(page.getByTestId("career-history")).toBeVisible();
+    await press();
+    await expect(office).toBeVisible();
+    await press();
+    await advance(page, 20);
+    await expect(office).toBeVisible();
+    await lookAt(page, "career-office");
+    await press();
+    await advance(page, 20);
+    await expect(page.getByTestId("new-run")).toBeVisible();
   }
 });
 

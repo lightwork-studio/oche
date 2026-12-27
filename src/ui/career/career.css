@@ -186,6 +186,12 @@
   box-shadow: var(--kit-glow-focus);
 }
 
+/* What only has the focus to be read stands at the page's edge, which would cut a frame off. */
+.career :is(.career-person-name, .career-curve):focus-visible {
+  outline: none;
+  box-shadow: 0 calc(2 * var(--u)) 0 var(--kit-focus);
+}
+
 .career-link:focus-visible {
   border-radius: var(--kit-radius-s);
 }

@@ -14,7 +14,7 @@ import {
   startOf,
 } from "./draw-model";
 import type { PageMaker } from "./page";
-import { box, createTabs, label, line, picker, table } from "./parts";
+import { box, createTabs, keepScrolled, label, line, picker, table } from "./parts";
 import { findMe } from "./rankings-page";
 import { drawsIn, planIn } from "./source";
 
@@ -65,7 +65,8 @@ export const drawPage: PageMaker<"draw"> = (hands, page) => {
   const openSection = (index: number): void => {
     section = index;
     at = null;
-    show();
+    // The tree is another one now, and begins at its start.
+    keepScrolled(body, show, ".career-rail");
   };
   const focusMatch = (): void => {
     const button = body.querySelector<HTMLElement>("[data-at=true]");
@@ -76,9 +77,10 @@ export const drawPage: PageMaker<"draw"> = (hands, page) => {
   const show = (): void => {
     if (view === null) {
       bar.replaceChildren();
-      body.replaceChildren(
-        line("No draw has been made yet. They do it with a hat.", "career-empty", "career-no-draw"),
-      );
+      const words = "No draw has been made yet. They do it with a hat.";
+      const none = line(words, "career-empty", "career-no-draw");
+      none.tabIndex = 0;
+      body.replaceChildren(none);
       foot.replaceChildren();
       return;
     }
@@ -103,7 +105,7 @@ export const drawPage: PageMaker<"draw"> = (hands, page) => {
     const [a, b] = match.sides;
     const yours = match.sides.find((s) => s.you);
     followed = (yours ?? (b.won ? b : a)).person ?? a.person ?? b.person;
-    show();
+    keepScrolled(body, show);
     focusMatch();
   };
 
@@ -275,7 +277,7 @@ export const drawPage: PageMaker<"draw"> = (hands, page) => {
     },
     first: () =>
       body.querySelector<HTMLElement>("[data-at=true]") ??
-      body.querySelector<HTMLElement>(".career-match, .career-round"),
+      body.querySelector<HTMLElement>("button.career-match, .career-round, .career-empty"),
     press(press) {
       if (press === "reroll" && !me.hidden) {
         me.click();

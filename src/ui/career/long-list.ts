@@ -10,6 +10,7 @@ export interface LongList {
   readonly element: HTMLElement;
   /** What takes the focus. */
   readonly control: HTMLElement;
+  /** Shows these rows. If they are those it has already, it stays where it is scrolled to. */
   show(rows: readonly ListRow[], cursor: number): void;
   /** Puts the cursor on a row, in the middle of the list. */
   find(index: number): void;
@@ -123,6 +124,11 @@ export function createLongList(options: LongListOptions): LongList {
     element,
     control,
     show(next, at) {
+      const same =
+        at === cursor &&
+        next.length === rows.length &&
+        next.every(({ id }, i) => id === rows[i]?.id);
+      const { scrollTop } = scroller;
       rows = next;
       cursor = -1;
       const all: HTMLElement[] = [];
@@ -151,7 +157,8 @@ export function createLongList(options: LongListOptions): LongList {
       items = made;
       scroller.replaceChildren(...all);
       control.hidden = rows.length === 0;
-      setCursor(at, "center");
+      if (same) scroller.scrollTop = scrollTop;
+      setCursor(at, same ? null : "center");
     },
     find: (index) => setCursor(index, "center"),
     press(press) {
