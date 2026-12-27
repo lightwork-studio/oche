@@ -288,7 +288,7 @@ The goal is that it runs as a proper Windows game.
 - [x] **M6.T5** Store kit. _after: every task of M3–M5 except the live test of M5.T5_ #42
   - Capsule images, screenshots and a trailer capture script.
   - A store description draft in `docs/store/`.
-- [ ] **M6.T6** Version 1.0.0-rc. _after: every other task up to M6_
+- [ ] **M6.T6** Version 1.0.0-rc. _after: every other task_
   - A changelog, a version shown in game, and a release build artifact.
 
 ## M7: More to play
