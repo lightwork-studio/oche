@@ -12,17 +12,21 @@ import { CAREER_VERSION } from "../types";
  * damaged, and a plain change of balance is enough for that. `world/check.ts` and `read.ts` compare them
  * with today's:
  *
- * - calendar (`tour/calendar.ts`): the events' IDs, weeks, days, order, sizes and rounds, the legs of the
- *   School's and the invitational's matches, how many get through a qualifier and to what, and the prize
- *   money of each event in total
- * - draws and results (`tour/draws.ts`, `tour/play.ts`): who meets whom after each round, the highest score
- *   of a match, which events are titles, how long results and draws are kept, and the invitational's points
+ * - calendar (`tour/calendar.ts`): the events' IDs, weeks, days, order, sizes and rounds, how many get
+ *   through a qualifier and to what, and the prize money of each event in total
+ * - lengths (`tour/lengths.ts`): the legs of the School's and the invitational's matches, and of the group
+ *   stage of The Group of Four, whose knockout draw is worked out again from its tables
+ * - draws and results (`tour/draws.ts`, `tour/play.ts`): who meets whom after each round, which scores a
+ *   match can have (`TOP_SCORE`, `SET_LEGS`, `MORE_LEGS`), which events are titles, how long results and
+ *   draws are kept, and the invitational's points
  * - pub league (`tour/pub.ts`, `PUB_AUTUMN`): its teams, their players and its nights
  * - people (`world/people.ts`): `POPULATION`, `CARDS` and `OLDEST`
  * - IDs of what is chosen, worn or named, such as gear and its parts, drills, rooms, ways to travel,
  *   difficulties, countries, and the kinds of goals, money and messages
  * - limits: the slots of a week, and the least and the most of attributes, form and all else with a range
- * - match at the board: its seed (`matchSeed`), and the rules its darts are played again by
+ * - match at the board: its seed (`matchSeed`), the rules its darts are played again by, and what is in
+ *   `core/play/snapshot.ts`. The runs of the league share that, so a new field it can't do without needs a
+ *   new version here, too.
  */
 export const CAREER_FORMAT: SaveFormat = {
   format: "oche-career",

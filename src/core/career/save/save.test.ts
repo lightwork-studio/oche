@@ -459,6 +459,8 @@ describe("a career's save", () => {
  *   first pub league, and with a card in the third season.
  * - `career-v1-board.save` has the first match of a career at the board, in its second leg and with two
  *   darts thrown.
+ * - `career-v1-groups.save` is a career played by itself up to the end of The Group of Four, with all of its
+ *   groups in it.
  */
 const FIXTURES = import.meta.glob<string>("./fixtures/*.save", {
   query: "?raw",
@@ -469,9 +471,10 @@ const FIXTURES = import.meta.glob<string>("./fixtures/*.save", {
 describe("a career of version 1", () => {
   const files = Object.entries(FIXTURES);
 
-  // Fails after a change that needs a new version: `format.ts` says which those are.
+  // If it fails, the change needs a new version. If it passes, that proves nothing: a few careers only have a few
+  // of the cases. The list in `format.ts` decides.
   it("loads with all that was in it, and is written again as it was", () => {
-    expect(files).toHaveLength(3);
+    expect(files).toHaveLength(4);
     for (const [name, text] of files) {
       expect(text.startsWith('{"format":"oche-career","version":1,'), name).toBe(true);
       const written = encodeCareer(decodeCareer(text));
