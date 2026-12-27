@@ -106,9 +106,12 @@ const LADDER = PLACEHOLDER_LADDER;
 const STEP_MS = 1000 / 60;
 /**
  * Runs to choose the saves from, at least. There are more until one is won, and that after a leg played again
- * from version 13 on, the first with spare legs. There are up to three times as many.
+ * from version 13 on, the first with spare legs, up to `MOST_RUNS`.
  */
 const RUNS = 14;
+const MOST_RUNS = 140;
+/** The run the set has to have, which more runs are played for. */
+const WON = SAVE_VERSION >= 13 ? "won after a spare leg" : "won";
 /** How often a lost leg is tried again from its start, to see the rest of the ladder. */
 const TRIES = 40;
 /** Runs after those that go for the content the others didn't come across, at most. */
@@ -136,13 +139,14 @@ export function recordSet(): SaveSet {
   const all: OldSave[] = [];
   let won = false;
   let runs = 0;
-  for (; runs < RUNS || (!won && runs < 3 * RUNS); runs++) {
+  for (; runs < RUNS || (!won && runs < MOST_RUNS); runs++) {
     const end = climb(`v${SAVE_VERSION}-${runs + 1}`, STARTS[runs % STARTS.length], all, {
       givesUp: runs % 3 === 2,
       flick: runs % 2 === 1,
     });
-    won ||= end === (SAVE_VERSION >= 13 ? "won after a spare leg" : "won");
+    won ||= end === WON;
   }
+  if (!won) throw new Error(`none of ${runs} runs was ${WON}, so there is no set`);
   const perEffect = new Map<string, Set<string>>();
   const saves = chooseSaves(all, (text) => thingsIn(text, perEffect));
   // What is still missing comes from runs that go for it, with everything open to them.

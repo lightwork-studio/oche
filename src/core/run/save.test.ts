@@ -150,12 +150,12 @@ const STEP = 1000 / 60;
  *   Tuesday Night, of the seed `fixture-v15-1`. The run has a random ID, as every run has from then on.
  *   The test player had won the first two legs with 177 gold and a run score of 2543, buying nothing. In
  *   the third it has thrown the first dart of a visit.
- * - `run-v16.save` is one of the saves of `testing/saves/sets/run-v16.br`, "v16-17 leg 12 try 2 step 1272". It
- *   is on Tuesday Night without the hints, with the Handful. The test player had won the first eleven legs with
- *   890 gold and a run score of 10964, and owns two upgrades that came with version 16, the Last Word (raised
- *   to level 3) and Due One. Before the twelfth leg, at the League Final, it picked the riskier card (a copycat,
- *   with Winner Stays On and 50 gold for the win), which it is about to win. Its hazards that leg are the
- *   jukebox and the shrinking bull, both at level 1.
+ * - `run-v16.save` is of a run that the recorder of old saves played (`testing/saves/record.ts`), "v16-17
+ *   leg 12 try 2 step 1272". It is on Tuesday Night without the hints, with the Handful. The test player had
+ *   won the first eleven legs with 890 gold and a run score of 10964, and owns two upgrades that came with
+ *   version 16, the Last Word (raised to level 3) and Due One. Before the twelfth leg, at the League Final, it
+ *   picked the riskier card (a copycat, with Winner Stays On and 50 gold for the win), which it is about to
+ *   win. Its hazards that leg are the jukebox and the shrinking bull, both at level 1.
  *
  * `run-v14-wide-bulls.save` is for `ring-saves.test.ts`, which says what is in it.
  *
