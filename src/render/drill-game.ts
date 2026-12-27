@@ -20,7 +20,7 @@ import { heartShown } from "./career-cues";
 import { PRESS_GUARD_MS, playEvents } from "./career-game";
 import { drillCues } from "./drill-cues";
 import { watchPicture } from "./lost-picture";
-import type { RunPage } from "./run-scene";
+import { type RunPage, SCREEN_GUARD_MS } from "./run-scene";
 import type { OcheGame, OcheInput } from "./throw-scene";
 
 /**
@@ -31,6 +31,7 @@ import type { OcheGame, OcheInput } from "./throw-scene";
  * bust has ended the visit before that, so three darts at most are thrown between two saves. And whenever the
  * player stops: on a pause, on the way out and when the page is hidden or closed. Its result goes to the
  * career in the step its last dart lands, before anything of it is shown, so nothing can be thrown again.
+ * Another window may go on with the career while the drill stands still. Then the player leaves with that one.
  */
 export interface DrillGameOptions {
   /** The career, with a drill at the board. */
@@ -41,6 +42,7 @@ export interface DrillGameOptions {
     career: Career,
     leftMs?: () => number,
   ): { readonly note: string | null; readonly career?: Career };
+  overtaken(): boolean;
   readonly unsaved: boolean;
   prove(): string | null;
   /** How fast a partner throws. */
@@ -78,6 +80,8 @@ export interface DrillNow {
   /** The best before this one, or null for none. */
   readonly best: number | null;
   readonly over: DrillOver | null;
+  /** Whether the result has only just come up, and takes no press yet. */
+  readonly unread: boolean;
   /** How strongly the player's heart shows, from 0 to 1, and where it is in its beat. */
   readonly heart: { readonly strength: number; readonly beat: number };
   readonly canSkip: boolean;
@@ -93,6 +97,8 @@ export interface DrillNow {
 const RESUME_GUARD_MS = DEFAULT_PLAY_TIMING.rematchGuardMs;
 /** How long the last darts are looked at before the result comes over them. */
 const OVER_LOOK_MS = 1000;
+/** From when a press takes the result away. One before that was meant for the darts. */
+const OVER_READ_MS = OVER_LOOK_MS + SCREEN_GUARD_MS;
 const QUICK_STEPS = 3;
 /** More steps than any visit takes. */
 const MOST_STEPS = 20_000;
@@ -186,6 +192,16 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
     paused = true;
     keepNow();
     prove();
+  };
+  /** The player goes back to the oche, unless another window has gone on with the career meanwhile. */
+  const backToOche = (): void => {
+    if (options.overtaken()) {
+      dirty = true;
+      keepNow();
+      if (done) return;
+    }
+    paused = false;
+    holdMs = RESUME_GUARD_MS;
   };
   const picture = page === null ? null : watchPicture(page.events, page.reloads);
   const onVisibility = (): void => {
@@ -306,7 +322,10 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
       else if (events.some((e) => e.type === "cleared")) prove();
       return playEvents(events);
     },
-    idle() {},
+    // Once the result is up the scene only calls this, and it is what the time to read it is counted by.
+    idle(dtMs) {
+      if (!done && over !== null) overMs += dtMs;
+    },
     cues: (cues, events, reducedMotion) =>
       drillCues(cues, events, {
         drill,
@@ -319,8 +338,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
     pause,
     resume() {
       if (!paused || held || (picture !== null && picture.lost() !== null)) return;
-      paused = false;
-      holdMs = RESUME_GUARD_MS;
+      backToOche();
     },
     settingsOver(open) {
       if (open) {
@@ -330,13 +348,13 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
         prove();
       } else if (held) {
         held = false;
-        if (!paused) holdMs = RESUME_GUARD_MS;
+        if (!paused) backToOche();
       }
     },
     goOn() {
       if (done || paused || held) return;
       if (over === null) nextAsked = holdMs <= 0 && canSkip();
-      else if (overMs >= OVER_LOOK_MS) {
+      else if (overMs >= OVER_READ_MS) {
         // The last chance to save a result that couldn't be.
         keepNow();
         if (done) return;
@@ -366,6 +384,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
       drill,
       best,
       over: over !== null && overMs >= OVER_LOOK_MS ? over : null,
+      unread: over !== null && overMs < OVER_READ_MS,
       heart: heartOf(),
       canSkip: canSkip(),
       paused,

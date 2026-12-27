@@ -27,6 +27,7 @@ const sit = (career: Career): DrillGame =>
     pace: () => "instant",
     unsaved: false,
     keep: () => ({ note: null }),
+    overtaken: () => false,
     prove: () => null,
     onLeave: () => {},
   });

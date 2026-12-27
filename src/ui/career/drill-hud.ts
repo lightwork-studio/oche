@@ -7,8 +7,8 @@ import { createFocusSystem } from "../focus";
 import type { Hud, HudOptions } from "../hud";
 import type { HudModel } from "../hud-model";
 import { button, el, overlay, text } from "../menu-parts";
-import { choice } from "../setting-rows";
-import { createSettingsPanel } from "../settings-panel";
+import { choice, settingNote } from "../setting-rows";
+import { createSettingsPanel, whyNotKept } from "../settings-panel";
 import { type DrillCard, type DrillModel, drillModel } from "./drill-model";
 import { box } from "./parts";
 import "./board-hud.css";
@@ -66,6 +66,8 @@ export function createDrillHud(root: HTMLElement, options: HudOptions, game: Dri
     const picked = pace.picked();
     if (picked !== undefined) settings.update({ opponentPace: picked });
   });
+  const notKept = settingNote("", "opponent-pace-not-kept");
+  notKept.classList.add("hud-settings-not-kept");
   const resume = menuButton("resume", "Back to the oche", () => options.onResume?.());
   const openSettings = menuButton("pause-settings", "Settings", () => panel.open(), true);
   const away = menuButton("career-board-leave", "Leave it for later", () => game.leave(), true);
@@ -86,6 +88,7 @@ export function createDrillHud(root: HTMLElement, options: HudOptions, game: Dri
     problem,
     resume,
     pace.row,
+    notKept,
     openSettings,
     away,
     stop,
@@ -171,6 +174,10 @@ export function createDrillHud(root: HTMLElement, options: HudOptions, game: Dri
     root.dataset.colours = colours;
     root.dataset.textSize = textSize;
     pace.pick(opponentPace ?? OPPONENT_PACES[0]);
+    // Only a partner has a pace.
+    const why = game.now().drill.kind === "practice-match" ? whyNotKept(settings) : null;
+    notKept.hidden = why === null;
+    text(notKept, why ?? "");
   };
   showLooks();
   const unsubscribe = settings.subscribe(showLooks);
@@ -226,9 +233,11 @@ export function createDrillHud(root: HTMLElement, options: HudOptions, game: Dri
         pulse.style.setProperty("--pulse", beat);
       }
       const paused = now.paused && !now.held;
-      const key = JSON.stringify([{ ...next, pulse: 0 }, paused, now.held, now.problem, now.lost]);
+      const { held, problem: wrong, lost, unread } = now;
+      const key = JSON.stringify([{ ...next, pulse: 0 }, paused, held, wrong, lost, unread]);
       if (key === last) return;
       last = key;
+      cardBox.dataset.unread = String(unread);
       if (JSON.stringify(next.card) !== JSON.stringify(shown?.card ?? null)) showCard(next.card);
       shown = next;
       hud.dataset.held = String(now.held);

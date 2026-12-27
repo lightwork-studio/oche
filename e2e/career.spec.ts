@@ -422,6 +422,7 @@ async function leaveDrillWaiting(page: Page): Promise<void> {
   await page.getByTestId("career-slot-0").click();
   await page.getByTestId("career-answer-pressure").click();
   await page.getByTestId("career-slot-play-0").click();
+  await lookAt(page, "career-drill");
   await page.getByTestId("career-drill-play").click();
   await advance(page, 20);
   await page.keyboard.press("Escape");
@@ -429,14 +430,15 @@ async function leaveDrillWaiting(page: Page): Promise<void> {
   await page.getByTestId("career-board-leave").click();
   await advance(page, 20);
   await expect(page.getByTestId("career-drill-stop")).toBeVisible();
+  await lookAt(page, "career-drill");
 }
 
 test("stopping a drill that another window has stopped already leads to the office, not to the title", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   await open(page, "career-trouble");
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   const files = (now: "other" | ""): Promise<void> =>
     page.evaluate((now) => {
       document.documentElement.dataset.files = now;
@@ -451,6 +453,28 @@ test("stopping a drill that another window has stopped already leads to the offi
   await expect(page.getByTestId("career-office")).toBeVisible();
   await expect(page.getByTestId("career-note")).toContainText("another window");
   await expect(page.getByTestId("career-question")).toBeHidden();
+  await expect(page.getByTestId("career-slot-0")).toContainText("Done");
+});
+
+test("nobody goes back to the board for a drill that another window has stopped", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await open(page, "career-trouble");
+  await openCareer(page);
+  const files = (now: "other" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  await files("");
+  await page.getByTestId("career-again").click();
+  await leaveDrillWaiting(page);
+  await files("other");
+  await page.getByTestId("career-drill-play").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await expect(page.getByTestId("career-note")).toContainText("another window");
+  await expect(page.getByTestId("scoreboard")).toHaveCount(0);
   await expect(page.getByTestId("career-slot-0")).toContainText("Done");
 });
 
@@ -535,6 +559,7 @@ test("the question which career goes on stays up, whatever the player did as ano
         await press("career-slot-1");
         await press("career-answer-pressure");
         await press("career-go-on");
+        await lookAt(page, "career-drill");
       },
       act: stopDrill,
     },

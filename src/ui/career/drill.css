@@ -92,6 +92,12 @@
   font-weight: 600;
 }
 
+/* As on the career's pages: what has just come up takes no press for a moment (`drill-game.ts`). */
+[data-testid="career-drill-card"][data-unread="true"] button {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* Only for the ear. */
 .career-drill-says {
   position: absolute;

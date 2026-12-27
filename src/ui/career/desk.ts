@@ -346,8 +346,9 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (page.kind === "office") trail = trail.slice(0, 1);
     // From the bar the way back is to the office, however far the player has gone.
     else trail = [...trail, { page, view: make(page), step: -1 }];
-    // The player goes there themselves, away from what they may not have read. `bring` says otherwise.
-    setUp(SCREEN_GUARD_MS);
+    // The player goes there themselves, away from what they may not have read. `bring` says otherwise. A drill
+    // takes its day once it is begun, so its page is read first: a second quick press must not begin it.
+    setUp(page.kind === "drill" ? UNSEEN : SCREEN_GUARD_MS);
     showPage(true);
   };
   const back = (): void => {
@@ -413,7 +414,9 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     },
     practise(slot, partner) {
       if (career === null) return;
-      if (career.drill === null && !change((c) => api.startDrill(c, slot, partner))) return;
+      // As with a match: one that is at the board already may be over in another window.
+      const begun = career.drill !== null;
+      if (begun ? !take(career, false) : !change((c) => api.startDrill(c, slot, partner))) return;
       if (career.drill !== null) options.onDrill?.(career);
     },
     startAnew() {

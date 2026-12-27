@@ -7,10 +7,13 @@ import { pointAt } from "../core/career/testing/drilling";
 import { type Career, DRILLS, type DrillKind } from "../core/career/types";
 import type { PlayEvent } from "../core/play/play";
 import { LEAVE_WAIT_MS, onLeave } from "../platform/leaving";
+import { memorySaveStorage } from "../platform/save-slot";
 import type { OpponentPace } from "../platform/settings";
+import { boardKeeping, keepCareer } from "../ui/career/keeping";
 import { PRESS_GUARD_MS } from "./career-game";
 import { createDrillGame, type DrillGame } from "./drill-game";
 import { cuesFor } from "./juice";
+import { SCREEN_GUARD_MS } from "./run-scene";
 
 const DT = 1000 / 120;
 
@@ -45,6 +48,7 @@ function sitDown(
   pace: OpponentPace = "normal",
   unsaved = false,
   page = Object.assign(new EventTarget(), { hidden: false }),
+  more: Partial<Parameters<typeof createDrillGame>[0]> = {},
 ): Table {
   const kept: Career[] = [];
   const haste: number[] = [];
@@ -62,11 +66,13 @@ function sitDown(
       if (leftMs !== undefined) haste.push(leftMs());
       return { note: null, ...answer };
     },
+    overtaken: () => false,
     prove: () => answer.unproven ?? null,
     onLeave: (next, note) => {
       table.left = next;
       table.note = note;
     },
+    ...more,
   });
   return table;
 }
@@ -97,6 +103,13 @@ function play(
 }
 
 const isOver = (game: DrillGame): boolean => game.now().over !== null;
+/** Time goes by as in the scene, and nobody presses anything. */
+function idle(game: DrillGame, ms: number): void {
+  for (let gone = 0; gone < ms; gone += DT) {
+    if (game.waiting) game.idle?.(DT);
+    else game.step({ aim: null, breathe: false, throw: false }, DT);
+  }
+}
 const darts = (game: DrillGame): number => countOf(game.now().drill).done;
 /** Whether any go at 121 was finished with a dart that wasn't the third of its visit. */
 const early = (game: DrillGame): boolean =>
@@ -122,8 +135,30 @@ describe("a drill at the board", () => {
     game.stop();
     expect(kept).toHaveLength(saves);
     expect(game.waiting).toBe(true);
+    idle(game, SCREEN_GUARD_MS + DT);
     game.goOn();
     expect(table.left).toBe(last);
+  });
+
+  it("keeps its result up until the player could have seen it, however often they press", () => {
+    const table = sitDown(atBoard("pressure"));
+    const { game } = table;
+    play(game, (g) => countOf(g.now().drill).over);
+    for (let ms = 0; !isOver(game); ms += DT) {
+      if (ms > 5000) throw new Error("the result never comes up");
+      game.goOn();
+      idle(game, DT);
+    }
+    for (let ms = 0; ms < SCREEN_GUARD_MS - 2 * DT; ms += DT) {
+      game.goOn();
+      expect(table.left).toBeNull();
+      expect(game.now().unread).toBe(true);
+      idle(game, DT);
+    }
+    idle(game, 3 * DT);
+    expect(game.now().unread).toBe(false);
+    game.goOn();
+    expect(table.left?.week.done).toHaveLength(1);
   });
 
   it("has its result saved before the player sees it", () => {
@@ -343,6 +378,63 @@ describe("stopping", () => {
     table.page.dispatchEvent(new Event("blur"));
     expect(table.left).toBe(elsewhere);
   });
+});
+
+describe("another window", () => {
+  it.each(["pause", "settings"])(
+    "that has gone on with the career while the drill stood still has no dart thrown here: %s",
+    (stop) => {
+      const storage = memorySaveStorage();
+      const mine = keepCareer(storage);
+      const career = atBoard("clock");
+      mine.keep(career, { fresh: true });
+      const table = sitDown(career, {}, "normal", false, undefined, boardKeeping(mine, career));
+      const { game } = table;
+      const now = { held: false };
+      const { read } = storage;
+      storage.read = (name) => {
+        if (now.held) throw new Error("EBUSY");
+        return read(name);
+      };
+      const stand = (): void => {
+        if (stop === "pause") game.pause?.();
+        else game.settingsOver?.(true);
+        expect(game.paused).toBe(true);
+      };
+      const goOn = (): void => {
+        if (stop === "pause") game.resume?.();
+        else game.settingsOver?.(false);
+      };
+      play(game, (g) => darts(g) >= 1 && g.state.phase === "aiming");
+      stand();
+      goOn();
+      expect(game.paused).toBe(false);
+      expect(table.left).toBeNull();
+
+      stand();
+      const other = keepCareer(storage);
+      const { career: there } = other.open();
+      if (there === null) throw new Error("no career is saved");
+      const over = CAREER.finishDrill(there, null);
+      expect(other.keep(over, { fresh: false }).saved).toBe(true);
+      // While nobody can say what is in the file, the drill goes on.
+      now.held = true;
+      goOn();
+      expect(game.paused).toBe(false);
+      expect(game.now().problem).toBeNull();
+      expect(table.left).toBeNull();
+      // Still held, so that the save on the way into the menu doesn't find the other one first.
+      stand();
+      now.held = false;
+      const { timeMs } = game.state;
+      goOn();
+      expect(table.left?.step).toBe(over.step);
+      expect(table.left?.drill).toBeNull();
+      expect(table.left?.week.done).toHaveLength(1);
+      expect(table.note).toContain("went on in another window");
+      expect(game.state.timeMs).toBe(timeMs);
+    },
+  );
 });
 
 describe("a press between two visits", () => {

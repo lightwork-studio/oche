@@ -463,7 +463,7 @@ describe("a career's save", () => {
 });
 
 /**
- * Careers as the first game people tried out wrote them, of version 1. They stay as they are.
+ * Careers of version 1, as the game wrote them that first had a career online. They stay as they are.
  *
  * - `career-v1-pub.save` and `career-v1-tour.save` are careers played by themselves: a few nights into the
  *   first pub league, and with a card in the third season.

@@ -21,7 +21,7 @@ const fromV1: Migration = (data) => {
  * and leaves it alone, where it would take it for damaged otherwise. `fixtures/` holds files of the
  * versions before, as the games of that time wrote them, and they keep loading.
  *
- * - 1: the career people tried out first. No drill could be played.
+ * - 1: the first career there was online. No drill could be played.
  * - 2: a drill that waits at the board has its board (`DrillInPlay`).
  */
 export const CAREER_FORMAT: SaveFormat = {
