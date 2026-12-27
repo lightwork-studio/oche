@@ -7,8 +7,9 @@ import {
   inventedName,
   isNone,
   type Names,
+  NO_NAMES,
   nameEvent,
-  othersIn,
+  othersOnly,
   type PersonName,
   peopleIn,
   type Taking,
@@ -301,22 +302,80 @@ export function countText(names: Names, world: World): string {
   return amount === null ? "Every name is the game's own." : `${amount} renamed.`;
 }
 
-/** How many names from another career are kept, to be handed out here. */
+/** How many names from other careers are kept, to be handed out here. */
 export function waitingIn(names: Names, world: World): number {
-  return othersIn(names, world)?.people.length ?? 0;
+  return othersOnly(names, world).careers.reduce((sum, { people }) => sum + people.length, 0);
 }
 
-/** What is lost with all original names back, for the question before it. */
-export function resetText(names: Names, world: World): string {
+/** The question before all original names are back. */
+export interface ResetView {
+  readonly title: string;
+  readonly text: string;
+  /** Whether names would go that a file can keep. */
+  readonly loses: boolean;
+  readonly answers: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly text?: string;
+    /** The names there are after it. */
+    readonly names: Names;
+    /** What the page says then. */
+    readonly done: string;
+  }[];
+}
+
+/**
+ * What all original names back would do. A file only has this career's names (`toShare`), so those that wait
+ * from another one stay, unless the player picks the answer that says how many go with it. Null when there is
+ * nothing to put back.
+ */
+export function resetOf(names: Names, world: World): ResetView | null {
   const { events, people } = countOf(names, world);
+  const others = othersOnly(names, world);
   const waiting = waitingIn(names, world);
-  return [
-    ...(events + people === 0 ? [] : [countText(names, world)]),
-    ...(waiting === 0
-      ? []
-      : [`${plural(waiting, "name")} from another career ${waiting === 1 ? "is" : "are"} kept.`]),
-    "Those names are gone then.",
-  ].join(" ");
+  const from = others.careers.length > 1 ? "other careers" : "another career";
+  const all = waiting === 1 ? "the one" : `the ${waiting}`;
+  const gone = `${waiting === 1 ? "It isn't" : "They aren't"} in the file you can save here, so ${waiting === 1 ? "it is" : "they are"} gone for good.`;
+  if (events + people === 0) {
+    if (waiting === 0) return null;
+    return {
+      title: `Delete the names from ${from}?`,
+      text: `${plural(waiting, "name")} from ${from} ${waiting === 1 ? "waits" : "wait"} to be handed out. Nothing else is renamed.`,
+      loses: false,
+      answers: [
+        {
+          id: "reset-others",
+          name: `Yes, delete ${all} from ${from}`,
+          text: gone,
+          names: NO_NAMES,
+          done: `The names from ${from} are deleted.`,
+        },
+      ],
+    };
+  }
+  const view = {
+    title: "All original names back?",
+    text: `${countText(names, world)} Those names are gone then.`,
+    loses: true,
+  };
+  const done = "All original names are back.";
+  if (waiting === 0) {
+    return { ...view, answers: [{ id: "reset", name: "Yes, all of them", names: NO_NAMES, done }] };
+  }
+  const stay = `${plural(waiting, "name")} from ${from} ${waiting === 1 ? "stays" : "stay"}, to be handed out.`;
+  return {
+    ...view,
+    answers: [
+      { id: "reset", name: "Yes, all of them", text: stay, names: others, done: `${done} ${stay}` },
+      {
+        id: "reset-others",
+        name: `Yes, and delete ${all} from ${from}, too`,
+        text: gone,
+        names: NO_NAMES,
+        done: `${done} The names from ${from} are deleted.`,
+      },
+    ],
+  };
 }
 
 /** What a question that ends a career says of the names, which don't end with it. */

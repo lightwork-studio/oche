@@ -5,6 +5,8 @@ import { writeNamesFile } from "../../core/career/names/file";
 import {
   byStanding,
   inventedName,
+  leftOver,
+  type Names,
   NO_NAMES,
   nameEvent,
   namePerson,
@@ -23,7 +25,7 @@ import {
   namesake,
   namesOf,
   problemsIn,
-  resetText,
+  resetOf,
   staying,
 } from "./names-model";
 
@@ -192,12 +194,70 @@ describe("a file that is opened", () => {
     expect(view.text).toMatch(/isn't a known field\. Nothing has changed\.$/);
   });
 
-  it("says what is lost with all original names back, another career's among it", () => {
-    expect(resetText(one, world)).toBe("1 event and 1 person renamed. Those names are gone then.");
-    expect(resetText({ ...one, events: new Map() }, away)).toBe(
-      "1 name from another career is kept. Those names are gone then.",
-    );
-    expect(resetText(one, away)).toMatch(/^1 event renamed\. 1 name from another career is kept/);
+  it("asks before all original names are back, and only of names there are", () => {
+    expect(resetOf(NO_NAMES, world)).toBeNull();
+    expect(resetOf(one, world)).toMatchObject({
+      text: "1 event and 1 person renamed. Those names are gone then.",
+      loses: true,
+      answers: [{ id: "reset", name: "Yes, all of them", names: NO_NAMES }],
+    });
+  });
+
+  it("loses no name with all original names back that the file leaves out, unless it has said so", {
+    timeout: 60_000,
+  }, () => {
+    const third = CAREER.create(newPlayer("a third")).world;
+    const wait = (from: string, count: number) => ({
+      world: from,
+      people: Array.from({ length: count }, (_, i) => ({
+        ...{ ...NAME, id: 5000 + i, was: "Somebody Else", country: best.country },
+      })),
+    });
+    const events = one.events;
+    const own = one.careers;
+    const cases: readonly Names[] = [
+      one,
+      { events, careers: [wait("a", 40)] },
+      { events, careers: [...own, wait("a", 1)] },
+      { events: new Map(), careers: [...own, wait("a", 40)] },
+      { events: new Map(), careers: [wait("a", 40)] },
+      { events: new Map(), careers: [wait("a", 1)] },
+      // Two careers later, there may be those of two.
+      { events, careers: [wait("a", 40), wait("b", 7)] },
+      { events: new Map(), careers: [wait("a", 40), wait("b", 7)] },
+      // Handed out here, they still wait, too.
+      leftOver(one, third)?.names ?? NO_NAMES,
+    ];
+    const entries = ({ events, careers }: Names) => [
+      ...[...events].map(([key, name]) => `${key}: ${name}`),
+      ...careers.flatMap((c) => c.people.map((p) => `${c.world}:${p.id}: ${p.first} ${p.last}`)),
+    ];
+    for (const [at, names] of cases.entries()) {
+      const here = names === cases.at(-1) ? third : world;
+      const view = resetOf(names, here);
+      if (view === null) throw new Error(`${at}: there is no question`);
+      const shared = new Set(entries(toShare(names, here)));
+      expect(view.loses, `${at}`).toBe(shared.size > 0);
+      const missing = entries(names).filter((name) => !shared.has(name));
+      for (const answer of view.answers) {
+        const stays = new Set(entries(answer.names));
+        const lost = missing.filter((name) => !stays.has(name)).length;
+        const says = `${answer.name}. ${answer.text ?? ""}`;
+        if (answer.id === "reset") expect(lost, `${at}: ${says}`).toBe(0);
+        else {
+          expect(lost, `${at}`).toBe(missing.length);
+          expect(says).toMatch(lost === 1 ? /delete the one\b/ : `delete the ${lost} `);
+          expect(says).toMatch(/n't in the file .* gone for good/);
+        }
+        // This career's are gone with either.
+        expect(entries(answer.names).filter((name) => shared.has(name))).toEqual([]);
+      }
+      const ids = view.answers.map(({ id }) => id);
+      expect(ids, `${at}`).toEqual([
+        ...(shared.size > 0 ? ["reset"] : []),
+        ...(missing.length > 0 ? ["reset-others"] : []),
+      ]);
+    }
   });
 
   it("isn't what a career ends with: the names stay", () => {

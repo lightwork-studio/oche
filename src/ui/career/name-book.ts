@@ -120,7 +120,8 @@ export function nameBook(storage: SaveStorage | null): NameBook {
     // What this window has is the newest there is. It goes back into the file.
     kept = NO_NAMES;
     if (!isNone(names)) trouble = RESTORED;
-    return false;
+    // Without any there is nothing to read first, and a change can go on.
+    return trouble === null;
   };
   const save = (): boolean => {
     const isKept = slot.save(encodeNames(names)).ok;

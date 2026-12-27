@@ -513,8 +513,9 @@ names back. These choices go with it:
   was is kept with it (`from`), so the same names handed out again find the same people, wherever the ranking has
   taken them since, and find their own people again when they come home. The names of the last career are
   kept, and offered in the next one the same way, to those who have none yet. So a career that ends, or makes
-  room for another, leaves the names alone. One that was handed out and is put back isn't offered again, and all
-  original names back takes those of the other career along, too.
+  room for another, leaves the names alone. One that was handed out and is put back isn't offered again. All
+  original names back leaves the other career's names waiting, since the file it offers to save first only has
+  this career's. A second answer deletes them, too, and says how many go and that the file doesn't have them.
 - **Taking names in.** The page first says in numbers what a file would do. Where both have a name the
   file's counts, and all others stay. Before any are lost it asks, and offers to save them as a file. The
   game isn't told whether the player has gone through with that, so it says to look for the file. If another

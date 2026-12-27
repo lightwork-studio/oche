@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { NAMED_EVENTS } from "../src/core/career/names/events";
+import { decodeNames, encodeNames } from "../src/core/career/names/file";
 import { firstNameKind } from "../src/core/career/world/names";
 import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
 import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
@@ -528,6 +529,72 @@ test("another career's names are handed out only when the player says so", async
   expect(await textFaults(page)).toEqual([]);
   await page.getByTestId("career-ask-close").click();
   await expect(count(page)).toHaveText("1 event and 2 people renamed.");
+});
+
+test("another career's names stay with all original names back, unless the player deletes them", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await putCareer(page);
+  await openSaved(page);
+  await rename(page, 0, "One");
+  const kept = () => page.evaluate(() => localStorage.getItem("oche.save.career-names") ?? "");
+  // Forty more that wait from the career before.
+  const { events, careers } = decodeNames(await kept());
+  const [first] = careers[0]?.people ?? [];
+  if (first === undefined) throw new Error("nobody has a name");
+  const people = Array.from({ length: 40 }, (_, i) => ({
+    ...first,
+    id: 5000 + i,
+    was: "Somebody Else",
+    last: "Waiting",
+  }));
+  const more = encodeNames({ events, careers: [...careers, { world: "00000000", people }] });
+  await page.evaluate((text) => localStorage.setItem("oche.save.career-names", text), more);
+  const reset = page.getByTestId("career-names-reset");
+  /** The question has room in every window, and all of it can be read. */
+  const fits = async () => {
+    const size = page.viewportSize();
+    for (const [width, height] of WINDOWS) {
+      await page.setViewportSize({ width, height });
+      await drawFrame(page);
+      expect(await textFaults(page), `${width}x${height}`).toEqual([]);
+    }
+    if (size) await page.setViewportSize(size);
+  };
+
+  await reset.click();
+  await expect(question(page)).toContainText("40 names from another career stay");
+  const { text } = await saved(page, "career-answer-save-first");
+  expect(text).not.toContain("Waiting");
+  await expect(question(page)).toContainText("Look whether the file is there.");
+  await fits();
+  await page.getByTestId("career-answer-reset").click();
+  await settle(page);
+  await expect(news(page)).toContainText("All original names are back. 40 names");
+  await expect(count(page)).toHaveText("Every name is the game's own.");
+  await expect(page.getByTestId("career-names-others")).toContainText("from another career");
+  expect((await kept()).match(/Waiting/g)).toHaveLength(40);
+
+  // Now the question is only about them, and nothing offers a file that wouldn't have them.
+  await reset.click();
+  await expect(question(page)).toContainText("Delete the names from another career?");
+  await expect(question(page)).toContainText("They aren't in the file you can save here");
+  await expect(page.getByTestId("career-answer-save-first")).toHaveCount(0);
+  await expect(page.getByTestId("career-answer-reset")).toHaveCount(0);
+  await fits();
+  await page.getByTestId("career-ask-close").click();
+  expect((await kept()).match(/Waiting/g)).toHaveLength(40);
+
+  // Both at once is an answer of its own.
+  await rename(page, 0, "Again");
+  await reset.click();
+  await expect(page.getByTestId("career-answer-reset-others")).toContainText("delete the 40");
+  await page.getByTestId("career-answer-reset-others").click();
+  await settle(page);
+  await expect(news(page)).toContainText("The names from another career are deleted.");
+  expect(await kept()).not.toMatch(/Waiting|Again/);
+  await expect(reset).toBeDisabled();
 });
 
 test("everything on the page is there for the gamepad, which draws a name", async ({ page }) => {

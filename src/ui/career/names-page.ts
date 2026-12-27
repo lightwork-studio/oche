@@ -3,7 +3,6 @@ import {
   countOf,
   leftOver,
   type Names,
-  NO_NAMES,
   nameEvent,
   namePerson,
   takeIn,
@@ -38,9 +37,8 @@ import {
   namesOf,
   personNameOf,
   problemsIn,
-  resetText,
+  resetOf,
   type Written,
-  waitingIn,
 } from "./names-model";
 import type { Hands, PageMaker, Question } from "./page";
 import { box, createTabs, face, label, line } from "./parts";
@@ -197,26 +195,26 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
   const askReset = (sent = false): void => {
     const asked = current();
     if (!hands.names.open) return;
-    const { events, people } = countOf(asked, world());
+    const view = resetOf(asked, world());
+    if (view === null) return;
     hands.ask({
-      title: "All original names back?",
-      text: `${resetText(asked, world())}${sent ? ` ${FILE_SENT}` : ""}`,
+      title: view.title,
+      text: sent ? `${view.text} ${FILE_SENT}` : view.text,
       answers: [
-        ...(events + people === 0 ? [] : [saveFirst(() => askReset(true))]),
-        {
-          id: "reset",
-          name: "Yes, all of them",
+        ...(view.loses ? [saveFirst(() => askReset(true))] : []),
+        ...view.answers.map(({ names, done, ...answer }) => ({
+          ...answer,
           pick: () =>
             changeAsked(
               asked,
               () => {
-                drafts.clear();
-                return NO_NAMES;
+                if (view.loses) drafts.clear();
+                return names;
               },
-              "All original names are back.",
+              done,
               askReset,
             ),
-        },
+        })),
       ],
     });
   };
@@ -306,7 +304,7 @@ export const namesPage: PageMaker<"names"> = (hands, page) => {
     text(count, countText(names, world()));
     save.disabled = none;
     load.disabled = !open;
-    reset.disabled = (none && waitingIn(names, world()) === 0) || !open;
+    reset.disabled = resetOf(names, world()) === null || !open;
     others.hidden = left === 0;
     text(others, `${plural(left, "name")} from another career`);
     say(trouble);

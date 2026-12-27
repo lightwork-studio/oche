@@ -192,6 +192,12 @@ export function othersIn(names: Names, world: World): CareerNames | null {
   return names.careers.find((c) => c.world !== mark) ?? null;
 }
 
+/** The names for people of every career but this one. */
+export function othersOnly(names: Names, world: World): Names {
+  const mark = worldMark(world);
+  return { events: new Map(), careers: names.careers.filter((c) => c.world !== mark) };
+}
+
 /** What goes into a file: the events, and this career's people. */
 export function toShare(names: Names, world: World): Names {
   const mark = worldMark(world);

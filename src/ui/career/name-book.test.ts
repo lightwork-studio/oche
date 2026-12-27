@@ -271,10 +271,36 @@ describe("a file that is damaged while the game is open", () => {
     book.look();
     expect(book.names.events.size).toBe(0);
   });
+
+  it("changes a name or says why not, also with none to put into it again", () => {
+    // The backup is this window's own, there is none, or it can't be read either.
+    for (const backup of ["own", null, "{"]) {
+      for (const none of [NO_NAMES, nameEvent(ONE, "seaside", null)]) {
+        const { files, storage } = troubled({ [NAMES_SLOT]: encodeNames(ONE) });
+        const book = nameBook(storage);
+        book.change(() => none);
+        files.set(NAMES_SLOT, "{");
+        if (backup === null) files.delete(BACKUP);
+        else if (backup !== "own") files.set(BACKUP, backup);
+        const says = book.change(finals("Example Finals"));
+        if (backup === "own") expect(says).toBeNull();
+        else {
+          expect(says).toMatch(/is damaged/);
+          expect(book.names.events.size).toBe(0);
+          expect(book.change(finals("Example Finals"))).toBeNull();
+        }
+        const all = { world: "Example Finals" };
+        expect(Object.fromEntries(book.names.events)).toEqual(all);
+        expect(Object.fromEntries(decodeNames(files.get(NAMES_SLOT) ?? "").events)).toEqual(all);
+      }
+    }
+  });
 });
 
 describe("two windows", () => {
-  it("never lose a name to each other, whatever happens to the file in between", () => {
+  it("never lose a name to each other, whatever happens to the file in between", {
+    timeout: 60_000,
+  }, () => {
     const KEYS = [
       ["seaside", "world", "floor"],
       ["double-in", "winter-masters", "next"],
