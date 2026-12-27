@@ -100,6 +100,8 @@ export interface CheckoutRoute {
 
 export interface CheckoutSolver {
   readonly geometry: BoardGeometry;
+  /** How the beds score and what they cost: solvers of one board with the same give the same answers. */
+  readonly scoring: string;
   /** Every bed of the board, as `boardTargets` lists them, with their plain hits. */
   readonly targets: readonly Target[];
   /**
@@ -125,16 +127,29 @@ export interface CheckoutSolver {
  */
 export const CHECKOUT_BOARDS = 12;
 
+/**
+ * How many ways of scoring are kept per board, the ones asked for last. Every run's upgrades, twists and
+ * rivals bring new ones, and nobody asks for them again. A leg hardly ever comes back to one after as many
+ * others: one of 900 legs with everything in play did, at the last boss, who brings back two bosses' rules. To
+ * work one out again takes a fraction of a millisecond, and a route as long as for a new way of scoring.
+ */
+export const CHECKOUT_SCORINGS = 16;
+
+interface KnownSolver {
+  readonly solver: CheckoutSolver;
+  /** When it was asked for last, counted in questions. */
+  used: number;
+}
+let questions = 0;
+
 /** Per board, by what it is: its beds, and its solvers by how they score the beds. */
 const boards = createBoardCache<{
   readonly targets: readonly Target[];
-  readonly byScoring: Map<string, CheckoutSolver>;
+  /** By `CheckoutSolver.scoring`, `CHECKOUT_SCORINGS` at most. */
+  readonly byScoring: Map<string, KnownSolver>;
 }>(CHECKOUT_BOARDS);
 /** A fast path for a geometry object, scorer and prices asked before, as play asks every frame. */
-const solversByScorer = new WeakMap<
-  BoardGeometry,
-  WeakMap<HitScorer, Map<string, CheckoutSolver>>
->();
+const solversByScorer = new WeakMap<BoardGeometry, WeakMap<HitScorer, Map<string, KnownSolver>>>();
 
 /**
  * The solver for a board, with every bed scored by `scorer` (by default the plain rules).
@@ -166,7 +181,10 @@ export function checkoutSolver(
   }
   const prices = `${dear.ring}/${dear.bull}`;
   const known = byPrice.get(prices);
-  if (known !== undefined) return known;
+  if (known !== undefined) {
+    known.used = ++questions;
+    return known.solver;
+  }
 
   const board = boards.get(geometry, () => ({
     targets: boardTargets(geometry),
@@ -177,14 +195,24 @@ export function checkoutSolver(
   const beds = scored.map(
     (s) => `${s.hit.ring}/${s.hit.segment}/${s.hit.score}/${s.canFinish ? 1 : 0}`,
   );
-  const key = [prices, ...beds].join(",");
-  let solver = board.byScoring.get(key);
-  if (solver === undefined) {
-    solver = createSolver(geometry, targets, scored, dear);
-    if (keep) board.byScoring.set(key, solver);
+  const scoring = [prices, ...beds].join(",");
+  let found = board.byScoring.get(scoring);
+  if (found === undefined) {
+    found = { solver: createSolver(geometry, targets, scored, dear, scoring), used: 0 };
+    if (keep) {
+      if (board.byScoring.size >= CHECKOUT_SCORINGS) letOneGo(board.byScoring);
+      board.byScoring.set(scoring, found);
+    }
   }
-  byPrice.set(prices, solver);
-  return solver;
+  found.used = ++questions;
+  byPrice.set(prices, found);
+  return found.solver;
+}
+
+/** Drops the solver that wasn't asked for the longest. Whoever still scores by it finds it all the same. */
+function letOneGo(solvers: Map<string, KnownSolver>): void {
+  const [oldest] = [...solvers].sort(([, a], [, b]) => a.used - b.used);
+  if (oldest !== undefined) solvers.delete(oldest[0]);
 }
 
 /**
@@ -394,10 +422,9 @@ function createPlanner(
   const known = new Map<string, { readonly route: Route | null; readonly under: number }>();
   const then = new Map<Hit, Planner>();
   const planner: Planner = {
-    // Solvers are shared by scoring, so the same one means the same scores.
     changes: () => {
       const top = solverFor(scorer);
-      return below.map((b) => solverFor(b.scorer)).some((solver) => solver !== top);
+      return below.map((b) => solverFor(b.scorer)).some(({ scoring }) => scoring !== top.scoring);
     },
     best: (left, count, noBull, under = Number.POSITIVE_INFINITY) => {
       if (left > reach(count)) return null;
@@ -503,6 +530,7 @@ function createSolver(
   targets: readonly Target[],
   scoredHits: readonly ScoredHit[],
   dear: DearBeds,
+  scoring: string,
 ): CheckoutSolver {
   const scored = (t: Target): ScoredHit => {
     const s = scoredHits[t.index];
@@ -602,6 +630,7 @@ function createSolver(
 
   return {
     geometry,
+    scoring,
     targets,
     finishesOne,
     scored,
