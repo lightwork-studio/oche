@@ -20,19 +20,19 @@ level turns up on the counter. And after a lost leg the player replays the same 
 
 ## Decisions
 
-| Question | Decision | Why |
-| --- | --- | --- |
-| Slot prices | 100 and 200 | At 80 and 160 skill 5 wins 38% of its Thursdays, over the target of 25% to 35%. At 100 and 200 it is 35%, and the second slot is a choice: 68% of the runs buy it, not 85% |
-| Who can buy them | Every style, two each. The All-Weathers go from three to five | One rule for all, and the small tin stays the smallest |
-| Selling a slot | No | Nothing to gain but a mistake |
-| Price of a raise | As before: 1.5 and 2 times the first price. Pawning still pays half of everything | The player knows it, and raising alone moves the win rate little (19% to 24%) |
-| How often | Both slots in one visit, like any number of raises | Gold is the limit. No rule to learn |
-| Upgrades without levels | Stay so: the eight legendaries, House Rules, Last Gasp, All on Red, twelve that pay gold, and the staples | A rule has no number to raise. Levels for the gold ones would pay for themselves. New levels are content and belong to M7.T10 if gold is still left over |
-| What a lost leg pays | The gold of its darts, about 50. No run score, no card, no purse, and nothing for the later wage | Without it the shop would often have nothing to sell for the gold left (45). Losing on purpose never pays: a win brings the same gold, the card's on top and the same shop, and costs no spare leg |
-| Its counter | A new roll from a stream of its own, and rerolls start at 5 again | The counter the player has just turned down is no help |
-| A loss in the first leg | Has a shop too | It is a new player's likeliest first loss |
-| The opponent, card, twist and hazards of the replay | Stay | As today |
-| The last loss, and Saturday | No shop: the run is over | Nothing to play |
+| Question                                            | Decision                                                                                                  | Why                                                                                                                                                                                                |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Slot prices                                         | 100 and 200                                                                                               | At 80 and 160 skill 5 wins 38% of its Thursdays, over the target of 25% to 35%. At 100 and 200 it is 35%, and the second slot is a choice: 68% of the runs buy it, not 85%                         |
+| Who can buy them                                    | Every style, two each. The All-Weathers go from three to five                                             | One rule for all, and the small tin stays the smallest                                                                                                                                             |
+| Selling a slot                                      | No                                                                                                        | Nothing to gain but a mistake                                                                                                                                                                      |
+| Price of a raise                                    | As before: 1.5 and 2 times the first price. Pawning still pays half of everything                         | The player knows it, and raising alone moves the win rate little (19% to 24%)                                                                                                                      |
+| How often                                           | Both slots in one visit, like any number of raises                                                        | Gold is the limit. No rule to learn                                                                                                                                                                |
+| Upgrades without levels                             | Stay so: the eight legendaries, House Rules, Last Gasp, All on Red, twelve that pay gold, and the staples | A rule has no number to raise. Levels for the gold ones would pay for themselves. New levels are content and belong to M7.T10 if gold is still left over                                           |
+| What a lost leg pays                                | The gold of its darts, about 50. No run score, no card, no purse, and nothing for the later wage          | Without it the shop would often have nothing to sell for the gold left (45). Losing on purpose never pays: a win brings the same gold, the card's on top and the same shop, and costs no spare leg |
+| Its counter                                         | A new roll from a stream of its own, and rerolls start at 5 again                                         | The counter the player has just turned down is no help                                                                                                                                             |
+| A loss in the first leg                             | Has a shop too                                                                                            | It is a new player's likeliest first loss                                                                                                                                                          |
+| The opponent, card, twist and hazards of the replay | Stay                                                                                                      | As today                                                                                                                                                                                           |
+| The last loss, and Saturday                         | No shop: the run is over                                                                                  | Nothing to play                                                                                                                                                                                    |
 
 ## What raising does
 
@@ -76,12 +76,12 @@ It counts from the next leg on, and so in the replay. A leg in play never change
 A prototype, human bot, House Darts, everything unlocked. ± is one standard error. The samples are small, so these
 numbers set the direction and not the last word.
 
-| Night, skill | Now | Raise only | Slots only, 80/160 | All, 80/160 | All, 100/200 |
-| --- | --- | --- | --- | --- | --- |
-| Thursday, 5 (300 runs) | 19.3% ± 2.3 | 24.0% ± 2.5 | 35.7% ± 2.8 | 37.7% ± 2.8 | **35.0% ± 2.8** |
-| Thursday, 4 (200 and 180) | 4.5% ± 1.5 | | | | **13.3% ± 2.5** |
-| Tuesday, 3 (120) | 5.0% ± 2.0 | | | | **20.0% ± 3.7** |
-| Saturday, 5 (150) | 4.7% ± 1.7 | | | | **10.0% ± 2.4** |
+| Night, skill              | Now         | Raise only  | Slots only, 80/160 | All, 80/160 | All, 100/200    |
+| ------------------------- | ----------- | ----------- | ------------------ | ----------- | --------------- |
+| Thursday, 5 (300 runs)    | 19.3% ± 2.3 | 24.0% ± 2.5 | 35.7% ± 2.8        | 37.7% ± 2.8 | **35.0% ± 2.8** |
+| Thursday, 4 (200 and 180) | 4.5% ± 1.5  |             |                    |             | **13.3% ± 2.5** |
+| Tuesday, 3 (120)          | 5.0% ± 2.0  |             |                    |             | **20.0% ± 3.7** |
+| Saturday, 5 (150)         | 4.7% ± 1.7  |             |                    |             | **10.0% ± 2.4** |
 
 - The present content is below the target for skill 5 on a Thursday (25% to 35%). This brings it back to the upper end.
 - Gold before the last leg falls from 240 to 66, and a winner spends 1,648 instead of 1,388. A winner still ends with
@@ -105,11 +105,11 @@ numbers set the direction and not the last word.
 
 ## Pull requests
 
-| PR | What | Saves |
-| --- | --- | --- |
-| 1 | Raise in the case: rule, screen, bot. The counter shows only new things | No: it writes only levels and gold, which version 16 reads |
-| 2 | Two slots to buy: rule, screen, bot, sets, styles, rings and hint with six upgrades | **Yes: version 17**, migration, set 17 |
-| 3 | The shop before a lost leg is played again: rule, result card, shop line, profile | **Yes:** new states within version 17, set 17 recorded again |
-| 4 | Balance: 2,000 runs or more a night, final prices, report, pictures of the shop, roadmap | No |
+| PR  | What                                                                                     | Saves                                                        |
+| --- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 1   | Raise in the case: rule, screen, bot. The counter shows only new things                  | No: it writes only levels and gold, which version 16 reads   |
+| 2   | Two slots to buy: rule, screen, bot, sets, styles, rings and hint with six upgrades      | **Yes: version 17**, migration, set 17                       |
+| 3   | The shop before a lost leg is played again: rule, result card, shop line, profile        | **Yes:** new states within version 17, set 17 recorded again |
+| 4   | Balance: 2,000 runs or more a night, final prices, report, pictures of the shop, roadmap | No                                                           |
 
 Each can be played on its own. PR 2 and 3 go online together, so version 17 is released once.
