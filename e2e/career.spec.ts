@@ -1080,6 +1080,8 @@ test("the second of two quick presses takes nothing away that has just come up",
     await expect(button).toHaveAttribute("data-same", "yes");
     expect(await page.locator(".career").ariaSnapshot()).toBe(heard);
   };
+  // Dozens of pages again, and it only reads what they say, where the focus is and how much of a button shows.
+  await drawNothing(page);
   await open(page, "career-office");
   await page.keyboard.press("Enter");
   await stays(page.getByTestId("career-office"));
