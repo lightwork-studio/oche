@@ -2,7 +2,7 @@ import { DataError, readList, readNumber, readObject, readString } from "../../p
 import { decodeSaveFile, encodeSaveFile, NewerSaveError, type SaveFormat } from "../../save-file";
 import { countryOf } from "../world/names";
 import { namedEvent } from "./events";
-import { type CareerNames, KEPT_CAREERS, MOST_PEOPLE, type NamedPerson, type Names } from "./names";
+import { type CareerNames, MOST_PEOPLE, type NamedPerson, type Names } from "./names";
 import { LONGEST, type NameFault, nameFault, tidyName } from "./text";
 
 /**
@@ -36,6 +36,10 @@ const FORMAT: SaveFormat = { format: "oche-names", version: 1, migrations: {} };
 
 /** More than the names of everybody take, and less than a page has trouble with. */
 export const MOST_BYTES = 1_000_000;
+/** More careers than the game keeps names of may come from a newer one. */
+const MOST_CAREERS = 8;
+/** The highest ID, which has to go into a `from`, too, once its name is handed out. */
+const MOST_ID = 999_999_999;
 /** How long a career's mark is, and one with somebody's ID there. */
 const [MARK, FROM_MARK] = [8, 18];
 const MARK_OF = { maxLength: MARK, pattern: /^[0-9a-f]{8}$/ };
@@ -111,7 +115,7 @@ export function readNamesFile(text: string): Names {
 function readNames(value: unknown, path: string): Names {
   const { events, careers } = readObject(value, path, ["events", "careers"]);
   const named = readList(events, `${path}.events`, readEvent, 1000);
-  const of = readList(careers, `${path}.careers`, readCareer, KEPT_CAREERS);
+  const of = readList(careers, `${path}.careers`, readCareer, MOST_CAREERS);
   return {
     events: new Map(unique(named, `${path}.events`, ([key]) => key)),
     careers: unique(of, `${path}.careers`, ({ world }) => world),
@@ -141,7 +145,7 @@ function readPerson(value: unknown, path: string): NamedPerson {
   const country = readString(o.country, `${path}.country`, { maxLength: 3 });
   countryOf(country);
   return {
-    id: readNumber(o.id, `${path}.id`, { min: 1, integer: true }),
+    id: readNumber(o.id, `${path}.id`, { min: 1, max: MOST_ID, integer: true }),
     was: readString(o.was, `${path}.was`, { maxLength: 200 }),
     country,
     first: readName(o.first, `${path}.first`, LONGEST.first),

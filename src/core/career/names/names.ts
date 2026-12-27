@@ -40,8 +40,11 @@ export interface NamedPerson extends PersonName {
 
 export const NO_NAMES: Names = { events: new Map(), careers: [] };
 
-/** How many careers before this one have their names kept, to be handed out here. */
-export const KEPT_OTHERS = 7;
+/**
+ * How many careers before this one have their names kept, to be handed out here. With everybody's names, and
+ * each as long as it can be, they still fit into one file of the desktop game (`electron/file-store.ts`).
+ */
+export const KEPT_OTHERS = 3;
 /** All careers whose names are kept: this one's come on top. */
 export const KEPT_CAREERS = KEPT_OTHERS + 1;
 /** A world has 400 people, and some forty new ones a year. */
@@ -147,35 +150,59 @@ export const isNone = ({ events, careers }: Names): boolean => events.size + car
  * `theirs` with all that has become different from `before` to `mine`: what one window has changed and couldn't
  * keep, over what another one has kept since. Where both have changed the same name, it is `mine`.
  *
- * With `anew`, `theirs` was begun anew over a damaged file by somebody who may not have known them all. Then
+ * With `past`, `theirs` was begun anew over a damaged file by somebody who may not have known them all. Then
  * nobody can tell a name that was put back from one that was lost, and those that only `mine` has stay. Where
- * both have one, it is `theirs`, since that may have been given after the damage.
+ * both have one, it is `theirs`, since that may have been given after the damage. But one that `mine` has had in
+ * the `past` is older than what it has now, which stays.
  */
-export function carryOver(before: Names, mine: Names, theirs: Names, anew = false): Names {
-  if (mine === before && !anew) return theirs;
-  const peopleOf = ({ careers }: Names, world: string): ReadonlyMap<PersonId, NamedPerson> =>
-    new Map((careers.find((c) => c.world === world)?.people ?? []).map((p) => [p.id, p]));
-  const worlds = new Set([...mine.careers, ...theirs.careers].map(({ world }) => world));
+export function carryOver(
+  before: Names,
+  mine: Names,
+  theirs: Names,
+  past: readonly Names[] | null = null,
+): Names {
+  if (mine === before && past === null) return theirs;
+  const known = new Set(before.careers.map(({ world }) => world));
+  const all = [...mine.careers, ...theirs.careers].map(({ world }) => world);
+  // The last one's first: a career that has come since goes before those that were there.
+  const worlds = new Set([...all.filter((world) => !known.has(world)), ...all]);
   const careers = [...worlds].flatMap((world) => {
     const [was, is, others] = [before, mine, theirs].map((names) => peopleOf(names, world));
-    const people = [...changedIn(was, is, others, isSameEntry, anew).values()];
+    const old = past?.map((names) => peopleOf(names, world)) ?? null;
+    const people = [...changedIn(was, is, others, isSameEntry, old).values()];
     return people.length === 0 ? [] : [{ world, people }];
   });
+  const old = past?.map(({ events }) => events) ?? null;
   return {
-    events: changedIn(before.events, mine.events, theirs.events, Object.is, anew),
+    events: changedIn(before.events, mine.events, theirs.events, Object.is, old),
     careers: careers.slice(0, KEPT_CAREERS),
   };
 }
 
+const peopleOf = ({ careers }: Names, world: string): ReadonlyMap<PersonId, NamedPerson> =>
+  new Map((careers.find((c) => c.world === world)?.people ?? []).map((p) => [p.id, p]));
+
 /** Whether every name of `mine` is in `all`, too, and the same there. */
 export function hasAll(all: Names, mine: Names): boolean {
-  const peopleOf = (world: string): ReadonlyMap<PersonId, NamedPerson> =>
-    new Map((all.careers.find((c) => c.world === world)?.people ?? []).map((p) => [p.id, p]));
   return (
     [...mine.events].every(([key, name]) => all.events.get(key) === name) &&
     mine.careers.every(({ world, people }) => {
-      const others = peopleOf(world);
+      const others = peopleOf(all, world);
       return people.every((p) => isSame(p, others.get(p.id)));
+    })
+  );
+}
+
+/** Whether somebody or something has a name again in `now` that had one in the `past` and has none in `mine`. */
+export function hasReturned(now: Names, mine: Names, past: readonly Names[]): boolean {
+  return (
+    [...now.events.keys()].some(
+      (key) => !mine.events.has(key) && past.some(({ events }) => events.has(key)),
+    ) ||
+    now.careers.some(({ world, people }) => {
+      const own = peopleOf(mine, world);
+      const old = past.map((names) => peopleOf(names, world));
+      return people.some(({ id }) => !own.has(id) && old.some((names) => names.has(id)));
     })
   );
 }
@@ -185,13 +212,20 @@ function changedIn<K, V>(
   mine: ReadonlyMap<K, V> = new Map(),
   theirs: ReadonlyMap<K, V> = new Map(),
   isEqual: (a: V, b: V) => boolean,
-  anew: boolean,
+  past: readonly ReadonlyMap<K, V>[] | null,
 ): ReadonlyMap<K, V> {
   const all = new Map(theirs);
+  const isOutdated = (key: K): boolean => {
+    const other = theirs.get(key);
+    if (past === null || other === undefined) return past !== null;
+    return past.some((names) => {
+      const old = names.get(key);
+      return old !== undefined && isEqual(old, other);
+    });
+  };
   for (const [key, value] of mine) {
     const was = before.get(key);
-    const isLost = anew && !theirs.has(key);
-    if (was === undefined || !isEqual(was, value) || isLost) all.set(key, value);
+    if (was === undefined || !isEqual(was, value) || isOutdated(key)) all.set(key, value);
   }
   for (const key of before.keys()) if (!mine.has(key)) all.delete(key);
   return all;
@@ -215,9 +249,17 @@ export function othersIn(names: Names, world: World): readonly CareerNames[] {
 
 /** How many names those are. One that was handed out from one of them to the next is one name. */
 export function waitingIn(names: Names, world: World): number {
-  const all = othersIn(names, world).flatMap((c) => c.people.map((p) => originOf(c.world, p)));
-  return new Set(all).size;
+  return originsOf(othersIn(names, world)).size;
 }
+
+/** How many names go when the next career gets some: those of careers too long ago that no later one has, too. */
+export function goingWithNext({ careers }: Names): number {
+  const stay = originsOf(careers.slice(0, KEPT_OTHERS));
+  return [...originsOf(careers.slice(KEPT_OTHERS))].filter((origin) => !stay.has(origin)).length;
+}
+
+const originsOf = (careers: readonly CareerNames[]): ReadonlySet<string> =>
+  new Set(careers.flatMap(({ world, people }) => people.map((p) => originOf(world, p))));
 
 /** What goes into a file: the events, and this career's people. */
 export function toShare(names: Names, world: World): Names {

@@ -6,6 +6,7 @@ import {
   byStanding,
   inventedName,
   leftOver,
+  type NamedPerson,
   type Names,
   NO_NAMES,
   nameEvent,
@@ -304,7 +305,20 @@ describe("a file that is opened", () => {
       ...one,
       careers: Array.from({ length: count }, (_, i) => ({ ...career, world: `0000000${i}` })),
     });
-    expect(staying(many(7))).toBe(staying(one));
-    expect(staying(many(8))).toMatch(/last 7 careers are kept, so 1 older one will be gone\.$/);
+    // Those that were handed on live on in the careers that stay.
+    const handedOn = many(4).careers.map(({ world, people }, i, { length }) => ({
+      world,
+      people:
+        i === length - 1
+          ? people
+          : people.map((p) => ({ ...p, from: `0000000${length - 1}:${p.id}` })),
+    }));
+    expect(staying({ ...one, careers: handedOn })).toBe(staying(one));
+    const [, , , oldest] = handedOn;
+    const more = [...(oldest?.people ?? []), { ...career.people[0], id: 5000 } as NamedPerson];
+    const some = [...handedOn.slice(0, 3), { world: "00000003", people: more }];
+    expect(staying({ ...one, careers: some })).toMatch(/so 1 older one will be gone\.$/);
+    expect(staying(many(3))).toBe(staying(one));
+    expect(staying(many(4))).toMatch(/last 3 careers are kept, so 1 older one will be gone\.$/);
   });
 });

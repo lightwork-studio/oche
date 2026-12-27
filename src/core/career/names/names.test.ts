@@ -19,6 +19,7 @@ import {
   countOf,
   hasAll,
   inventedName,
+  KEPT_CAREERS,
   KEPT_OTHERS,
   leftOver,
   type NamedPerson,
@@ -498,6 +499,53 @@ describe("another career's names", () => {
     expect(leftOver(NO_NAMES, away.world)).toBeNull();
   });
 
+  it("fit into a file of the desktop game with all the careers there can be", () => {
+    // The longest name, of letters that take the most room, and with where it is from.
+    const long = (letters: number) => "\u{20000}".repeat(letters);
+    const people = byStanding(world).map((p) => ({
+      ...{ id: 100_000 + p.id, was: inventedName(p), country: p.country },
+      ...{ first: long(LONGEST.first), last: long(LONGEST.last) },
+      ...{ nickname: long(LONGEST.nickname), from: `0123abcd:${100_000 + p.id}` },
+    }));
+    const careers = Array.from({ length: KEPT_CAREERS }, (_, i) => ({
+      ...{ world: `0000000${i}`, people },
+    }));
+    const events = new Map(NAMED_EVENTS.map(({ key }) => [key, long(LONGEST.event)]));
+    const text = encodeNames({ events, careers });
+    expect(decodeNames(text).careers).toHaveLength(KEPT_CAREERS);
+    // `MAX_TEXT_BYTES` in `electron/file-store.ts`.
+    expect(new TextEncoder().encode(text).length).toBeLessThan(1_000_000);
+  });
+
+  it("can be handed out and kept, whatever number and text the file had", () => {
+    const wide = (id: number): Names => ({
+      events: new Map(),
+      careers: [
+        {
+          world: "ffffffff",
+          people: [
+            {
+              ...{ id, was: '\u0001"\\'.repeat(66), country: first.country },
+              ...{
+                first: "\u{20000}".repeat(LONGEST.first),
+                last: "\u{20000}".repeat(LONGEST.last),
+              },
+              nickname: `L${"\u{1D160}".normalize("NFC")}`,
+            },
+          ],
+        },
+      ],
+    });
+    const most = readNamesFile(writeNamesFile(wide(999_999_999)));
+    const { names, people } = takeIn(NO_NAMES, world, most);
+    expect(people).toBe(1);
+    expect(decodeNames(encodeNames(names))).toEqual(names);
+    // One more, and it couldn't be said whose name it was.
+    for (const id of [1_000_000_000, Number.MAX_SAFE_INTEGER]) {
+      expect(() => readNamesFile(writeNamesFile(wide(id)))).toThrow(/id must be at most/);
+    }
+  });
+
   it("wait for as many careers as are kept, and are offered one career after the other", () => {
     const [own] = file.careers;
     const [one] = own?.people ?? [];
@@ -547,7 +595,7 @@ describe("names that couldn't be kept", () => {
 
   it("aren't taken for put back in a file that was begun anew", () => {
     const theirs = namePerson(finals(NO_NAMES, "Theirs"), world, second.id, NAME);
-    const both = carryOver(one, one, theirs, true);
+    const both = carryOver(one, one, theirs, []);
     expect(Object.fromEntries(both.events)).toEqual({ seaside: "Example Cup", world: "Theirs" });
     expect(new Set(peopleIn(both, world).keys())).toEqual(new Set([first.id, second.id]));
     expect([hasAll(both, one), hasAll(both, theirs), hasAll(theirs, one)]).toEqual([
@@ -555,7 +603,25 @@ describe("names that couldn't be kept", () => {
     ]);
     const other = namePerson(one, world, first.id, { ...NAME, last: "Other" });
     expect(hasAll(other, one)).toBe(false);
-    expect(carryOver(one, one, other, true)).toEqual(other);
+    expect(carryOver(one, one, other, [])).toEqual(other);
+    // One this window has had before is older than what it has.
+    expect(carryOver(one, one, other, [NO_NAMES, other])).toEqual(one);
+    const cups = cup(one, "Older");
+    expect(carryOver(one, one, cups, [cups]).events.get("seaside")).toBe("Example Cup");
+  });
+
+  it("leave the names of the careers that came last", () => {
+    const from = (...worlds: string[]): Names => {
+      const [own] = one.careers;
+      if (own === undefined) throw new Error("there are no names");
+      return { events: new Map(), careers: worlds.map((world) => ({ ...own, world })) };
+    };
+    const before = from("c", "b", "a", "z");
+    // Another window has begun the next career in the meantime.
+    const theirs = from("d", "c", "b", "a");
+    const both = carryOver(before, finals(before, "Mine"), theirs);
+    expect(both.careers.map(({ world }) => world)).toEqual(["d", "c", "b", "a"]);
+    expect(both.events.get("world")).toBe("Mine");
   });
 
   it("have a mark for that in their own file, and none in one to hand on", () => {

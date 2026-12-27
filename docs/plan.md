@@ -504,33 +504,35 @@ names back. These choices go with it:
   the seed) and what the game calls them, and counts only where all three fit. IDs are never used twice, so a
   name stays with its person when they stop, and in old results.
 - **Another career's names.** Its events are taken as they are. For its people the page says that they are
-  others here, and hands their names out if the player wants that: within each country, the best to the best by
-  the World Ranking of the day. People without a name of the player's come first. Among them a man's name goes to
-  a man's face and a woman's to a woman's, by what the game called whoever had it, or else by the new first
-  name. No first name in the game is both. One that says neither goes to who is left after that, and only then
-  does a name go to the other kind. A name the player has given gives way when nobody without one is left in that
-  country, and the page says how many do. What a country has nobody for is left over and counted. Whose name it
-  was is kept with it (`from`), so the same names handed out again find the same people, wherever the ranking has
-  taken them since, and find their own people again when they come home. The names of the last seven
-  careers are kept, and offered in the next one the same way, to those who have none yet: one career's at a time,
-  the last one's first. When an eighth would go, the question that ends a career says so. So a career that ends, or makes
-  room for another, leaves the names alone. One that was handed out and is put back isn't offered again. All
-  original names back leaves the other career's names waiting, since the file it offers to save first only has
-  this career's. A second answer deletes them, too, and says how many go and that the file doesn't have them.
+  others here, and hands their names out if the player wants that: within each country, the best to the best
+  by the World Ranking of the day. People without a name of the player's come first. Among them a man's name
+  goes to a man's face and a woman's to a woman's, by what the game called whoever had it, or else by the new
+  first name. No first name in the game is both. One that says neither goes to who is left after that, and
+  only then does a name go to the other kind. A name the player has given gives way when nobody without one is
+  left in that country, and the page says how many do. What a country has nobody for is left over and counted.
+  Whose name it was is kept with it (`from`), so the same names handed out again find the same people,
+  wherever the ranking has taken them since, and find their own people again when they come home. The names of
+  the last three careers are kept, and offered in the next one the same way, to those who have none yet: one
+  career's at a time, the last one's first. When a fourth would go, the question that ends a career says so.
+  So a career that ends, or makes room for another, leaves the names alone. One that was handed out and is put
+  back isn't offered again. All original names back leaves the other career's names waiting, since the file it
+  offers to save first only has this career's. A second answer deletes them, too, and says how many go and
+  that the file doesn't have them.
 - **Taking names in.** The page first says in numbers what a file would do. Where both have a name the
   file's counts, and all others stay. Before any are lost it asks, and offers to save them as a file. The
   game isn't told whether the player has gone through with that, so it says to look for the file. If another
   window has changed the names while a question was open, it is asked again.
 - **When the file can't be read or written.** The game has one list of names for as long as it is open. What
-  couldn't be saved stays in it and is tried again whenever the names' page or the career is opened, and with the
-  next change. What another window has saved meanwhile stays, too. Where both have named the same one, it is the
-  name that couldn't be saved. If the file turns out to be damaged or a newer game's, a change stops and the page
-  says so first. A damaged one is copied, and gets the names this window still knows. If this window has none, the
-  change goes on and the page says what was wrong. The file then has a mark that it was begun anew (`anew`), so
-  another window can tell names that are lost from names that were put back: it puts its own in again and says
-  so. Where both have named the same one, it is the other window's. It can't tell which of its names were put back
-  before the damage, so those come back, too. Another window shows the old
-  names until its names page or its career is opened.
+  couldn't be saved stays in it and is tried again whenever the names' page or the career is opened, and with
+  the next change. What another window has saved meanwhile stays, too. Where both have named the same one, it
+  is the name that couldn't be saved. If the file turns out to be damaged or a newer game's, a change stops
+  and the page says so first. A damaged one is copied, and gets the names this window still knows. If this
+  window has none, the change goes on and the page says what was wrong. The file then has a mark that it was
+  begun anew (`anew`), so another window can tell names that are lost from names that were put back: it puts
+  its own in again and says so. Where both have named the same one, it is the other window's, unless this one
+  has seen that name before and knows a later one. It can't tell which of its names were put back before it
+  has looked again, one by one or all at once, so those come back, too, and the window that had put them back
+  says so. Another window shows the old names until its names page or its career is opened.
 - **The file to hand on** (`src/core/career/names/file.ts`) is plain JSON that can be read and written by hand,
   with a version. It comes from anybody, so it may have 1 MB, 1,000 events, 8 careers and 2,000 people in
   each, and all of it is checked before any of it is used. One thing wrong refuses the whole file and says

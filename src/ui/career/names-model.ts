@@ -4,6 +4,7 @@ import {
   byStanding,
   type Count,
   countOf,
+  goingWithNext,
   inventedName,
   isNone,
   KEPT_OTHERS,
@@ -381,7 +382,7 @@ export function staying(names: Names): string {
   if (names.careers.length === 0) return " The names you have given stay.";
   // Everybody in the new one is somebody else.
   const people = "those for people can be handed out in the new one: You, Names on the tour.";
-  const gone = names.careers.slice(KEPT_OTHERS).reduce((sum, c) => sum + c.people.length, 0);
+  const gone = goingWithNext(names);
   return [
     names.events.size === 0
       ? ` The names you have given are kept, and ${people}`

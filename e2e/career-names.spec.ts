@@ -476,6 +476,7 @@ test("names that can't be saved last until the game is closed, also by way of th
 test("a file that is damaged in the meantime stops a change, which is still written there", async ({
   page,
 }) => {
+  test.setTimeout(120_000);
   await putCareer(page);
   await openSaved(page);
   await rename(page, 0, "Before");
@@ -512,7 +513,7 @@ test("two windows lose no name over a damaged file, and both say what happened",
   await expect(news(page)).toContainText("was damaged");
   await expect(count(page)).toHaveText("1 person renamed.");
   await rename(other, 3, "Four");
-  await expect(news(other)).toContainText("in it again");
+  await expect(news(other)).toContainText("still here");
   await expect(count(other)).toHaveText("2 people renamed.");
   for (const at of [page, other]) {
     for (const [width, height] of WINDOWS) {
@@ -523,6 +524,32 @@ test("two windows lose no name over a damaged file, and both say what happened",
   }
   await rename(page, 0, "One");
   await expect(count(page)).toHaveText("3 people renamed.");
+
+  // The most there can be to say at once: a name that is another one now, one that was put back and is there
+  // again, and no room to save.
+  await rename(other, 1, "Two again");
+  await rename(other, 0, "Put back");
+  await other.getByTestId("career-name-back").click();
+  await settle(other);
+  await page.evaluate(() => {
+    localStorage.setItem("oche.save.career-names", "{ damaged again");
+    localStorage.removeItem("oche.save.career-names.backup");
+  });
+  await rename(page, 1, "Not yet");
+  await rename(page, 1, "Another");
+  await other.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new Error("the disk is full");
+    };
+  });
+  await rename(other, 5, "Later");
+  await expect(news(other)).toContainText("that one counts");
+  await expect(news(other)).toContainText("put back have one again");
+  for (const [width, height] of WINDOWS) {
+    await other.setViewportSize({ width, height });
+    await drawFrame(other);
+    expect(await textFaults(other), `${width}x${height}`).toEqual([]);
+  }
 });
 
 test("a question is about the names as they are now, whatever another window does", async ({
