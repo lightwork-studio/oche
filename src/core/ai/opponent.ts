@@ -4,6 +4,7 @@ import { type Hit, hitTest } from "../board/hit-test";
 import { currentLeg, type MatchState } from "../match/match";
 import { type DartOutcome, type HitScorer, scoreDart, scoredHit, staysOnOne } from "../match/rules";
 import { BULL_AIM, NO_AIM } from "../play/conditions";
+import { recent } from "../recent";
 import type { Rng } from "../rng";
 import type { Vec2 } from "../vec2";
 import {
@@ -402,6 +403,12 @@ interface ScoringRanking {
   others(geometry: BoardGeometry): readonly RankedTarget[];
 }
 
+/**
+ * How many scatters' rankings are kept per board and way of scoring, the ones asked for last. A leg needs its
+ * opponent's, and every opponent brings their own.
+ */
+export const RANKING_SIGMAS = 4;
+
 /** Per board, by what it is (`boardGeometryKey`), then by σ. */
 const rankingCache = createBoardCache<Map<number, ScoringRanking>>();
 
@@ -414,9 +421,10 @@ function rank(targets: readonly Target[], sigma: number, geometry: BoardGeometry
 /** Scoring beds ranked by expected score at scatter σ. Cached per board and σ. */
 function scoringRanking(geometry: BoardGeometry, sigma: number): ScoringRanking {
   const bySigma = rankingCache.get(geometry, () => new Map());
-  const cached = bySigma.get(sigma);
-  if (cached !== undefined) return cached;
+  return recent(bySigma, sigma, RANKING_SIGMAS, () => rankedBeds(geometry, sigma));
+}
 
+function rankedBeds(geometry: BoardGeometry, sigma: number): ScoringRanking {
   const { targets } = checkoutSolver(geometry);
   const bed = targets.some((t) => t.bed === "treble") ? "treble" : "single";
   const primary = rank(
@@ -425,7 +433,7 @@ function scoringRanking(geometry: BoardGeometry, sigma: number): ScoringRanking 
     geometry,
   );
   let others: readonly RankedTarget[] | null = null;
-  const ranking: ScoringRanking = {
+  return {
     primary,
     others: (board) => {
       others ??= rank(
@@ -436,8 +444,6 @@ function scoringRanking(geometry: BoardGeometry, sigma: number): ScoringRanking 
       return others;
     },
   };
-  bySigma.set(sigma, ranking);
-  return ranking;
 }
 
 /**
@@ -484,22 +490,19 @@ function rankingFor(
     weighedCache.set(solver, known);
   }
   const key = `${scatter.scoring}|${scatter.finishing}`;
-  let aimed = known.get(key);
-  if (aimed === undefined) {
+  return recent(known, key, RANKING_SIGMAS, () => {
     const worth = (t: Target): number => solver.scored(t).hit.score;
     const doublesOnly = scoresDoublesOnly(solver);
     const bent = targets.some((t) => worth(t) > 0 && worth(t) !== t.hit.score);
     const sigma = doublesOnly ? scatter.finishing : scatter.scoring;
-    aimed = {
+    return {
       ranking:
         doublesOnly || bent
           ? weighedRanking(targets, sigma, geometry, scorer)
           : scoringRanking(geometry, sigma),
       sigma,
     };
-    known.set(key, aimed);
-  }
-  return aimed;
+  });
 }
 
 /** Whether only doubles and the bull score, as before a player is in. */

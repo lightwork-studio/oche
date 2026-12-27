@@ -2,6 +2,7 @@ import { createBoardCache } from "../board/board-cache";
 import type { BoardGeometry } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import type { HitScorer } from "../match/rules";
+import { recent } from "../recent";
 import { expectedOver } from "./scatter";
 import type { Target } from "./targets";
 
@@ -21,7 +22,7 @@ type Aimed = Map<number, Spread>;
 interface BoardSpreads {
   /** Every bed hit so far, by ring and segment. */
   readonly beds: Map<string, Hit>;
-  /** By σ, the one asked for last at the end. */
+  /** By σ, `SPREAD_SIGMAS` at most. */
   readonly bySigma: Map<number, Aimed>;
 }
 
@@ -43,14 +44,7 @@ function spreadsOf(
   geometry: BoardGeometry,
 ): { beds: Map<string, Hit>; aimed: Aimed } {
   const { beds, bySigma } = spreads.get(geometry, () => ({ beds: new Map(), bySigma: new Map() }));
-  const aimed: Aimed = bySigma.get(sigma) ?? new Map();
-  bySigma.delete(sigma);
-  bySigma.set(sigma, aimed);
-  for (const oldest of bySigma.keys()) {
-    if (bySigma.size <= SPREAD_SIGMAS) break;
-    bySigma.delete(oldest);
-  }
-  return { beds, aimed };
+  return { beds, aimed: recent(bySigma, sigma, SPREAD_SIGMAS, () => new Map()) };
 }
 
 /** What darts aimed at `target` with scatter `sigma` hit on `geometry`. Cached per board, σ and bed. */
