@@ -4,6 +4,7 @@ import { CAST } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { quirkDetail } from "../src/core/content/quirks";
+import { TEXT_SIZES } from "../src/platform/settings";
 import { clockPlace, viewHalf } from "../src/render/hazards/room-pieces";
 import { NOTICES } from "../src/ui/hud-model";
 import { readBoard } from "./board-pixels";
@@ -314,57 +315,83 @@ test.describe("hazards", () => {
     await page.goto(scenarioUrl("twist-head-start", "1"));
     await waitForReady(page);
     await expect(page.locator(".hud-hazard-about")).toHaveCount(2);
-    // The last two are either side of the shape up to which any callout reaches them.
-    for (const [width, height] of [...SIZES, [1090, 900], [1120, 900], [1121, 900]] as const) {
+    const more = [
+      [500, 1000],
+      [583, 1000],
+      [1090, 900],
+      // Either side of the shape up to which any callout reaches them, and of the one up to which a shove does.
+      [1120, 900],
+      [1121, 900],
+      [1530, 900],
+      [1531, 900],
+      [1920, 1080],
+    ] as const;
+    const windows = [...SIZES, ...more].flatMap(([width, height]) =>
+      TEXT_SIZES.map((textSize) => ({ width, height, textSize })),
+    );
+    for (const { width, height, textSize } of windows) {
+      const where = `at ${width}×${height}, ${textSize} text`;
       await page.setViewportSize({ width, height });
-      const { clash, treble } = await page.evaluate(async (wordiest) => {
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const get = (id: string): HTMLElement => {
-          const e = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-          if (e === null) throw new Error(`the HUD has no ${id}`);
-          return e;
-        };
-        const [callout, words, notes] = [get("callout"), get("callout-text"), get("hazard-notes")];
-        notes.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
-          const about = note.lastElementChild;
-          if (about !== null) about.textContent = wordiest[i]?.description ?? "";
-        });
-        const away = (): boolean => getComputedStyle(notes).visibility === "hidden";
-        const clash: string[] = [];
-        if (away()) clash.push("away without a callout");
-        let treble = false;
-        for (const [tone, text] of [
-          ["maximum", "ONE HUNDRED AND EIGHTY"],
-          ["checkout", "CHECKOUT 170"],
-          ["shove", "THEY GO BACK UP 20"],
-          ["treble", "TREBLE 20"],
-          ["bull", "BULLSEYE"],
-          ["bust", "BUST"],
-        ] as const) {
-          // Time is frozen, so the HUD leaves it there.
-          callout.hidden = false;
-          callout.dataset.tone = tone;
-          notes.dataset.called = tone;
-          words.textContent = text;
-          callout.style.setProperty("--enter", "1");
-          if (tone === "treble") treble = away();
-          // It pops in from larger than it stays. Before this it can hardly be seen.
-          for (const pop of ["0.4", "0.7", "1"]) {
-            callout.style.setProperty("--pop", pop);
-            const [a, b] = [callout.getBoundingClientRect(), notes.getBoundingClientRect()];
-            const over =
-              a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-            if (over && !away()) clash.push(`under "${text}" at ${pop}`);
+      const { clash, gone } = await page.evaluate(
+        async ({ wordiest, textSize }) => {
+          const root = document.querySelector<HTMLElement>("[data-text-size]");
+          if (root === null) throw new Error("the page has no HUD");
+          root.dataset.textSize = textSize;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const get = (id: string): HTMLElement => {
+            const e = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+            if (e === null) throw new Error(`the HUD has no ${id}`);
+            return e;
+          };
+          const [callout, words, notes] = [
+            get("callout"),
+            get("callout-text"),
+            get("hazard-notes"),
+          ];
+          notes.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
+            const about = note.lastElementChild;
+            if (about !== null) about.textContent = wordiest[i]?.description ?? "";
+          });
+          const away = (): boolean => getComputedStyle(notes).visibility === "hidden";
+          const clash: string[] = [];
+          if (away()) clash.push("away without a callout");
+          const gone: string[] = [];
+          for (const [tone, text] of [
+            ["maximum", "ONE HUNDRED AND EIGHTY"],
+            ["checkout", "CHECKOUT 170"],
+            ["shove", "THEY GO BACK UP 20"],
+            ["treble", "TREBLE 20"],
+            ["bull", "BULLSEYE"],
+            ["bust", "BUST"],
+          ] as const) {
+            // Time is frozen, so the HUD leaves it there.
+            callout.hidden = false;
+            callout.dataset.tone = tone;
+            notes.dataset.called = tone;
+            words.textContent = text;
+            callout.style.setProperty("--enter", "1");
+            if (away()) gone.push(tone);
+            // It pops in from larger than it stays. Before this it can hardly be seen.
+            for (const pop of ["0.4", "0.7", "1"]) {
+              callout.style.setProperty("--pop", pop);
+              const [a, b] = [callout.getBoundingClientRect(), notes.getBoundingClientRect()];
+              const over =
+                a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+              if (over && !away()) clash.push(`under "${text}" at ${pop}`);
+            }
           }
-        }
-        callout.hidden = true;
-        delete notes.dataset.called;
-        if (away()) clash.push("still away after the visit");
-        return { clash, treble };
-      }, WORDIEST);
-      expect.soft(clash, `at ${width}×${height}`).toEqual([]);
-      // Where a treble's callout is clear of them, they don't come and go with every treble.
-      if (width / height > 56 / 45) expect.soft(treble, `at ${width}×${height}`).toBe(false);
+          callout.hidden = true;
+          delete notes.dataset.called;
+          if (away()) clash.push("still away after the visit");
+          return { clash, gone };
+        },
+        { wordiest: WORDIEST, textSize },
+      );
+      expect.soft(clash, where).toEqual([]);
+      // Where a callout is clear of them, they stay: they don't come and go with every treble.
+      const [ratio, larger] = [width / height, textSize !== "normal"];
+      if (larger || ratio > 56 / 45) expect.soft(gone, where).not.toContain("treble");
+      if (larger || ratio > 17 / 10) expect.soft(gone, where).not.toContain("shove");
     }
   });
 
