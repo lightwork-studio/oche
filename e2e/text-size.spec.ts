@@ -400,19 +400,29 @@ interface Quirk {
 
 /**
  * The most the bosses' rules say while a hazard is still new, which is for the player's first two visits. At the
- * end of the second, Hortense has a quarter shut and is fed, or has the tide for the quarter, by whom the run
- * met. What she brings back in the third round starts after that. Odile has a number under the snow and another
- * that is close to it.
+ * end of the second, Hortense has a quarter shut or the tide, and is fed or has the snow, by whom the run met.
+ * What she brings back in the third round starts after that. Under the snow lies a number, and another is close
+ * to it, in Odile's own leg too.
  */
 const BUSIEST_RULES = ((): readonly Quirk[] => {
   const hers = GAME_CONTENT.get(OLD_BUSINESS);
   const now = { rounds: 2, taken: 0, fed: true };
-  const shutAndFed = quirkStatus(hers, now, now, { follows: false, lostMs: 0, headStart: 0 });
+  const [shut = "", fed = ""] = quirkStatus(hers, now, now, {
+    follows: false,
+    lostMs: 0,
+    headStart: 0,
+  });
   const snow = GAME_CONTENT.get("snowed-under");
   const lies = { hits: [[19, 2]], buried: [{ number: 20, dug: [19] }], waits: 0 } as const;
+  // Beside other rules the snow says less.
+  const snowed = bossRuleStatus(snow, lies, lies, true) ?? [];
   return [
-    { name: hers.name, rule: true, status: shutAndFed },
-    { name: hers.name, rule: true, status: [...shutAndFed.slice(1), TIDE_NOW] },
+    ...[
+      [shut, fed],
+      [fed, TIDE_NOW],
+      [shut, ...snowed],
+      [TIDE_NOW, ...snowed],
+    ].map((status) => ({ name: hers.name, rule: true, status })),
     { name: snow.name, rule: true, status: bossRuleStatus(snow, lies, lies) ?? [] },
   ];
 })();
@@ -485,6 +495,7 @@ test("the longest notes of two hazards have room in a squarer and in a tall wind
     [600, 900],
     [600, 901],
     [600, 910],
+    [600, 937],
     [600, 1000],
     [600, 1028],
     [600, 1029],

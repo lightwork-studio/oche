@@ -152,10 +152,10 @@
 }
 
 /* In a squarer window two of a new hazard's notes, one over the other, would reach what is over their corner. So
-   they stand in a row there, as in a tall window, a little wider where the board comes down to them. */
+   they stand in a row there, as in a tall window. Each is wide enough for its longest text to stay under the
+   cuckoo clock's little door, which hangs right over the second one (`clockPlace`). */
 @media (2 / 3 < aspect-ratio <= 4 / 3) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
-    --row: max(var(--notes), calc(240 * var(--u)));
     flex-direction: row;
     align-items: stretch;
   }
@@ -163,7 +163,7 @@
   :is([data-text-size="large"], [data-text-size="largest"])
     .hud:not(:has(> .hud-notice:not([hidden])))
     .hud-hazard-about {
-    width: var(--row);
+    width: calc(268 * var(--u));
   }
 }
 
@@ -186,17 +186,19 @@
     bottom: calc(178 * var(--u));
   }
 
-  /* Under them, what a boss's rule is doing takes a line a thing: the plate has left room beside it. */
+  /* Under them, what a habit is doing has the room beside it that the plate has left. */
   [data-text-size="largest"]
     .hud:not(:has(> .hud-notice:not([hidden]))):has(.hud-hazard-notes:not([hidden]))
     .hud-quirk {
     width: calc(268 * var(--u));
   }
 
-  /* It can be doing three things, and with its lines closer together they all fit under the notes. */
+  /* It can be doing three things. Wide enough for the longest on one line, and with its lines closer together,
+     they all fit under the notes. */
   :is([data-text-size="large"], [data-text-size="largest"])
     .hud:not(:has(> .hud-notice:not([hidden]))):has(.hud-hazard-notes:not([hidden]))
     .hud-quirk[data-rule="true"] {
+    width: calc(380 * var(--u));
     padding-top: var(--kit-space-1);
     padding-bottom: var(--kit-space-1);
   }
