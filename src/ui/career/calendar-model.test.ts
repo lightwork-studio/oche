@@ -528,7 +528,11 @@ describe("how an event looks on the sheet", () => {
         [...world.draws, draw],
         [...world.results, over],
       ];
-      isBlocked({ ...career, world: { ...world, due: null, running, draws, results } });
+      const entries = world.entries.filter((id) => id !== same);
+      const after = { ...career, world: { ...world, due: null, running, draws, results, entries } };
+      const { entry } = pub.api.previewEvent(after, open.id);
+      expect(entry).toMatchObject({ ok: false, why: "needs-card" });
+      isBlocked(after);
       seen++;
     }
     expect(seen).toBeGreaterThan(0);
