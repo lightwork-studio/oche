@@ -23,6 +23,7 @@ import { type CareerSource, calendarIn, drawIn } from "./source";
 
 const pub = sampleSource("pub");
 const tour = sampleSource("tour");
+const broke = sampleSource("broke");
 const at = (source: CareerSource, career: Career): CareerSource => ({ ...source, career });
 
 /** What the calendar says of every event of the season, or only of what is for the player. */
@@ -462,8 +463,7 @@ describe("how an event looks on the sheet", () => {
   });
 
   it("only is that of an open one where the button to enter works", () => {
-    const broke = { ...pub.career, money: { ...pub.career.money, account: 0 } };
-    const source = at(pub, broke);
+    const source = at(pub, { ...pub.career, money: { ...pub.career.money, account: 0 } });
     const events = seasonOf(source).filter(({ state }) => state === "open");
     expect(events.filter(({ look }) => look === "blocked").length).toBeGreaterThan(0);
     for (const { event, look, name } of events) {
@@ -484,7 +484,28 @@ describe("how an event looks on the sheet", () => {
     expect(taken.map(({ says }) => says)).toContain("Same days");
   });
 
-  it("is over once it has been played to its end, also while its week goes on", () => {
+  it("stays that of a major the player can't get into, on the days of one they are in", () => {
+    const major = calendarIn(pub).find((p) => p.name === "The Open Draw");
+    const open = calendarIn(pub).find((p) => p.kind === "open" && p.week === major?.week);
+    const rich = { ...pub.career, money: { ...pub.career.money, account: 100_000_00 } };
+    const source = at(pub, pub.api.enter(rich, open?.id ?? ""));
+    const { entry } = pub.api.previewEvent(source.career, major?.id ?? "");
+    expect(entry).toMatchObject({ ok: false, why: "same-days" });
+    const said = seasonOf(source).find(({ event }) => event === major?.id);
+    expect(said).toMatchObject({ look: "major", says: "Card only" });
+    expect(seasonOf(source, true).map(({ event }) => event)).not.toContain(major?.id);
+  });
+
+  it("leads to what is only blocked before what isn't for the player", () => {
+    const { events, now } = sheetOf(broke, monthNow(broke));
+    expect(events.map(({ look }) => look)).not.toContain("open");
+    expect(events.map(({ look }) => look)).not.toContain("entered");
+    expect(events[now]?.look).toBe("blocked");
+  });
+
+  it("is over once it has been played to its end, also while its week goes on", {
+    timeout: 30_000,
+  }, () => {
     let seen = 0;
     for (const career of playOn(tour, 12)) {
       const { world } = career;

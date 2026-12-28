@@ -253,8 +253,9 @@ export function sheetOf(
     };
   });
   const isYours = ({ look }: CalendarEvent): boolean => look === "entered" || look === "open";
+  const isBlocked = ({ look }: CalendarEvent): boolean => look === "blocked";
   const isAhead = ({ state }: CalendarEvent): boolean => state !== "over";
-  const at = [isYours, isAhead].map((is) => events.findIndex(is)).find((i) => i >= 0);
+  const at = [isYours, isBlocked, isAhead].map((is) => events.findIndex(is)).find((i) => i >= 0);
   const name = MONTH_NAMES[month] ?? "";
   return {
     title: isThisSeason ? null : `Season ${season}, ${name}`,
@@ -364,19 +365,16 @@ function shortNames({ kind, name }: EventPlan): Pick<CalendarEvent, "short" | "t
 }
 
 /**
- * What entering takes. An event the player could never play is only said to be on the same days as another
- * where it is, so what keeps them out of the others of its kind is said there, too.
+ * What entering takes. An event is first of all said to be on the days of another the player is in. Where they
+ * couldn't play it without that one either, the reason for that is said instead.
  */
 function previewOf(source: CareerSource, plan: EventPlan): EventPreview {
   const { api, career } = source;
   const preview = api.previewEvent(career, plan.id);
   if (preview.entry.ok || preview.entry.why !== "same-days") return preview;
-  for (const { id, kind } of calendarIn(source)) {
-    if (kind !== plan.kind || id === plan.id) continue;
-    const { entry } = api.previewEvent(career, id);
-    if (!entry.ok && BARRED.includes(entry.why)) return { ...preview, entry };
-  }
-  return preview;
+  const free = { ...career, world: { ...career.world, entries: [] } };
+  const { entry } = api.previewEvent(free, plan.id);
+  return entry.ok ? preview : { ...preview, entry };
 }
 
 /** Whether the player has entered an event, or plays in it. */
