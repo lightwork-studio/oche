@@ -1,11 +1,12 @@
 import { groupOf } from "../../core/career/tour/calendar";
 import type { EventId, EventPlan } from "../../core/career/tour/types";
 import type { EventMoney } from "../../core/career/types";
+import { KEPT_SEASONS } from "../../core/career/week/matches";
 import type { PersonId } from "../../core/career/world/types";
 import { average, fullName, money, moveOf, ordinal, plural, signedMoney } from "./format";
 import type { Figure } from "./office-model";
 import { lastWon, moneyIn, type Way, wayOf } from "./results-model";
-import { type CareerSource, drawIn, personIn, planIn, qualifierIn } from "./source";
+import { type CareerSource, personIn, qualifierIn } from "./source";
 
 /** What the calendar says of an event that is over. */
 export interface PastView {
@@ -49,11 +50,50 @@ function wayTo(
   source: CareerSource,
   plan: EventPlan,
 ): { readonly way: Way; readonly at: EventPlan } | null {
-  const way = wayOf(source, plan.id);
-  if (way !== null) return { way, at: plan };
-  const at = qualifierIn(source, plan);
-  const there = at === null ? null : wayOf(source, at.id);
-  return at === null || there === null ? null : { way: there, at };
+  for (const at of [plan, qualifierIn(source, plan)]) {
+    const way = at === null ? null : (wayOf(source, at.id) ?? traceOf(source, at));
+    if (at !== null && way !== null) return { way, at };
+  }
+  return null;
+}
+
+/**
+ * What the world and the seasons' records still say of an event the career has no report of, as with those from
+ * before it kept any. The round is empty where only the prize money shows that the player was there.
+ */
+function traceOf(source: CareerSource, plan: EventPlan): Way | null {
+  const { world, history } = source.career;
+  const { id } = plan;
+  const you = world.playerId;
+  if (you === null) return null;
+  const last = plan.rounds.at(-1)?.name ?? "";
+  const way = (round: string, won: boolean): Way => ({
+    event: id,
+    over: true,
+    round,
+    won,
+    matches: [],
+  });
+  const { winner, finalist } = lastTwo(source, id);
+  const result = world.results.find((r) => r.id === id);
+  if (winner === you || result?.through.includes(you)) return way(last, true);
+  if (finalist === you) return way(last, false);
+  const record = history.find(({ season }) => season === plan.season);
+  if (record?.titles.includes(id)) return way(last, true);
+  if (record?.best?.event === id) return way(record.best.round, false);
+  return result?.payments.some(([who]) => who === you) ? way("", false) : null;
+}
+
+/** Whether the player had more matches in a season than its reports can account for. */
+function isIncomplete(source: CareerSource, season: number): boolean {
+  const record = source.career.history.find((h) => h.season === season);
+  if (record === undefined) return false;
+  // At most one in every round up to their last.
+  const most = source.tour.calendar(season).reduce((sum, { id, rounds }) => {
+    const last = wayOf(source, id)?.round;
+    return sum + rounds.findIndex(({ name }) => name === last) + 1;
+  }, 0);
+  return record.won + record.lost > most;
 }
 
 /** Whether the player had a match in an event or in its qualifier. */
@@ -86,6 +126,7 @@ function inFew(
 ): readonly [text: string, brief: string] {
   if (kind === "qualifier") return won ? ["Qualified", "Q"] : ["Qualifier", "Q"];
   if (won) return kind === "school-first" ? ["Through", "In"] : ["Won", "Won"];
+  if (round === "") return ["Played", "In"];
   if (kind === "pub") return ["Lost", "Lost"];
   if (round === "Semi-finals") return ["Semis", "SF"];
   if (round === "Quarter-finals") return ["Quarters", "QF"];
@@ -95,10 +136,11 @@ function inFew(
 
 function titleOf(source: CareerSource, at: EventPlan, way: Way): string {
   const won = lastWon(source, at, way);
+  if (way.round === "")
+    return at.kind === "qualifier" ? "You were in the qualifier" : "You were in it";
   if (at.kind === "qualifier") {
-    return won === null
-      ? `Out in the qualifier, ${way.round.toLowerCase()}`
-      : "Through the qualifier";
+    // Its rounds say that they are: "Qualifying round 3".
+    return won === null ? `Out in ${way.round.toLowerCase()}` : "Through the qualifier";
   }
   if (won !== null) return won.title;
   if (at.kind === "pub") return "Your match is lost";
@@ -143,15 +185,21 @@ function winnerText(source: CareerSource, plan: EventPlan): string {
 export function pastOf(source: CareerSource, plan: EventPlan): PastView {
   const winner = winnerText(source, plan);
   const found = wayTo(source, plan);
-  if (found === null) return { title: null, winner, matches: [], figures: [], notes: [] };
+  if (found === null) {
+    const isOpen = isIncomplete(source, plan.season);
+    const notes = isOpen ? ["Whether you were in it wasn't written down."] : [];
+    return { title: null, winner, matches: [], figures: [], notes };
+  }
   const { way, at } = found;
   const sums = moneyIn(source, at, way);
   const notes = [
-    way.matches.length > 0
-      ? ""
-      : "The matches of earlier seasons aren't kept, only how far you got.",
-    sums.prize === null || sums.went === null || way.place === undefined
-      ? "It was played before all of this was written down."
+    way.round === ""
+      ? "How far you got wasn't written down."
+      : way.matches.length === 0
+        ? "The matches of earlier seasons aren't kept, only how far you got."
+        : "",
+    sums.prize === null || sums.went === null || (at.ranking && way.place === undefined)
+      ? "Not all of this was written down."
       : "",
   ].filter((words) => words !== "");
   return {
@@ -214,18 +262,12 @@ function placeFigure(at: EventPlan, { place }: Way): Figure {
   return { label: "World Ranking", value: value() };
 }
 
-/** Whether there is still a draw to look at, of the event or of the qualifier the player went out in. */
-export function drawAt(source: CareerSource, plan: EventPlan): EventId | null {
-  const own = wayTo(source, plan)?.at.id ?? plan.id;
-  return [own, plan.id].find((id) => drawIn(source, id) !== null) ?? null;
-}
-
-/** The seasons there is something to look back at, the oldest first, with this one. */
-export function seasonsIn(source: CareerSource): readonly number[] {
-  const { past, world } = source.career;
-  const first = past.reduce(
-    (n, { event }) => Math.min(n, planIn(source, event)?.season ?? n),
-    world.season,
-  );
-  return Array.from({ length: world.season - first + 1 }, (_, i) => first + i);
+/**
+ * The seasons to look back at, the oldest first, with this one: as far as the career goes back, and to the one
+ * on `shown` where a letter leads further.
+ */
+export function seasonsIn({ career }: CareerSource, shown: number): readonly number[] {
+  const { season } = career.world;
+  const first = Math.min(shown, Math.max(1, season - KEPT_SEASONS));
+  return Array.from({ length: Math.max(shown, season) - first + 1 }, (_, i) => first + i);
 }

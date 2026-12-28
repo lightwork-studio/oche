@@ -24,14 +24,7 @@ import {
   plural,
   weekDates,
 } from "./format";
-import {
-  drawAt,
-  type PastView,
-  pastOf,
-  type ShortResult,
-  shortResultOf,
-  tookPart,
-} from "./past-event";
+import { type PastView, pastOf, type ShortResult, shortResultOf, tookPart } from "./past-event";
 import {
   type CareerSource,
   calendarIn,
@@ -592,8 +585,8 @@ export interface EventView {
   readonly can: boolean;
   /** What going there takes, or null when it is over. */
   readonly cost: string | null;
-  /** The draw there is to look at, or null. */
-  readonly draw: EventId | null;
+  /** Whether there is a draw to look at. */
+  readonly hasDraw: boolean;
   /** How it went, once it is over. */
   readonly past: PastView | null;
 }
@@ -617,7 +610,7 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
       pays: round.loser === 0 ? "–" : money(round.loser),
     })),
     winner: plan.winner === 0 ? "–" : money(plan.winner),
-    draw: drawAt(source, plan),
+    hasDraw: drawIn(source, event) !== null,
   };
   if (isOver(source, plan)) {
     const past = pastOf(source, plan);

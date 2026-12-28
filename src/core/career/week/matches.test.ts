@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAREER, TOUR } from "../game";
 import { newPlayer } from "../testing/careers";
-import type { Career, MatchLine, PastEvent } from "../types";
+import type { Career, EventReport, MatchLine, PastEvent } from "../types";
 import { closed, KEPT_EVENTS, KEPT_SEASONS, reported, rewarded } from "./matches";
 import { endWeek } from "./week";
 
@@ -78,6 +78,53 @@ describe("an event that others have taken the place of", () => {
     const now = closed({ events: [], past: [old] }, new Set([old.event]), 40);
     expect(now.past).toEqual([{ ...old, over: true }]);
   });
+});
+
+it("doesn't bring back an event of too long ago when others push it out of the last few", () => {
+  const season = KEPT_SEASONS + 3;
+  const report = (event: string): EventReport => ({
+    event,
+    matches: [line(event)],
+    place: [60, 60],
+    over: true,
+  });
+  const events = ["1:open-05", "3:open-05", "4:open-05", "5:open-05", "6:open-05"].map(report);
+  const next = (kept: Kept, event: string): Kept =>
+    played(kept, { ...line(event), season }, 60, 10);
+  const first = next({ ...NOTHING, events }, `${season}:open-05`);
+  expect(first.past).toEqual([]);
+  expect(next(first, `${season}:open-06`).past.map((e) => e.event)).toEqual(["3:open-05"]);
+});
+
+it("keeps an event in short whose opponent the world forgets as a season ends", () => {
+  const start = CAREER.create(newPlayer("forgotten"));
+  const { people } = start.world;
+  const known = people.find((p) => p.id !== start.world.playerId)?.id ?? 0;
+  const gone = start.world.nextId + 5;
+  const report = (event: string, opponent: number): EventReport => ({
+    event,
+    matches: [{ ...line(event), opponent }],
+    place: [60, 55],
+    over: true,
+    money: { paid: 100, prize: 200, tax: 40 },
+  });
+  const career: Career = {
+    ...start,
+    events: [report("1:open-05", gone), report("1:open-06", known)],
+    world: { ...start.world, season: 2, week: 1 },
+  };
+  const turned = endWeek(TOUR, career, { season: 1, week: 52 });
+  expect(turned.events.map((e) => e.event)).toEqual(["1:open-06"]);
+  expect(turned.past).toEqual([
+    {
+      event: "1:open-05",
+      over: true,
+      round: "Last 64",
+      won: false,
+      place: [60, 55],
+      money: { paid: 100, prize: 200, tax: 40 },
+    },
+  ]);
 });
 
 it("lets go of the events of too long ago as a season ends, and only then", () => {

@@ -71,9 +71,8 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     draw();
   });
   only.setAttribute("role", "switch");
-  // Those to look back at, and the next one where a letter led to it.
   const now = hands.source().career.world.season;
-  const all = [...seasonsIn(hands.source()), ...(month.season > now ? [month.season] : [])];
+  const all = seasonsIn(hands.source(), month.season);
   const seasons = picker(
     "Season",
     "career-calendar-season",
@@ -182,11 +181,11 @@ function eventCard(hands: Hands, view: EventView): readonly HTMLElement[] {
     b.setAttribute("aria-label", view.label ?? view.button);
     actions.append(b);
   }
-  const { draw, past } = view;
-  if (draw !== null) {
+  const { past } = view;
+  if (view.hasDraw) {
     actions.append(
       button("hud-action hud-action-quiet", "career-event-draw", "The draw", () =>
-        hands.go({ kind: "draw", event: draw }),
+        hands.go({ kind: "draw", event: view.event }),
       ),
     );
   }
@@ -194,6 +193,7 @@ function eventCard(hands: Hands, view: EventView): readonly HTMLElement[] {
   return [
     text(el("h2", "career-heading", "career-event-title"), view.name),
     line(view.text, "career-note", "career-event-text"),
+    ...(past === null ? [] : unknownIn(past)),
     ...(view.cost === null ? [] : [line(view.cost, "career-quiet", "career-event-cost")]),
     actions,
     figures(view.facts, "career-event-facts"),
@@ -216,11 +216,15 @@ function pastCard(view: EventView, past: PastView, actions: HTMLElement): readon
     text(el("h2", "career-heading", "career-event-title"), view.name),
     line(view.text, "career-note", "career-event-text"),
     line(past.winner, "career-quiet", "career-event-winner"),
-    ...past.notes.map((words) => line(words, "career-quiet", "career-event-unknown")),
+    ...unknownIn(past),
     ...(actions.childElementCount === 0 ? [] : [actions]),
     figures([...(when === undefined ? [] : [when]), ...past.figures], "career-event-facts"),
     ...(past.matches.length === 0 ? [] : [matchTable(past)]),
   ];
+}
+
+function unknownIn({ notes }: PastView): readonly HTMLElement[] {
+  return notes.map((words) => line(words, "career-quiet", "career-event-unknown"));
 }
 
 function matchTable({ matches }: PastView): HTMLElement {
@@ -237,7 +241,7 @@ function matchTable({ matches }: PastView): HTMLElement {
     matches.map((m) => ({
       cells: [
         two(`${m.round}: ${m.score}`, m.name, m.won),
-        two(m.average, m.theirs),
+        two(`You ${m.average}`, `Them ${m.theirs}`),
         m.s180,
         m.finish,
       ],

@@ -29,15 +29,7 @@ import {
   wasLeft,
 } from "./entries";
 import { comingEvents, eventDays, INVITED, playedWith, schoolCost, TOUR_KINDS } from "./events";
-import {
-  averageOf,
-  closed,
-  finishingOf,
-  inShort,
-  KEPT_SEASONS,
-  NO_STATS,
-  rewarded,
-} from "./matches";
+import { averageOf, closed, finishingOf, inShort, NO_STATS, recent, rewarded } from "./matches";
 import { askForJob, tell } from "./messages";
 import { canPay, charge, DAY_WAGE, earn, LIVING, receive } from "./money";
 import { formOf, idOf, known, learnerOf, placeOf, playerOf, rankOf } from "./self";
@@ -357,8 +349,9 @@ function withoutForgotten(career: Career): Career {
     },
     events: career.events.filter(isKnown),
     // In short, an event names nobody.
-    past: [...career.past, ...career.events.filter((e) => !isKnown(e)).map(inShort)].filter(
-      ({ event }) => planOf(event).season >= season - KEPT_SEASONS,
+    past: recent(
+      [...career.past, ...career.events.filter((e) => !isKnown(e)).map(inShort)],
+      season,
     ),
     messages: career.messages.filter(
       ({ cause }) => cause.type !== "draw" || known.has(cause.opponent),

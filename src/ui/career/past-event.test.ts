@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import v1Groups from "../../core/career/save/fixtures/career-v1-groups.save?raw";
+import v1Tour from "../../core/career/save/fixtures/career-v1-tour.save?raw";
+import { decodeCareer } from "../../core/career/save/save";
 import type { Career, PastEvent } from "../../core/career/types";
 import { sampleSource } from "../../scenarios/career/sample";
 import { eventOf, eventsOf, sheetOf } from "./calendar-model";
 import { wordsOn } from "./month-sheet";
-import { drawAt, pastOf, seasonsIn, shortResultOf } from "./past-event";
-import { type CareerSource, calendarIn, drawIn, planIn, qualifierIn } from "./source";
+import { pastOf, seasonsIn, shortResultOf } from "./past-event";
+import { type CareerSource, calendarIn, planIn, qualifierIn } from "./source";
 
 const after = sampleSource("after");
 const { career } = after;
@@ -80,7 +83,7 @@ describe("an event the player was in", () => {
     });
     const { figures, notes } = pastOf(source, plan(old.event));
     expect(figures.map((f) => f.value)).toEqual(Array(5).fill("Not known"));
-    expect(notes.join(" ")).toContain("before all of this was written down");
+    expect(notes.join(" ")).toContain("Not all of this was written down");
     expect(eventOf(source, old.event)?.text).toBe("Out in the last 32.");
   });
 
@@ -96,9 +99,10 @@ describe("an event the player was in", () => {
     const main = calendarIn(after).find((p) => qualifierIn(after, p) !== null && !played.has(p.id));
     const qualifier = main === undefined ? null : qualifierIn(after, main);
     if (main === undefined || qualifier === null) throw new Error("there is no qualifier");
-    const round = qualifier.rounds[0]?.name ?? "";
+    const round = "Qualifying round 1";
+    expect(qualifier.rounds[0]?.name).toBe(round);
     const source = withPast({ ...SHORT, event: qualifier.id, round });
-    expect(pastOf(source, main).title).toBe(`Out in the qualifier, ${round.toLowerCase()}`);
+    expect(pastOf(source, main).title).toBe(`Out in ${round.toLowerCase()}`);
     expect(shortResultOf(source, main)).toMatchObject({ yours: true, text: "Qualifier" });
   });
 
@@ -158,8 +162,8 @@ describe("an event without the player", () => {
 
 describe("the calendar of an earlier season", () => {
   it("goes back as far as there is something, and can show only what was the player's", () => {
-    expect(seasonsIn(after)).toEqual([1, 2, 3]);
-    expect(seasonsIn(sampleSource("pub"))).toEqual([1]);
+    expect(seasonsIn(after, 3)).toEqual([1, 2, 3]);
+    expect(seasonsIn(sampleSource("pub"), 1)).toEqual([1]);
     const months = Array.from({ length: 12 }, (_, month) =>
       sheetOf(after, { season: 2, month }, true).events.map(({ event }) => event),
     );
@@ -172,12 +176,64 @@ describe("the calendar of an earlier season", () => {
     expect(mine.size).toBeLessThan(calendarIn(after).length / 2);
   });
 
-  it("leads to the draw only where it is still there", () => {
-    const plans = [1, 2, 3].flatMap((season) => after.tour.calendar(season));
-    const draws = plans.map((p) => drawAt(after, p)).filter((id) => id !== null);
-    expect(draws.length).toBeGreaterThan(0);
-    for (const id of draws) expect(drawIn(after, id)).not.toBeNull();
-    expect(drawAt(after, plan("1:floor-03"))).toBeNull();
+  it("can be picked whatever is kept of it, and as far as a letter leads", () => {
+    const in15 = at({ past: [], world: { ...career.world, season: 15 } });
+    expect(seasonsIn(in15, 15)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(seasonsIn(in15, 3)[0]).toBe(3);
+    expect(seasonsIn(in15, 16).at(-1)).toBe(16);
+  });
+});
+
+describe("a career from before the calendar looked back", () => {
+  const old: CareerSource = { ...after, career: decodeCareer(v1Tour) };
+  const { world, history, past, events } = old.career;
+  const reported = new Set([...past, ...events].map((e) => e.event));
+  const you = world.playerId;
+
+  it("still has the events whose results say that the player was there", () => {
+    const paid = world.results.filter(
+      (r) => !reported.has(r.id) && r.payments.some(([who]) => who === you),
+    );
+    expect(paid.length).toBeGreaterThan(3);
+    for (const { id, kind } of paid) {
+      const { title, notes } = pastOf(old, plan(id));
+      expect(title, id).not.toBeNull();
+      expect(notes.length, id).toBeGreaterThan(0);
+      if (kind !== "qualifier") expect(shortResultOf(old, plan(id))?.yours, id).toBe(true);
+    }
+  });
+
+  it("still has the player's titles", () => {
+    const titles = world.titles.filter((t) => t.winner === you && !reported.has(t.id));
+    expect(titles.length).toBeGreaterThan(0);
+    for (const { id } of titles) {
+      expect(shortResultOf(old, plan(id)), id).toMatchObject({ yours: true, text: "Won" });
+      expect(pastOf(old, plan(id)).title, id).toBe("Champion");
+    }
+  });
+
+  it("says that it doesn't know of the others, and only where that is so", () => {
+    expect(history.length).toBe(2);
+    const unknown = (source: CareerSource, season: number) =>
+      after.tour
+        .calendar(season)
+        .filter((p) => p.kind !== "qualifier")
+        .map((p) => pastOf(source, p))
+        .filter((view) => view.title === null)
+        .map((view) => view.notes);
+    for (const season of [1, 2]) {
+      const notes = unknown(old, season);
+      expect(notes.length).toBeGreaterThan(0);
+      for (const n of notes) expect(n).toEqual([expect.stringContaining("Whether you were in it")]);
+      for (const n of unknown(after, season)) expect(n).toEqual([]);
+    }
+  });
+
+  it("misses nothing in an event that counts for no ranking and has all else", () => {
+    const groups: CareerSource = { ...after, career: decodeCareer(v1Groups) };
+    const view = pastOf(groups, plan("1:open-42"));
+    expect(view.figures.map((f) => f.value)).not.toContain("Not known");
+    expect(view.notes).toEqual([]);
   });
 });
 
@@ -194,6 +250,21 @@ describe("the words on a bar", () => {
     expect(words("Quarters", "QF", 1, series).long).toEqual({ name: "Ch. 24", result: "QF" });
     // Where there is hardly any, how the player did counts more than the name.
     expect(words("Quarters", "QF", 1, series).less).toEqual({ name: "", result: "QF" });
+  });
+
+  it("keep the player's result on a bar of several days, before the name", () => {
+    const open = { ...event, name: "Foundry Open", short: "Foundry", tiny: "Open" };
+    expect(words("Last 32", "L32", 2, open)).toEqual({
+      long: { name: "Foundry Open", result: "Last 32" },
+      less: { name: "Foundry", result: "L32" },
+    });
+    const long = {
+      ...event,
+      name: "Winter Masters",
+      short: "Winter Masters",
+      tiny: "Winter Masters",
+    };
+    expect(words("Last 32", "L32", 2, long).less).toEqual({ name: "", result: "L32" });
   });
 
   it("leave out a winner whose name is too long, and not the event's", () => {

@@ -1499,6 +1499,9 @@ test("the names on the calendar's bars are never cut off", async ({ page }) => {
           if (bars.length === 0) found.push(`nothing in ${tab.textContent}`);
           for (const bar of bars) {
             if (bar.scrollWidth > bar.clientWidth) found.push(bar.title);
+            const results = [...bar.querySelectorAll<HTMLElement>(".career-event-bar-result")];
+            const isTold = results.some((result) => result.offsetWidth > 0);
+            if (bar.dataset.yours === "true" && !isTold) found.push(`no result: ${bar.title}`);
           }
         }
         return found;

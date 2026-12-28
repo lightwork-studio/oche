@@ -3,6 +3,7 @@ import type { Stage } from "../match/pressure";
 import { isDecidingLeg, OPPONENT, PLAYER, type Side } from "../match/score";
 import type { MatchSetup } from "../match/setup";
 import { type LegTally, statsOf } from "../match/tally";
+import { planOf } from "../tour/calendar";
 import type { EventId, EventKind, EventPlan } from "../tour/types";
 import {
   type Bests,
@@ -148,6 +149,11 @@ export function inShort({ matches, ...report }: EventReport): PastEvent {
   return { ...report, round, won };
 }
 
+/** Without the events that are too long ago in `season`. */
+export function recent(past: readonly PastEvent[], season: number): readonly PastEvent[] {
+  return past.filter(({ event }) => planOf(event).season >= season - KEPT_SEASONS);
+}
+
 /** The reports with one more match. `place` is where the player stands before it, and `paid` what they paid. */
 export function reported(
   { events, past, matches }: Reports & Pick<Career, "matches">,
@@ -171,9 +177,11 @@ export function reported(
     ...events.filter((e) => e.event !== event),
     { ...report, matches: [...report.matches, line], money },
   ];
+  const pushedOut = all.slice(0, -KEPT_EVENTS).map(inShort);
   return {
     events: all.slice(-KEPT_EVENTS),
-    past: [...past.filter((e) => e !== before), ...all.slice(0, -KEPT_EVENTS).map(inShort)],
+    // Whoever plays little may have had an event of many seasons ago among the last few.
+    past: recent([...past.filter((e) => e !== before), ...pushedOut], line.season),
   };
 }
 

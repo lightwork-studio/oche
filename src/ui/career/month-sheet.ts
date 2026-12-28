@@ -260,6 +260,8 @@ const ROOMS = [8, 10, 11, 13, 14, 16, 18, 22, 28, 36, 46] as const;
 const TICK = 3;
 /** The letters a single day has room for in the usual window. */
 const ONE_DAY = 14;
+/** And every day of a longer bar in the narrowest one. */
+const LEAST = 6;
 
 /** What a bar of so many days says where it has room, and where it hasn't. */
 export function wordsOn(
@@ -272,7 +274,17 @@ export function wordsOn(
     const long = plain(days > 1 ? name : short);
     return { long: long.name === bare.name ? bare : long, less: bare };
   }
-  const less = result.brief === null || days > 1 ? bare : { name: "", result: result.brief };
+  const { brief } = result;
+  // How the player did counts more than the name. How somebody else did doesn't.
+  const less =
+    brief === null
+      ? bare
+      : ([name, short, tiny]
+          .map((words): Words => ({ name: words, result: brief }))
+          .find((words) => days > 1 && lettersOf(words) <= days * LEAST) ?? {
+          name: "",
+          result: brief,
+        });
   if (days > 1) return { long: { name, result: result.text }, less };
   const long = [result.text, ...(result.brief === null ? [] : [result.brief])]
     .flatMap((how) => [short, tiny].map((words): Words => ({ name: words, result: how })))
