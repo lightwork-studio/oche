@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeCareer, encodeCareer } from "../../core/career/save/save";
 import type { EventKind } from "../../core/career/tour/types";
 import type { Career, EventMoney, MatchLine, MoneyLine } from "../../core/career/types";
+import { inShort } from "../../core/career/week/matches";
 import { playOn } from "../../scenarios/career/play-on";
 import { sampleSource } from "../../scenarios/career/sample";
 import { money } from "./format";
@@ -266,13 +267,17 @@ describe("the events that have ended", () => {
   const { career } = after;
   const events = lastEvents(after);
 
-  it("are all of them, also those the career has no report on any more", () => {
+  it("are all of them, also those the career only keeps in short", () => {
     expect(events.length).toBeGreaterThan(1);
     const [first = ""] = events;
-    const forgot = at({ ...career, events: career.events.filter((e) => e.event !== first) });
-    expect(lastEvents(forgot)).toEqual(events);
-    const [whole, rest] = [eventResultOf(after, first), eventResultOf(forgot, first)];
-    expect(rest).toMatchObject({ title: whole?.title, money: whole?.money, path: whole?.path });
+    const short = at({
+      ...career,
+      events: career.events.filter((e) => e.event !== first),
+      past: [...career.past, ...career.events.filter((e) => e.event === first).map(inShort)],
+    });
+    expect(lastEvents(short)).toEqual(events);
+    expect(eventResultOf(after, first)?.path.length).toBeGreaterThan(0);
+    expect(eventResultOf(short, first)).toEqual(eventResultOf(after, first));
   });
 
   it("are found over several weeks, each once", { timeout: 30_000 }, () => {

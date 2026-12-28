@@ -13,7 +13,8 @@ import {
 } from "./calendar-model";
 import { createMonthSheet } from "./month-sheet";
 import type { Hands, PageMaker } from "./page";
-import { box, createTabs, figures, fillCard, line, table } from "./parts";
+import { box, createTabs, figures, fillCard, line, picker, table } from "./parts";
+import { type PastView, seasonsIn } from "./past-event";
 import { planIn } from "./source";
 
 const LEGEND: readonly { readonly look: EventLook; readonly name: string }[] = [
@@ -35,8 +36,8 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
   /** The month on show, so that one that is only drawn anew stays where it is scrolled to. */
   let shown = "";
   const turnTo = (to: number): void => {
-    // The tabs are this season's. Only a letter about the next one leads to a sheet of that.
-    month = { season: hands.source().career.world.season, month: to };
+    // The tabs are this season's, or an earlier one's. Only a letter leads to a sheet of the next.
+    month = { season: Math.min(month.season, hands.source().career.world.season), month: to };
     draw();
   };
   const months = monthsOf(hands.source());
@@ -70,6 +71,31 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     draw();
   });
   only.setAttribute("role", "switch");
+  const seasonsStand = el("div", "career-seasons-stand");
+  /** The seasons to look back at. There is nothing to pick in the first one. */
+  const drawSeasons = (): void => {
+    const { season } = hands.source().career.world;
+    const all = seasonsIn(hands.source());
+    seasonsStand.hidden = all.length < 2;
+    const now = Math.min(month.season, season);
+    const stands = `${all.join(" ")}`;
+    if (seasonsStand.dataset.seasons !== stands) {
+      seasonsStand.dataset.seasons = stands;
+      seasons = picker(
+        "Season",
+        "career-calendar-season",
+        all.map((n) => ({ id: String(n), name: n === season ? `${n}, now` : String(n) })),
+        String(now),
+        (id) => {
+          month = { season: Number(id), month: month.month };
+          draw();
+        },
+      );
+      seasonsStand.replaceChildren(seasons.row);
+    }
+    seasons?.pick(String(now));
+  };
+  let seasons: ReturnType<typeof picker<string>> | null = null;
   const automatic = button(
     "career-link career-automatic",
     "career-automatic",
@@ -80,6 +106,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     const view = sheetOf(hands.source(), month, onlyYours);
     const now = `${month.season} ${month.month}`;
     tabs.show(String(month.month));
+    drawSeasons();
     only.setAttribute("aria-checked", String(onlyYours));
     const at = view.events.findIndex(({ event }) => event === picked);
     sheet.show(view, at >= 0 ? at : view.now, now === shown);
@@ -92,7 +119,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     box(
       "career-main career-plain",
       box("career-month-sheet-stand", tabs.element, sheet.element),
-      box("career-month-sheet-foot", legend(), only, automatic),
+      box("career-month-sheet-foot", legend(), seasonsStand, only, automatic),
     ),
     side,
   );
@@ -162,13 +189,15 @@ function eventCard(hands: Hands, view: EventView): readonly HTMLElement[] {
     b.setAttribute("aria-label", view.label ?? view.button);
     actions.append(b);
   }
-  if (view.hasDraw) {
+  const { draw, past } = view;
+  if (draw !== null) {
     actions.append(
       button("hud-action hud-action-quiet", "career-event-draw", "The draw", () =>
-        hands.go({ kind: "draw", event: view.event }),
+        hands.go({ kind: "draw", event: draw }),
       ),
     );
   }
+  if (past !== null && past.title !== null) return [...pastCard(view, past, actions)];
   return [
     text(el("h2", "career-heading", "career-event-title"), view.name),
     line(view.text, "career-note", "career-event-text"),
@@ -185,4 +214,42 @@ function eventCard(hands: Hands, view: EventView): readonly HTMLElement[] {
       "career-event-rounds",
     ),
   ];
+}
+
+/** An event the player was in, once it is over: how far they got, what it brought, and every match. */
+function pastCard(view: EventView, past: PastView, actions: HTMLElement): readonly HTMLElement[] {
+  const [when] = view.facts;
+  return [
+    text(el("h2", "career-heading", "career-event-title"), view.name),
+    line(view.text, "career-note", "career-event-text"),
+    line(past.winner, "career-quiet", "career-event-winner"),
+    ...past.notes.map((words) => line(words, "career-quiet", "career-event-unknown")),
+    ...(actions.childElementCount === 0 ? [] : [actions]),
+    figures([...(when === undefined ? [] : [when]), ...past.figures], "career-event-facts"),
+    ...(past.matches.length === 0 ? [] : [matchTable(past)]),
+  ];
+}
+
+function matchTable({ matches }: PastView): HTMLElement {
+  const two = (first: string, second: string, won?: boolean): HTMLElement => {
+    const top = text(el("div"), first);
+    if (won !== undefined) {
+      top.className = "career-path-score";
+      top.dataset.won = String(won);
+    }
+    return box("career-past-pair", top, text(el("div", "career-past-under"), second));
+  };
+  return table(
+    ["Match", "Average", "180s", "Finish"],
+    matches.map((m) => ({
+      cells: [
+        two(`${m.round}: ${m.score}`, m.name, m.won),
+        two(m.average, m.theirs),
+        m.s180,
+        m.finish,
+      ],
+    })),
+    "career-event-matches",
+    "career-event-matches",
+  );
 }

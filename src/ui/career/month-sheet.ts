@@ -229,26 +229,70 @@ function weekRow(
       bar.setAttribute("aria-label", event.label);
       drawn.add(at);
     }
-    if (to - from > 1) bar.append(text(el("span"), event.name));
+    bar.dataset.yours = String(event.result?.yours === true);
+    const { long, less } = wordsOn(event, to - from + 1);
+    const marks = (event.look === "entered" ? TICK : 0) + (event.major ? TICK : 0);
+    if (long === less) bar.append(...wordsOf(long));
     else {
-      const [long, less] = from === to ? [event.short, event.tiny] : [event.name, event.short];
-      bar.dataset.room = String(roomFor(long, event.look === "entered"));
-      bar.append(
-        text(el("span", "career-event-bar-long"), long),
-        text(el("span", "career-event-bar-less"), less),
-      );
+      bar.dataset.room = String(roomFor(long, marks));
+      const [more, few] = [
+        el("span", "career-event-bar-long"),
+        el("span", "career-event-bar-less"),
+      ];
+      more.append(...wordsOf(long));
+      few.append(...wordsOf(less));
+      bar.append(more, few);
     }
     row.append(bar);
   }
   return row;
 }
 
-/** The letters a bar can have room for (`data-room`). The style knows how wide a bar has to be for them. */
-const ROOMS = [8, 10, 11, 13, 16, 18] as const;
-/** What a tick takes, in letters. */
-const TICK = 3;
+/** What is written on a bar: the event's name, how it went, or both. */
+interface Words {
+  readonly name: string;
+  readonly result: string;
+}
 
-function roomFor(words: string, ticked: boolean): number {
-  const letters = words.length + (ticked ? TICK : 0);
+/** The letters a bar can have room for (`data-room`). The style knows how wide a bar has to be for them. */
+const ROOMS = [8, 10, 11, 13, 14, 16, 18, 22, 28, 36, 46] as const;
+/** What a tick or a star takes, in letters. */
+const TICK = 3;
+/** The letters a single day has room for in the usual window. */
+const ONE_DAY = 14;
+
+/** What a bar of so many days says where it has room, and where it hasn't. */
+export function wordsOn(
+  { name, short, tiny, result }: CalendarEvent,
+  days: number,
+): { readonly long: Words; readonly less: Words } {
+  const plain = (words: string): Words => ({ name: words, result: "" });
+  const bare = plain(days > 2 ? name : days === 2 ? short : tiny);
+  if (result === null) {
+    const long = plain(days > 1 ? name : short);
+    return { long: long.name === bare.name ? bare : long, less: bare };
+  }
+  const less = result.brief === null || days > 1 ? bare : { name: "", result: result.brief };
+  if (days > 1) return { long: { name, result: result.text }, less };
+  const long = [result.text, ...(result.brief === null ? [] : [result.brief])]
+    .flatMap((how) => [short, tiny].map((words): Words => ({ name: words, result: how })))
+    .find((words) => lettersOf(words) <= ONE_DAY);
+  // Somebody's long name may leave no room for the event's.
+  return { long: long ?? plain(short), less };
+}
+
+function wordsOf({ name, result }: Words): readonly HTMLElement[] {
+  return [
+    ...(name === "" ? [] : [text(el("span", "career-event-bar-name"), name)]),
+    ...(result === "" ? [] : [text(el("span", "career-event-bar-result"), result)]),
+  ];
+}
+
+function lettersOf({ name, result }: Words): number {
+  return name.length + result.length + (name === "" || result === "" ? 0 : 1);
+}
+
+function roomFor(words: Words, marks: number): number {
+  const letters = lettersOf(words) + marks;
   return ROOMS.find((room) => letters <= room) ?? ROOMS[ROOMS.length - 1] ?? 0;
 }

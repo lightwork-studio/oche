@@ -1129,7 +1129,8 @@ button.career-slot:hover {
 /*
  * An event over its days. How it is filled says where the player stands with it, so nothing hangs on the colour:
  * full with a tick where they are in, an outline where they can be, a dashed one where they can't be right now,
- * flat where it isn't for them, and struck through once it is over. A major has a star.
+ * flat where it isn't for them, and its name struck through once it is over, with how it went after it. A major
+ * has a star.
  */
 .career-event-bar {
   --mark: "";
@@ -1183,7 +1184,26 @@ button.career-slot:hover {
 
 .career-event-bar[data-look="over"] {
   border-color: var(--kit-card-edge);
+}
+
+.career-event-bar[data-look="over"] .career-event-bar-name,
+.career-legend .career-event-bar[data-look="over"]::before {
   text-decoration: line-through;
+}
+
+/* The player's own result stands out from who won the others. */
+.career-event-bar[data-yours="true"] {
+  border-color: var(--kit-card-ink-soft);
+  background: var(--kit-card-light);
+}
+
+.career-event-bar[data-yours="true"] .career-event-bar-result {
+  color: var(--kit-navy);
+  font-weight: 800;
+}
+
+.career-event-bar-name + .career-event-bar-result {
+  margin-left: 0.4em;
 }
 
 .career-event-bar[data-look="entered"]::before,
@@ -1258,7 +1278,7 @@ button.career-slot:hover {
     0 0 0 calc(3.5 * var(--u)) var(--kit-brass-deep);
 }
 
-/* One or two days have room for a long name or a shorter one: how wide a bar has to be, by its letters. */
+/* A bar has room for a long name and how it went, or for less: how wide a bar has to be, by its letters. */
 .career-event-bar-less {
   display: none;
 }
@@ -1303,6 +1323,16 @@ button.career-slot:hover {
   }
 }
 
+@container (max-width: 7.4em) {
+  [data-room="14"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="14"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
 @container (max-width: 8.1em) {
   [data-room="16"] > .career-event-bar-long {
     display: none;
@@ -1319,6 +1349,46 @@ button.career-slot:hover {
   }
 
   [data-room="18"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
+@container (max-width: 11.3em) {
+  [data-room="22"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="22"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
+@container (max-width: 14.3em) {
+  [data-room="28"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="28"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
+@container (max-width: 18.3em) {
+  [data-room="36"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="36"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
+@container (max-width: 23.4em) {
+  [data-room="46"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="46"] > .career-event-bar-less {
     display: inline;
   }
 }
@@ -1349,6 +1419,17 @@ button.career-slot:hover {
   gap: var(--kit-space-2);
   color: var(--kit-ink-soft);
   font-size: var(--kit-text-xs);
+}
+
+.career-seasons-stand[hidden] {
+  display: none;
+}
+
+.career-seasons-stand .career-field {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-2);
+  margin: 0;
 }
 
 /* A box to tick, before its words. */
@@ -1898,6 +1979,22 @@ button.career-slot:hover {
 .career-compare :is(th, td):not(:first-child),
 .career-path :is(th, td):last-child {
   text-align: right;
+}
+
+/* Every match of an event that is over: the player's average over the other's. */
+.career-event-matches :is(th, td) {
+  padding-right: var(--kit-space-2);
+  vertical-align: top;
+}
+
+.career-event-matches :is(th, td):not(:first-child) {
+  text-align: right;
+}
+
+.career-past-under {
+  color: var(--kit-ink-soft);
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 /* A long name goes on in the next line before it pushes the last column out. */

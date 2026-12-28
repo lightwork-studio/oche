@@ -3,13 +3,14 @@ import type { EventId, EventPlan } from "../../core/career/tour/types";
 import type {
   Career,
   EventMoney,
-  EventReport,
   MatchLine,
   MatchNumbers,
   MoneyKind,
   MoneyLine,
+  PastEvent,
 } from "../../core/career/types";
 import { together } from "../../core/career/week/entries";
+import { inShort } from "../../core/career/week/matches";
 import type { PersonId } from "../../core/career/world/types";
 import {
   average,
@@ -85,10 +86,10 @@ export function matchResultOf(source: CareerSource): MatchResultView | null {
  * What it means to win the last match there is in an event. Only one with a single winner has a champion:
  * a league night, a qualifier or a day of the School ends for many in a last round.
  */
-function lastWon(
+export function lastWon(
   source: CareerSource,
   plan: EventPlan,
-  { won, round }: MatchLine,
+  { won, round }: Pick<MatchLine, "won" | "round">,
 ): { readonly title: string; readonly text: string } | null {
   if (!won || round !== plan.rounds.at(-1)?.name) return null;
   switch (plan.kind) {
@@ -114,10 +115,7 @@ function within(name: string): string {
   return name.replace(/^The /, "the ");
 }
 
-function pathOf(
-  source: CareerSource,
-  { matches }: Pick<EventReport, "matches">,
-): readonly PathRow[] {
+function pathOf(source: CareerSource, { matches }: Pick<Way, "matches">): readonly PathRow[] {
   return matches.map((m) => ({
     round: m.round,
     opponent: m.opponent,
@@ -245,42 +243,54 @@ export function endedSince(
     .map(({ id }) => id);
 }
 
-/** The report on an event. The career keeps the last few: an older one is put together from its matches. */
-function reportOf({ career }: CareerSource, event: EventId): EventReport | null {
-  const kept = career.events.find((e) => e.event === event);
-  if (kept !== undefined) return kept;
-  const matches = matchesIn(career).filter((m) => m.event === event);
-  if (matches.length === 0) return null;
-  const { lastWeek } = career;
-  const known = lastWeek?.matches.some((m) => m.event === event) === true;
-  return { event, matches, place: known ? lastWeek.place : [null, null], over: true };
+/** All that is known of an event the player was in. */
+export interface Way extends PastEvent {
+  /** Empty for an event of an earlier season, once others have taken its place among the last few. */
+  readonly matches: readonly MatchLine[];
+}
+
+export function wayOf({ career }: CareerSource, event: EventId): Way | null {
+  const report = career.events.find((e) => e.event === event);
+  if (report !== undefined) return { ...report, ...inShort(report) };
+  const past = career.past.find((e) => e.event === event);
+  if (past === undefined) return null;
+  return { ...past, matches: matchesIn(career).filter((m) => m.event === event) };
+}
+
+/** What an event paid and took, each null where nobody knows any more. */
+export function moneyIn(
+  { career }: CareerSource,
+  plan: EventPlan,
+  way: Way,
+): { readonly prize: number | null; readonly went: Went | null } {
+  return {
+    prize: way.money?.prize ?? prizeIn(career, plan.id),
+    went: way.money ?? wentIn(career, plan),
+  };
 }
 
 export function eventResultOf(source: CareerSource, event: EventId): EventResultView | null {
-  const { career } = source;
   const plan = planIn(source, event);
-  const report = reportOf(source, event);
-  const last = report?.matches.at(-1);
-  if (plan === null || report === null || last === undefined) return null;
+  const report = wayOf(source, event);
+  if (plan === null || report === null || report.matches.length === 0) return null;
   const { matches } = report;
-  const prize = report.money?.prize ?? prizeIn(career, event);
-  const went = report.money ?? wentIn(career, plan);
-  const [before, after] = report.place;
-  const end = lastWon(source, plan, last);
+  const { prize, went } = moneyIn(source, plan, report);
+  const [before, after] = report.place ?? [null, null];
+  const end = lastWon(source, plan, report);
   const finishes = matches.map((m) => m.highestFinish ?? 0);
   const mean = matches.reduce((all, m) => all + m.average, 0) / matches.length;
   return {
     event,
     name: plan.name,
-    title: end?.title ?? last.round,
+    title: end?.title ?? report.round,
     won: end !== null,
-    money: money(prize),
+    money: money(prize ?? 0),
     kept:
       plan.kind === "qualifier" && end !== null
         ? `The way there is settled with ${within(planIn(source, plan.feeds ?? "")?.name ?? "the event")}.`
         : went !== null && went.paid > 0 && groupOf(plan) === "school"
           ? `${money(went.paid)} went on all its days.`
-          : keptText(prize, went),
+          : keptText(prize ?? 0, went),
     path: pathOf(source, report),
     figures: [
       { label: "Average", value: average(mean) },
@@ -304,10 +314,11 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
 /** What going to an event cost, and what the tax took of its prize. */
 type Went = Pick<EventMoney, "paid" | "tax">;
 
-/** What an event paid the player, as it was given out. */
-function prizeIn({ world }: Career, event: EventId): number {
-  const { payments = [] } = world.results.find(({ id }) => id === event) ?? {};
-  return payments.reduce((sum, [who, n]) => (who === world.playerId ? sum + n : sum), 0);
+/** What an event paid the player, as it was given out, or null once the world has forgotten it. */
+function prizeIn({ world }: Career, event: EventId): number | null {
+  const result = world.results.find(({ id }) => id === event);
+  if (result === undefined) return null;
+  return result.payments.reduce((sum, [who, n]) => (who === world.playerId ? sum + n : sum), 0);
 }
 
 /**

@@ -625,8 +625,9 @@ describe("how an event looks on the sheet", () => {
           world.results.some(({ id }) => id === p.id),
       );
       for (const event of eventsOf(source, done)) {
-        expect(event, event.name).toMatchObject({ state: "over", look: "over", says: "Played" });
-        expect(eventOf(source, event.event)?.text).toBe("Over and done with.");
+        expect(event, event.name).toMatchObject({ state: "over", look: "over" });
+        expect(event.says, event.name).toMatch(/^Over/);
+        expect(eventOf(source, event.event)?.past, event.name).not.toBeNull();
         seen++;
       }
     }

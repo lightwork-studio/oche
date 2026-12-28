@@ -142,6 +142,23 @@ const DEEPER: readonly {
     },
   },
   {
+    name: "an event that is over, with the player's matches",
+    scenario: "career-calendar",
+    async go(page) {
+      await pressOn(eventsOn(page, /^The Open Draw/));
+      await expect(page.getByTestId("career-event-matches")).toBeVisible();
+    },
+  },
+  {
+    name: "an event of an earlier season",
+    scenario: "career-calendar",
+    async go(page) {
+      await page.getByTestId("career-calendar-season").selectOption("2");
+      await pressOn(eventsOn(page, /Over, out in/).first());
+      await expect(page.getByTestId("career-event-unknown")).toBeVisible();
+    },
+  },
+  {
     name: "the calendar of January, with the School and a major",
     scenario: "career-calendar",
     async go(page) {
@@ -1394,6 +1411,41 @@ test("the arrows and the gamepad go through a month's events and over to the but
   await expect(title).toHaveText("The World Championship");
 });
 
+test("the calendar says how the events went that are over", async ({ page }) => {
+  await open(page, "career-calendar");
+  await pressOn(eventsOn(page, /^The Open Draw, .+, Over, out in the last 32$/));
+  await expect(page.getByTestId("career-event-text")).toHaveText("Out in the last 32.");
+  await expect(page.getByTestId("career-event-winner")).toHaveText(/^Won by .+ in the final\.$/);
+  await expect(page.getByTestId("career-event-facts")).toContainText("Entry and trip");
+  const matches = page.getByTestId("career-event-matches").locator("tbody tr");
+  expect(await matches.count()).toBeGreaterThan(0);
+  await expect(matches.last()).toContainText("Last 32: Lost");
+  await pressOn(page.getByTestId("career-event-draw"));
+  await expect(page.getByTestId("career-draw")).toBeVisible();
+
+  await open(page, "career-calendar");
+  const all = page.getByTestId("career-events").getByRole("option");
+  const now = await all.count();
+  const season = page.getByTestId("career-calendar-season");
+  await season.selectOption("2");
+  await expect(page.getByTestId("career-events-title")).toHaveText("Season 2, March");
+  // The months stay in that season.
+  await pressOn(page.getByTestId("career-month-9"));
+  await expect(page.getByTestId("career-events-title")).toHaveText("Season 2, October");
+  await pressOn(eventsOn(page, /Over, out in/).first());
+  await expect(page.getByTestId("career-event-unknown")).toContainText("only how far you got");
+  await expect(page.getByTestId("career-event-matches")).toHaveCount(0);
+  await season.selectOption("3");
+  await pressOn(page.getByTestId("career-month-2"));
+  await expect(page.getByTestId("career-events-title")).toBeHidden();
+  await expect(all).toHaveCount(now);
+
+  await open(page, "career-pub");
+  await pressOn(page.getByTestId("career-nav-calendar"));
+  await expect(page.getByTestId("career-events")).toBeVisible();
+  await expect(season).toBeHidden();
+});
+
 test("what isn't for the player can be left out of the calendar", async ({ page }) => {
   await open(page, "career-calendar");
   const only = page.getByTestId("career-only-yours");
@@ -1427,8 +1479,21 @@ test("the names on the calendar's bars are never cut off", async ({ page }) => {
       await write(page, size);
       const cut = await page.evaluate(() => {
         const found: string[] = [];
-        const tabs = document.querySelectorAll<HTMLElement>('[data-testid^="career-month-"]');
-        for (const tab of tabs) {
+        const season = document.querySelector<HTMLSelectElement>(
+          '[data-testid="career-calendar-season"]',
+        );
+        // The last season has a result on every bar, and this one has what is still to come.
+        const sheets = [1, 2].flatMap((at) =>
+          [...document.querySelectorAll<HTMLElement>('[data-testid^="career-month-"]')].map(
+            (tab) => ({ at, tab }),
+          ),
+        );
+        for (const { at, tab } of sheets) {
+          if (season === null) return ["there are no seasons to pick"];
+          if (season.selectedIndex !== at) {
+            season.selectedIndex = at;
+            season.dispatchEvent(new Event("change"));
+          }
           tab.click();
           const bars = document.querySelectorAll<HTMLElement>(".career-week > .career-event-bar");
           if (bars.length === 0) found.push(`nothing in ${tab.textContent}`);

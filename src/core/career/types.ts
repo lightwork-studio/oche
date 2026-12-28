@@ -13,7 +13,7 @@ import type { CountryCode, PersonId, World } from "./world/types";
  * that takes a career returns a new one (`api.ts`). Chance comes from the world's seed and the thing
  * decided, so a career that is loaded goes on exactly as it would have.
  */
-export const CAREER_VERSION = 1;
+export const CAREER_VERSION = 2;
 
 export interface Career {
   readonly version: typeof CAREER_VERSION;
@@ -55,6 +55,11 @@ export interface Career {
   readonly matches: readonly MatchLine[];
   /** The last events the player had a match in (`KEPT_EVENTS`), the one being played included, oldest first. */
   readonly events: readonly EventReport[];
+  /**
+   * The events before those, in short, back to `KEPT_SEASONS` seasons ago. This season's have their matches in
+   * `matches`. No event is in here and in `events`.
+   */
+  readonly past: readonly PastEvent[];
   /** Score against everybody the player has met. */
   readonly meetings: readonly Meeting[];
   readonly bests: Bests;
@@ -410,6 +415,15 @@ export interface EventReport {
   readonly over: boolean;
   /** Missing from an event that was played before reports had it. */
   readonly money?: EventMoney;
+}
+
+/** What stays of an event once others have taken its place in `Career.events`. */
+export interface PastEvent extends Pick<EventReport, "event" | "over" | "money"> {
+  /** The round of the player's last match in it, and whether they won that. */
+  readonly round: string;
+  readonly won: boolean;
+  /** As in the report. Missing where nobody wrote it down: version 1 of the save had only the matches. */
+  readonly place?: EventReport["place"];
 }
 
 /** What an event did to the account. The account itself forgets its lines after a while. */

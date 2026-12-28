@@ -6,6 +6,7 @@ import {
   type Activity,
   type Career,
   type Contract,
+  type EventReport,
   type SeasonRecord,
   type SeasonSoFar,
   SLOTS,
@@ -28,7 +29,15 @@ import {
   wasLeft,
 } from "./entries";
 import { comingEvents, eventDays, INVITED, playedWith, schoolCost, TOUR_KINDS } from "./events";
-import { averageOf, closed, finishingOf, NO_STATS, rewarded } from "./matches";
+import {
+  averageOf,
+  closed,
+  finishingOf,
+  inShort,
+  KEPT_SEASONS,
+  NO_STATS,
+  rewarded,
+} from "./matches";
 import { askForJob, tell } from "./messages";
 import { canPay, charge, DAY_WAGE, earn, LIVING, receive } from "./money";
 import { formOf, idOf, known, learnerOf, placeOf, playerOf, rankOf } from "./self";
@@ -164,7 +173,7 @@ export function settled(tour: TourApi, career: Career, world: World): Career {
       next = {
         ...next,
         season: { ...next.season, prize: next.season.prize + prize },
-        events: rewarded(next.events, result.id, { prize, tax }),
+        ...rewarded(next, result.id, { prize, tax }),
       };
     }
     if (result.winner === id) {
@@ -174,7 +183,7 @@ export function settled(tour: TourApi, career: Career, world: World): Career {
     }
   }
   const ended = new Set(world.results.map((r) => r.id));
-  next = { ...next, events: closed(next.events, ended, placeOf(tour, world)) };
+  next = { ...next, ...closed(next, ended, placeOf(tour, world)) };
   const [had, has] = [personOf(career.world, id).card, personOf(world, id).card];
   const last = placeOf(tour, career.world) ?? career.lastWeek?.place[1] ?? null;
   next = { ...next, week: { ...next.week, booked: rebooked(career, world) } };
@@ -330,9 +339,15 @@ function endSeason(career: Career, season: number): Career {
   return money.account >= ENOUGH ? askForJob(next, "money") : next;
 }
 
-/** Without what names people the world has forgotten: it lets go of them some time after they stop. */
+/**
+ * Without what names people the world has forgotten, which lets go of them some time after they stop, and
+ * without the events that are too long ago.
+ */
 function withoutForgotten(career: Career): Career {
-  const known = new Set(career.world.people.map((p) => p.id));
+  const { people, season } = career.world;
+  const known = new Set(people.map((p) => p.id));
+  const isKnown = ({ matches }: EventReport): boolean =>
+    matches.every((m) => known.has(m.opponent));
   return {
     ...career,
     meetings: career.meetings.filter((m) => known.has(m.person)),
@@ -340,7 +355,11 @@ function withoutForgotten(career: Career): Career {
       ...career.lastWeek,
       matches: career.lastWeek.matches.filter((m) => known.has(m.opponent)),
     },
-    events: career.events.filter((e) => e.matches.every((m) => known.has(m.opponent))),
+    events: career.events.filter(isKnown),
+    // In short, an event names nobody.
+    past: [...career.past, ...career.events.filter((e) => !isKnown(e)).map(inShort)].filter(
+      ({ event }) => planOf(event).season >= season - KEPT_SEASONS,
+    ),
     messages: career.messages.filter(
       ({ cause }) => cause.type !== "draw" || known.has(cause.opponent),
     ),

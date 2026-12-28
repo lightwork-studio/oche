@@ -13,8 +13,8 @@ import { atHome, inWeek, newPlayer, practised } from "./testing/careers";
 import { careerManager, plainManager, quietly } from "./testing/manager";
 import { monkey } from "./testing/monkey";
 import { calendar, planOf } from "./tour/calendar";
-import type { Activity, Career, Message, WeekSlot } from "./types";
-import { KEPT_EVENTS } from "./week/matches";
+import type { Activity, Career, Message, PastEvent, WeekSlot } from "./types";
+import { inShort, KEPT_EVENTS } from "./week/matches";
 import { choicesOf } from "./week/messages";
 import { doSlot } from "./week/week";
 import { personOf } from "./world/find";
@@ -717,6 +717,7 @@ it("reports the event being played and the last few, with both players' numbers"
   let rounds = 0;
   let over = 0;
   let playedOn = false;
+  const last = new Map<string, PastEvent>();
   runUntil(
     begun,
     (c) => c.world.season === 3 && c.world.week > 10,
@@ -725,6 +726,13 @@ it("reports the event being played and the last few, with both players' numbers"
       const report = now.events.at(-1);
       const line = now.matches.at(-1);
       if (report === undefined) return;
+      // Whatever has left the last few is still there in short, as its report was.
+      for (const e of now.events) last.set(e.event, inShort(e));
+      expect(now.past.length + now.events.length).toBe(last.size);
+      if (now.past.length > before.past.length) {
+        const newest = now.past.at(-1);
+        expect(newest).toEqual(last.get(newest?.event ?? ""));
+      }
       if (now.matches.length > before.matches.length) {
         const [own, theirs] = report.matches.at(-1)?.numbers ?? [];
         expect(report.matches.map(({ numbers: _, ...m }) => m)).toEqual(
@@ -746,6 +754,7 @@ it("reports the event being played and the last few, with both players' numbers"
     true,
   );
   expect(rounds).toBeGreaterThan(3);
+  expect(last.size).toBeGreaterThan(20);
   expect(over).toBeGreaterThan(10);
   expect(playedOn).toBe(true);
 }, 60_000);

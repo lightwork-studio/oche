@@ -11,6 +11,7 @@ import {
   type EventReport,
   type MatchLine,
   type MatchNumbers,
+  type PastEvent,
   type SeasonResult,
   type SeasonStats,
   SLOTS,
@@ -135,46 +136,69 @@ export function numbersOf(legs: readonly LegRecord[]): readonly [MatchNumbers, M
   return [of(PLAYER), of(OPPONENT)];
 }
 
+/** How many seasons before the one being played `Career.past` goes back. */
+export const KEPT_SEASONS = 10;
+
+/** What is kept of the player's events, the last few with their matches and the others in short. */
+type Reports = Pick<Career, "events" | "past">;
+
+/** What stays of a report. */
+export function inShort({ matches, ...report }: EventReport): PastEvent {
+  const { round = "", won = false } = matches.at(-1) ?? {};
+  return { ...report, round, won };
+}
+
 /** The reports with one more match. `place` is where the player stands before it, and `paid` what they paid. */
 export function reported(
-  { events, matches }: Pick<Career, "events" | "matches">,
+  { events, past, matches }: Reports & Pick<Career, "matches">,
   line: MatchLine,
   place: number | null,
   paid: number,
-): readonly EventReport[] {
+): Reports {
   const { event } = line;
-  const report = events.find((e) => e.event === event) ?? {
+  // One that goes over several weeks may have made room for others since its last round.
+  const before = past.find((e) => e.event === event);
+  const report: EventReport = events.find((e) => e.event === event) ?? {
     event,
     // Rounds from before so many other events have lost their numbers.
     matches: matches.filter((m) => m.event === event),
-    place: [place, null] as const,
+    place: before?.place ?? [place, null],
     over: false,
+    ...(before?.money === undefined ? {} : { money: before.money }),
   };
-  const others = events.filter((e) => e.event !== event);
   const money = { prize: 0, tax: 0, ...report.money, paid };
-  return [...others, { ...report, matches: [...report.matches, line], money }].slice(-KEPT_EVENTS);
+  const all = [
+    ...events.filter((e) => e.event !== event),
+    { ...report, matches: [...report.matches, line], money },
+  ];
+  return {
+    events: all.slice(-KEPT_EVENTS),
+    past: [...past.filter((e) => e !== before), ...all.slice(0, -KEPT_EVENTS).map(inShort)],
+  };
 }
 
 /** The reports with what an event paid the player. */
 export function rewarded(
-  events: readonly EventReport[],
+  { events, past }: Reports,
   event: EventId,
   won: Pick<EventMoney, "prize" | "tax">,
-): readonly EventReport[] {
-  return events.map((e) =>
-    e.event !== event || e.money === undefined ? e : { ...e, money: { ...e.money, ...won } },
-  );
+): Reports {
+  const paid = <T extends EventReport | PastEvent>(e: T): T =>
+    e.event !== event || e.money === undefined ? e : { ...e, money: { ...e.money, ...won } };
+  return { events: events.map(paid), past: past.map(paid) };
 }
 
 /** The reports once the events in `ended` are over, with the player's place after them. */
 export function closed(
-  events: readonly EventReport[],
+  { events, past }: Reports,
   ended: ReadonlySet<EventId>,
   place: number | null,
-): readonly EventReport[] {
-  return events.map((e) =>
-    e.over || !ended.has(e.event) ? e : { ...e, place: [e.place[0], place], over: true },
-  );
+): Reports {
+  const close = <T extends EventReport | PastEvent>(e: T): T => {
+    if (e.over || !ended.has(e.event)) return e;
+    return { ...e, over: true, ...(e.place && { place: [e.place[0], place] }) };
+  };
+  return { events: events.map(close), past: past.map(close) };
 }
 
 /** Events that say nothing about how a season went. */
