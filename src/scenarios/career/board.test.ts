@@ -15,7 +15,7 @@ test("the scenarios' career is a sound one, which a page finds again after a rel
   }
 });
 
-test("the seed the browser check joins with goes to a deciding leg", () => {
-  const { match } = CAREER.takeOn(atFloorEvent("join-1"), "join");
-  expect(match === null ? null : restoreMatch(match.snapshot).match.score.sets).toEqual([[2, 2]]);
+test("the seed the browser check joins with is at 2–1 when the player comes in", () => {
+  const { match } = CAREER.takeOn(atFloorEvent("join-3"), "join");
+  expect(match === null ? null : restoreMatch(match.snapshot).match.score.sets).toEqual([[2, 1]]);
 });

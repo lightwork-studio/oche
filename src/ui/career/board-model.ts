@@ -1,4 +1,4 @@
-import { type MatchView, viewOf } from "../../core/career/match/match";
+import { type LegRecord, type MatchView, viewOf } from "../../core/career/match/match";
 import { PLAYER, type Side } from "../../core/career/match/score";
 import type { MatchStats } from "../../core/career/match/tally";
 import type { BullNow, CareerNow } from "../../render/career-game";
@@ -120,13 +120,27 @@ function lineOf(now: CareerNow, view: MatchView): string | null {
   // Said for the first visit of a leg, and then not again: the bar has the marks.
   const visits = leg.legs.at(-1)?.visits.length ?? 0;
   if (visits > 0 || timeMs === 0) return null;
-  if (view.decidingLeg) return "This leg decides it";
-  if (view.matchLegFor.includes(PLAYER)) return "This leg wins you the match";
-  if (view.matchLegFor.length > 0) return `${them} plays for the match`;
+  const stakes = stakesOf(view, them);
+  if (stakes !== null) return simulatedText(match.legs) + stakes;
   if (match.legs.length === 0 && view.starter === PLAYER && turn === PLAYER) {
     return "You throw first";
   }
   return null;
+}
+
+/** What the leg about to begin can do to the match, or null. */
+function stakesOf(view: MatchView, them: string): string | null {
+  if (view.decidingLeg) return "This leg decides it";
+  if (view.matchLegFor.includes(PLAYER)) return "This leg wins you the match";
+  return view.matchLegFor.length > 0 ? `${them} plays for the match` : null;
+}
+
+/** Where the score comes from, for a player who has just joined the match, or "". */
+function simulatedText(legs: readonly LegRecord[]): string {
+  if (legs.length === 0 || legs.some((l) => l.played)) return "";
+  return legs.length === 1
+    ? "The first leg was simulated. "
+    : `The first ${legs.length} legs were simulated. `;
 }
 
 function cardOf(now: CareerNow, view: MatchView): BoardCard | null {

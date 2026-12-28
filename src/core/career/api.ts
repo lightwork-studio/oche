@@ -86,9 +86,10 @@ export interface CareerApi {
   /** Everything about the match that is due, or null. */
   due(career: Career): DueMatch | null;
   /**
-   * Takes on the match that is due. `play` and `join` put it at the board (`career.match`), unless a
-   * match that is joined is over before it gets to a deciding leg. Then, and with `simulate`, its
-   * result is in the career that comes back. `simulate` also ends a match that is at the board.
+   * Takes on the match that is due. `play` and `join` put it at the board (`career.match`): `play` from
+   * its first leg, `join` from the first one that can win the match for either player, with the legs
+   * before it simulated. With `simulate` its result is in the career that comes back. That also ends a
+   * match that is at the board.
    */
   takeOn(career: Career, mode: MatchMode, size?: LengthSize): Career;
   /**

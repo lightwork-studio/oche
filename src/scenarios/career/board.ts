@@ -8,8 +8,9 @@ import {
   stepCareerMatch,
 } from "../../core/career/match/match";
 import { snapshotMatch } from "../../core/career/match/save";
+import { isDecidingLeg } from "../../core/career/match/score";
 import type { MatchSetup } from "../../core/career/match/setup";
-import { fromTheDecider, simulateLegs } from "../../core/career/match/simulate";
+import { simulateLegs } from "../../core/career/match/simulate";
 import type { Career } from "../../core/career/types";
 import { createRngStream } from "../../core/rng";
 import { memorySaveStorage } from "../../platform/save-slot";
@@ -85,12 +86,11 @@ export function boardAt({
         const setup = { ...snapshot.setup, attributes, ...change, opponent };
         const rng = createRngStream(snapshot.rng.seed);
         if (opponent === null) throw new Error("the match has no opponent");
-        const until = fromTheDecider(setup);
         let legs: readonly LegRecord[];
         // Not every match gets as far as its deciding leg.
         do {
           legs = simulateLegs(setup, opponent.profile, rng, [], (score, all) =>
-            before === "decider" ? until(score) : all.length >= before,
+            before === "decider" ? isDecidingLeg(setup.length, score) : all.length >= before,
           );
         } while (scoreAfter(setup, legs).winner !== null);
         const match = goneOn(startCareerMatch(setup, rng, legs), on, rng);

@@ -173,15 +173,25 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   await expect(left(page)).toHaveText(later ?? "");
 });
 
-test("a match can be joined at its deciding leg, given up, and simulated", async ({ page }) => {
+test("a match can be joined at the first leg that can win it, given up, and simulated", async ({
+  page,
+}) => {
   test.setTimeout(180_000);
-  await openMatch(page, "join-1");
+  await openMatch(page, "join-3");
+  await expect(page.getByTestId("career-match")).toContainText(
+    "From the first leg that can win the match, for you or for them.",
+  );
   await pressOn(page.getByTestId("career-take-join"));
   await settle(page);
-  // Two legs each, and no throw at the bull any more.
+  // Two legs to one, and no throw at the bull any more.
   await expect(page.getByTestId("score-you-legs")).toHaveText("2");
-  await expect(page.getByTestId("score-them-legs")).toHaveText("2");
+  await expect(page.getByTestId("score-them-legs")).toHaveText("1");
   await expect(page.getByTestId("visit")).toBeVisible();
+  await advance(page, 50);
+  await drawFrame(page);
+  await expect(page.getByTestId("career-board-line")).toHaveText(
+    "The first 3 legs were simulated. This leg wins you the match",
+  );
 
   await page.keyboard.press("Escape");
   await settle(page);

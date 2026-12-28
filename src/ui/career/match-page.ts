@@ -23,7 +23,7 @@ const MODES: readonly {
   {
     mode: "join",
     name: "Join at the end",
-    text: "Only the leg that decides it, if it comes to one.",
+    text: "From the first leg that can win the match, for you or for them.",
     begun: "Too late for that. The match has begun.",
   },
   {
