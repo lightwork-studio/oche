@@ -286,9 +286,9 @@
     max-width: calc(100% - 40 * var(--u));
   }
 
-  /* The player's visit is beside it, over the scoreboard, and a long name must not reach that. */
+  /* The visit is beside it, over the scoreboard, and a long name must not reach that. The padding comes on top. */
   .career-board-line {
-    max-width: max(50%, 100% - 320 * var(--u));
+    max-width: calc(100% - 384 * var(--u));
   }
 
   .career-board[data-sets="true"] :is(.career-board-call, .career-board-line) {

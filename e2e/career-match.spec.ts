@@ -695,7 +695,7 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   expect(await faultsOfTitle()).toEqual([]);
 });
 
-/** Whether the line under the board leaves the scoreboard free, in every size and window. */
+/** Whether the line under the board leaves the scoreboard and the visit free, in every size and window. */
 async function lineIsClear(page: Page): Promise<void> {
   for (const size of ["normal", "large", "largest"]) {
     await page.evaluate((now) => {
@@ -708,8 +708,12 @@ async function lineIsClear(page: Page): Promise<void> {
       const line = await page.getByTestId("career-board-line").boundingBox();
       const score = await page.getByTestId("scoreboard").boundingBox();
       if (line === null || score === null) throw new Error("one of them isn't there");
-      const beside = line.x >= score.x + score.width;
-      expect(beside || line.y + line.height <= score.y, `${size}, ${width}x${height}`).toBe(true);
+      // There is no visit yet at the throw for the start.
+      const visit = await page.getByTestId("visit").boundingBox();
+      for (const box of visit === null ? [score] : [score, visit]) {
+        const beside = line.x >= box.x + box.width;
+        expect(beside || line.y + line.height <= box.y, `${size}, ${width}x${height}`).toBe(true);
+      }
     }
   }
 }
@@ -733,7 +737,11 @@ test("the line for a player who joins does too, and stays until they throw", asy
   await drawFrame(page);
   const line = page.getByTestId("career-board-line");
   await expect(line).toContainText("The first 2 legs were simulated.");
+  // As wide as the longest name could make it.
+  const widen = (width: string) => line.evaluate((e, w) => e.style.setProperty("width", w), width);
+  await widen("100%");
   await lineIsClear(page);
+  await widen("");
   await page.setViewportSize({ width: 1280, height: 720 });
   // The opponent throws first here. A click skips their visit, and another the look at their darts.
   for (let i = 0; (await readState(page)).game?.turn !== 0; i++) {
