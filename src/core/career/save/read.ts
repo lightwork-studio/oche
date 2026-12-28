@@ -47,6 +47,7 @@ import {
   type Money,
   type MoneyKind,
   type MoneyLine,
+  type PastEvent,
   type Plan,
   type PlayerLook,
   ROOMS,
@@ -62,7 +63,7 @@ import {
   type WeekInPlay,
   type WeekReport,
 } from "../types";
-import { KEPT_EVENTS } from "../week/matches";
+import { KEPT_EVENTS, KEPT_SEASONS } from "../week/matches";
 import { matchSeed } from "../week/oche";
 import { gearOf } from "../week/shop";
 import { readWorld } from "../world/save";
@@ -407,6 +408,18 @@ const eventReport: Read<EventReport> = (value, path) => {
   };
 };
 
+const pastEvent: Read<PastEvent> = (value, path) => {
+  const o = readObject(value, path, ["event", "over", "round", "won"], ["place", "money"]);
+  return {
+    event: event(o.event, `${path}.event`),
+    over: readBoolean(o.over, `${path}.over`),
+    round: text(60)(o.round, `${path}.round`),
+    won: readBoolean(o.won, `${path}.won`),
+    ...(o.place === undefined ? {} : { place: pair(place)(o.place, `${path}.place`) }),
+    ...(o.money === undefined ? {} : { money: eventMoney(o.money, `${path}.money`) }),
+  };
+};
+
 const weekReport = fields<WeekReport>({
   season,
   week,
@@ -557,6 +570,7 @@ const always = fields<Omit<Career, "noOpensUntil">>({
   nextMessage: whole(1),
   matches: list(matchLine, 2000),
   events: list(eventReport, KEPT_EVENTS),
+  past: list(pastEvent, (KEPT_SEASONS + 1) * EVENTS),
   meetings: list(fields<Meeting>({ person: count, won: count, lost: count }), 100_000),
   bests,
   season: seasonSoFar,
@@ -624,6 +638,15 @@ export function assertWhole(c: Career): void {
   must(
     c.events.every((e) => e.matches.length > 0 && e.matches.every((m) => m.event === e.event)),
     "a match is in another event's report",
+  );
+  const reported = [...c.events, ...c.past].map((e) => e.event);
+  must(new Set(reported).size === reported.length, "an event is reported twice");
+  must(
+    c.past.every(({ event: id }) => {
+      const ago = w.season - planOf(id).season;
+      return ago >= 0 && ago <= KEPT_SEASONS;
+    }),
+    "an event is from a season that isn't kept",
   );
   must(
     c.history.every((h, i) => h.season === i + 1) && c.history.length === w.season - 1,

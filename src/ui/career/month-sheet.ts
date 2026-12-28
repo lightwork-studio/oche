@@ -229,26 +229,101 @@ function weekRow(
       bar.setAttribute("aria-label", event.label);
       drawn.add(at);
     }
-    if (to - from > 1) bar.append(text(el("span"), event.name));
+    bar.dataset.yours = String(event.result?.yours === true);
+    const { long, less } = wordsOn(event, to - from + 1);
+    const marks = (event.look === "entered" ? TICK : 0) + (event.major ? TICK : 0);
+    if (long === less) bar.append(...wordsOf(long));
     else {
-      const [long, less] = from === to ? [event.short, event.tiny] : [event.name, event.short];
-      bar.dataset.room = String(roomFor(long, event.look === "entered"));
-      bar.append(
-        text(el("span", "career-event-bar-long"), long),
-        text(el("span", "career-event-bar-less"), less),
-      );
+      bar.dataset.room = String(roomFor(long, marks));
+      const [more, few] = [
+        el("span", "career-event-bar-long"),
+        el("span", "career-event-bar-less"),
+      ];
+      more.append(...wordsOf(long));
+      few.append(...wordsOf(less));
+      bar.append(more, few);
     }
     row.append(bar);
   }
   return row;
 }
 
-/** The letters a bar can have room for (`data-room`). The style knows how wide a bar has to be for them. */
-const ROOMS = [8, 10, 11, 13, 16, 18] as const;
-/** What a tick takes, in letters. */
-const TICK = 3;
+/** What is written on a bar: the event's name, how it went, or both. */
+interface Words {
+  readonly name: string;
+  readonly result: string;
+}
 
-function roomFor(words: string, ticked: boolean): number {
-  const letters = words.length + (ticked ? TICK : 0);
-  return ROOMS.find((room) => letters <= room) ?? ROOMS[ROOMS.length - 1] ?? 0;
+/** How wide a bar's writing can be (`data-room`), in em. The style shows the lesser words where a bar isn't wider. */
+const ROOMS = [4.5, 5.5, 6, 6.5, 7, 7.5, 8.5, 10, 12.5, 15, 24] as const;
+/** What a tick or a star takes with the gap after it, in em. */
+const TICK = 1.2;
+/** Between the name and the result. */
+const GAP = 0.4;
+/** What a single day has room for in the usual window. */
+const ONE_DAY = 7.5;
+/** And every day of a longer bar in the narrowest one. */
+const LEAST = 3.3;
+
+/** How wide letters are in the bars' type, at their boldest and rounded up. */
+const WIDTHS: readonly (readonly [letters: RegExp, em: number])[] = [
+  [/[ ']/, 0.26],
+  [/[ijlI.]/, 0.34],
+  [/[frt-]/, 0.42],
+  [/[csvxzJ]/, 0.51],
+  [/[FLSTY]/, 0.58],
+  [/[mw]/, 0.83],
+  [/[MW]/, 0.93],
+  [/\p{Lu}/u, 0.72],
+];
+const WIDTH = 0.58;
+
+/** What a bar of so many days says where it has room, and where it hasn't. */
+export function wordsOn(
+  { name, short, tiny, result }: CalendarEvent,
+  days: number,
+): { readonly long: Words; readonly less: Words } {
+  const plain = (words: string): Words => ({ name: words, result: "" });
+  const bare = plain(days > 2 ? name : days === 2 ? short : tiny);
+  if (result === null) {
+    const long = plain(days > 1 ? name : short);
+    return { long: long.name === bare.name ? bare : long, less: bare };
+  }
+  const { brief } = result;
+  // How the player did counts more than the name. How somebody else did doesn't.
+  const less =
+    brief === null
+      ? bare
+      : ([name, short, tiny]
+          .map((words): Words => ({ name: words, result: brief }))
+          .find((words) => days > 1 && widthOf(words) <= days * LEAST) ?? {
+          name: "",
+          result: brief,
+        });
+  if (days > 1) return { long: { name, result: result.text }, less };
+  const long = [result.text, ...(result.brief === null ? [] : [result.brief])]
+    .flatMap((how) => [short, tiny].map((words): Words => ({ name: words, result: how })))
+    .find((words) => widthOf(words) <= ONE_DAY);
+  // Somebody's long name may leave no room for the event's.
+  return { long: long ?? plain(short), less };
+}
+
+function wordsOf({ name, result }: Words): readonly HTMLElement[] {
+  return [
+    ...(name === "" ? [] : [text(el("span", "career-event-bar-name"), name)]),
+    ...(result === "" ? [] : [text(el("span", "career-event-bar-result"), result)]),
+  ];
+}
+
+function widthOf({ name, result }: Words): number {
+  const letters = [...name, ...result].reduce(
+    (sum, letter) => sum + (WIDTHS.find(([some]) => some.test(letter))?.[1] ?? WIDTH),
+    0,
+  );
+  return letters + (name === "" || result === "" ? 0 : GAP);
+}
+
+function roomFor(words: Words, marks: number): number {
+  const width = widthOf(words) + marks;
+  return ROOMS.find((room) => width <= room) ?? ROOMS[ROOMS.length - 1] ?? 0;
 }

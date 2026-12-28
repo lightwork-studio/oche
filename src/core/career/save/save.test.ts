@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { checkoutSolver } from "../../ai/checkout";
 import { createBoardGeometry } from "../../board/geometry";
 import { currentLeg, replay } from "../../match/match";
+import { encodeSaveFile, SaveError } from "../../save-file";
 import { CAREER, TOUR } from "../game";
 import { playOn } from "../match/fixtures";
 import { restoreMatch, snapshotMatch } from "../match/save";
@@ -304,7 +305,7 @@ describe("a career's save", () => {
       [
         "another version",
         (d) => {
-          d.version = 2;
+          d.version = 3;
         },
       ],
     ];
@@ -346,6 +347,7 @@ describe("a career's save", () => {
     const stopped = people.map((p) => (p.id === playerId ? { ...p, retired: 1 } : p));
     const booking = { event: "3:world", paid: 0, travel: 0, way: "cheap", shares: false };
     const [report] = dataOf(later).events;
+    const shortOf = (event: string) => ({ event, over: true, round: "Last 64", won: false });
     const messages = dataOf(later).messages;
     const wrong: readonly [string, () => unknown][] = [
       [
@@ -369,6 +371,12 @@ describe("a career's save", () => {
         "another event's report",
         () => ({ ...dataOf(later), events: [{ ...report, matches: [] }] }),
       ],
+      ["reported twice", () => ({ ...dataOf(later), past: [shortOf(report.event)] })],
+      [
+        "reported twice",
+        () => ({ ...dataOf(later), past: [shortOf("1:open-03"), shortOf("1:open-03")] }),
+      ],
+      ["isn't kept", () => ({ ...dataOf(later), past: [shortOf("3:open-03")] })],
       ["out of order", () => ({ ...dataOf(later), messages: [...messages].reverse() })],
       ["out of order", () => ({ ...dataOf(later), nextMessage: messages.at(-1).id })],
       [
@@ -453,7 +461,8 @@ describe("a career's save", () => {
 });
 
 /**
- * Careers as the first game people tried out wrote them, of version 1. They stay as they are.
+ * Careers as the first game people tried out wrote them, of version 1. They stay as they are, and are brought
+ * up to version 2 as they are read.
  *
  * - `career-v1-pub.save` and `career-v1-tour.save` are careers played by themselves: a few nights into the
  *   first pub league, and with a card in the third season.
@@ -468,6 +477,16 @@ const FIXTURES = import.meta.glob<string>("./fixtures/*.save", {
   eager: true,
 });
 
+/** Of the events in a saved career's data, what the matches of its season say, but for the last few. */
+function playedIn(data: Career): readonly object[] {
+  const kept = new Set(data.events.map((e) => e.event));
+  const events = [...new Set(data.matches.map((m) => m.event))].filter((id) => !kept.has(id));
+  return events.map((event) => {
+    const last = data.matches.filter((m) => m.event === event).at(-1);
+    return { event, round: last?.round, won: last?.won };
+  });
+}
+
 describe("a career of version 1", () => {
   const files = Object.entries(FIXTURES);
 
@@ -478,10 +497,41 @@ describe("a career of version 1", () => {
     for (const [name, text] of files) {
       expect(text.startsWith('{"format":"oche-career","version":1,'), name).toBe(true);
       const written = encodeCareer(decodeCareer(text));
-      expect(written.startsWith('{"format":"oche-career","version":1,'), name).toBe(true);
+      expect(written.startsWith('{"format":"oche-career","version":2,'), name).toBe(true);
       // The fields of an object may stand in another order, as the reader has its own. All else is the same.
-      expect(JSON.parse(written).data, name).toStrictEqual(JSON.parse(text).data);
+      const { past, ...data } = JSON.parse(written).data;
+      expect({ ...data, version: 1 }, name).toStrictEqual(JSON.parse(text).data);
+      expect(past, name).toMatchObject(playedIn(data));
       expect(encodeCareer(decodeCareer(written)) === written, name).toBe(true);
+    }
+  });
+
+  it("has this season's events in short, and leaves out what nobody wrote down", () => {
+    const { past, world } = decodeCareer(FIXTURES["./fixtures/career-v1-groups.save"] ?? "");
+    expect(past.length).toBeGreaterThan(10);
+    const ended = new Set(world.results.map(({ id }) => id));
+    for (const event of past) {
+      expect(event.over, event.event).toBe(ended.has(event.event));
+      expect(event).not.toHaveProperty("place");
+      expect(event).not.toHaveProperty("money");
+    }
+  });
+
+  it("is refused where it is damaged, and not brought up to date first", () => {
+    const { data } = JSON.parse(FIXTURES["./fixtures/career-v1-tour.save"] ?? "");
+    const reads = (damaged: object) =>
+      decodeCareer(encodeSaveFile({ format: "oche-career", version: 1 }, damaged));
+    expect(reads(data).past.length).toBeGreaterThan(0);
+    for (const damage of [
+      { matches: undefined },
+      { matches: [null] },
+      { matches: [{ ...data.matches[0], event: "3:nothing" }] },
+      { events: "none" },
+      { events: [null] },
+      { world: null },
+      { world: { ...data.world, results: 5 } },
+    ]) {
+      expect(() => reads({ ...data, ...damage }), JSON.stringify(damage)).toThrow(SaveError);
     }
   });
 });

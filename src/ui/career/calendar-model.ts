@@ -24,6 +24,7 @@ import {
   plural,
   weekDates,
 } from "./format";
+import { type PastView, pastOf, type ShortResult, shortResultOf, tookPart } from "./past-event";
 import {
   type CareerSource,
   calendarIn,
@@ -93,6 +94,8 @@ export interface CalendarEvent {
   readonly look: EventLook;
   /** The state in a word or two: "Entered", "Card only". */
   readonly says: string;
+  /** How it went, once it is over, or null where nobody won it alone. */
+  readonly result: ShortResult | null;
   /** All of it for whoever only hears it: "Foundry Open, 24–25 March, Open to you". */
   readonly label: string;
 }
@@ -306,24 +309,33 @@ export function eventsOf(
 ): readonly CalendarEvent[] {
   return plans.flatMap((plan): readonly CalendarEvent[] => {
     if (plan.kind === "qualifier") return [];
+    const major = MAJORS.has(plan.kind);
+    const event = (
+      state: EventState,
+      look: EventLook,
+      says: string,
+      result: ShortResult | null = null,
+    ): CalendarEvent => ({
+      event: plan.id,
+      name: plan.name,
+      ...shortNames(plan),
+      major,
+      state,
+      look,
+      says,
+      result,
+      label: [plan.name, datesOf(plan), ...(major ? ["a major"] : []), says].join(", "),
+    });
+    if (isOver(source, plan)) {
+      if (onlyYours && !isIn(source, plan.id) && !tookPart(source, plan)) return [];
+      const result = shortResultOf(source, plan);
+      return [event("over", "over", result === null ? "Over" : `Over, ${result.says}`, result)];
+    }
     const preview = previewOf(source, plan);
     const state = stateOf(source, preview);
-    const isYours = state === "entered" || isIn(source, plan.id) || hasPlayed(source, plan);
+    const isYours = state === "entered" || isIn(source, plan.id) || tookPart(source, plan);
     if (onlyYours && !isYours && !isForYou(state, preview.entry)) return [];
-    const major = MAJORS.has(plan.kind);
-    const says = saysOf(source, state, preview);
-    return [
-      {
-        event: plan.id,
-        name: plan.name,
-        ...shortNames(plan),
-        major,
-        state,
-        look: lookOf(source, state, preview, isYours),
-        says,
-        label: [plan.name, datesOf(plan), ...(major ? ["a major"] : []), says].join(", "),
-      },
-    ];
+    return [event(state, lookOf(source, state, preview, isYours), saysOf(source, state, preview))];
   });
 }
 
@@ -334,7 +346,6 @@ function lookOf(
   isYours: boolean,
 ): EventLook {
   const { plan, entry: check, ok } = preview;
-  if (state === "over") return "over";
   if (state === "open") return ok ? "open" : "blocked";
   if (isYours && !isOut(source, preview)) return "entered";
   if (!check.ok && check.why === "same-days") return "blocked";
@@ -344,10 +355,6 @@ function lookOf(
 /** What the player could play. An event that only clashes with one they are in still belongs to them. */
 function isForYou(state: EventState, check: EntryCheck): boolean {
   return state !== "over" && (check.ok || check.why === "same-days");
-}
-
-function hasPlayed({ career }: CareerSource, { id }: EventPlan): boolean {
-  return career.matches.some(({ event }) => event === id);
 }
 
 /** Those that take a single day, with their number where they have one. The others have room for all of it. */
@@ -432,10 +439,14 @@ function weeksTo({ career: { world } }: CareerSource, { season, week }: EventPla
   return weekIndex(season, week) - weekIndex(world.season, world.week);
 }
 
-function stateOf(source: CareerSource, { plan, entry: check, why }: EventPreview): EventState {
-  if (weeksTo(source, plan) + (plan.rounds.at(-1)?.week ?? 0) < 0) return "over";
+function isOver(source: CareerSource, plan: EventPlan): boolean {
+  if (weeksTo(source, plan) + (plan.rounds.at(-1)?.week ?? 0) < 0) return true;
   // Monday's event is over on Tuesday, though the week isn't.
-  if (source.career.world.results.some(({ id }) => id === plan.id)) return "over";
+  return source.career.world.results.some(({ id }) => id === plan.id);
+}
+
+function stateOf(source: CareerSource, { plan, entry: check, why }: EventPreview): EventState {
+  if (isOver(source, plan)) return "over";
   if (check.ok && check.entered) return "entered";
   if (check.ok && why !== "entry") return "open";
   // Entered, though the player may not play there any more.
@@ -446,7 +457,6 @@ function stateOf(source: CareerSource, { plan, entry: check, why }: EventPreview
 
 function saysOf(source: CareerSource, state: EventState, preview: EventPreview): string {
   const { plan, entry: check, why } = preview;
-  if (state === "over") return "Played";
   if (state === "now") return "Being played";
   if (state === "entered") {
     if (inQualifier(source, plan) === "playing") return "In the qualifier";
@@ -575,12 +585,39 @@ export interface EventView {
   readonly can: boolean;
   /** What going there takes, or null when it is over. */
   readonly cost: string | null;
+  /** Whether there is a draw to look at. */
   readonly hasDraw: boolean;
+  /** How it went, once it is over. */
+  readonly past: PastView | null;
 }
 
 export function eventOf(source: CareerSource, event: EventId): EventView | null {
   const plan = planIn(source, event);
   if (plan === null) return null;
+  const facts = [
+    { label: "When", value: datesOf(plan) },
+    { label: "Players", value: String(plan.size) },
+    { label: "Prize money", value: plan.total === 0 ? "None" : money(plan.total) },
+    { label: "World Ranking", value: plan.ranking ? "Counts" : "Doesn't count" },
+  ];
+  const about = {
+    event,
+    name: plan.name,
+    rounds: plan.rounds.map((round) => ({
+      name: round.name,
+      when: whenOf(plan, round),
+      length: lengthText(round.length),
+      pays: round.loser === 0 ? "–" : money(round.loser),
+    })),
+    winner: plan.winner === 0 ? "–" : money(plan.winner),
+    hasDraw: drawIn(source, event) !== null,
+  };
+  if (isOver(source, plan)) {
+    const past = pastOf(source, plan);
+    const text = past.title === null ? past.winner : `${past.title}.`;
+    const none = { action: null, button: null, label: null, can: false, cost: null } as const;
+    return { ...about, ...none, facts, state: "over", text, past };
+  }
   const preview = previewOf(source, plan);
   const check = preview.entry;
   const state = stateOf(source, preview);
@@ -595,22 +632,8 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
         : null;
   const button = buttonOf(action, check);
   return {
-    event,
-    name: plan.name,
-    facts: [
-      { label: "When", value: datesOf(plan) },
-      { label: "Players", value: String(plan.size) },
-      { label: "Prize money", value: plan.total === 0 ? "None" : money(plan.total) },
-      { label: "World Ranking", value: plan.ranking ? "Counts" : "Doesn't count" },
-      ...clashesOf(source, plan, state),
-    ],
-    rounds: plan.rounds.map((round) => ({
-      name: round.name,
-      when: whenOf(plan, round),
-      length: lengthText(round.length),
-      pays: round.loser === 0 ? "–" : money(round.loser),
-    })),
-    winner: plan.winner === 0 ? "–" : money(plan.winner),
+    ...about,
+    facts: [...facts, ...clashesOf(source, plan, state)],
     state,
     text: textOf(source, plan, state, preview, leave),
     action,
@@ -623,7 +646,7 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
         : state === "open"
           ? costOf(preview)
           : null,
-    hasDraw: drawIn(source, event) !== null,
+    past: null,
   };
 }
 
@@ -694,7 +717,6 @@ function textOf(
   { why: stays }: LeavePreview,
 ): string {
   const { entry: check, why, total, slots } = preview;
-  if (state === "over") return "Over and done with.";
   if (state === "now") {
     return isIn(source, plan.id)
       ? "It is being played right now, and you're in the draw."
