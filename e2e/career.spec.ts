@@ -33,6 +33,27 @@ const SCREENS = [
   "career-owing",
 ] as const;
 
+/** What the calendar says of an event the player can enter: they do it, or it happens when its time comes. */
+const CAN_ENTER = /Open to you|By itself/;
+
+/** The events of the month that is on show in the calendar, by what is said of them. */
+function eventsOn(page: Page, name: string | RegExp): Locator {
+  return page.getByTestId("career-events").getByRole("option", { name });
+}
+
+/** Turns the calendar on, month by month, to the first with such an event. */
+async function turnTo(page: Page, name: string | RegExp): Promise<Locator> {
+  const tabs = page.getByTestId("career-month").getByRole("tab");
+  const open = await tabs.evaluateAll((all) =>
+    all.findIndex((tab) => tab.getAttribute("aria-selected") === "true"),
+  );
+  for (let month = open; month < 12; month++) {
+    if (month !== open) await pressOn(tabs.nth(month));
+    if ((await eventsOn(page, name).count()) > 0) return eventsOn(page, name);
+  }
+  throw new Error(`no ${name} is left in the calendar`);
+}
+
 /** Sets the size of the writing as the setting does. */
 async function write(page: Page, size: (typeof TEXT_SIZES)[number]): Promise<void> {
   await page.locator("[data-text-size]").evaluate((root, size) => {
@@ -116,10 +137,16 @@ const DEEPER: readonly {
     name: "the World Championship in the calendar",
     scenario: "career-calendar",
     async go(page) {
-      await pressOn(page.getByTestId("career-filter-majors"));
-      const row = page.getByRole("option").filter({ hasText: "The World Championship" });
-      await pressOn(row);
+      await pressOn((await turnTo(page, /^The World Championship/)).first());
       await expect(page.getByTestId("career-event-title")).toHaveText("The World Championship");
+    },
+  },
+  {
+    name: "the calendar of January, with the School and a major",
+    scenario: "career-calendar",
+    async go(page) {
+      await pressOn(page.getByTestId("career-month-0"));
+      await expect(eventsOn(page, /^The Winter Masters/)).toBeVisible();
     },
   },
   {
@@ -777,9 +804,7 @@ const UNDER_THE_PRESS: readonly {
     name: "the way out of an event just entered",
     scenario: "career-calendar",
     async before(page) {
-      await pressOn(page.getByTestId("career-filter-all"));
-      const events = page.getByTestId("career-events").getByRole("option");
-      await pressOn(events.filter({ hasText: CAN_ENTER }).first());
+      await pressOn((await turnTo(page, CAN_ENTER)).first());
     },
     on: "career-enter",
     keys: true,
@@ -788,9 +813,7 @@ const UNDER_THE_PRESS: readonly {
     name: "the way into an event, from its row",
     scenario: "career-calendar",
     async before(page) {
-      await pressOn(page.getByTestId("career-filter-all"));
-      const events = page.getByTestId("career-events").getByRole("option");
-      await pressOn(events.filter({ hasText: CAN_ENTER }).first());
+      await pressOn((await turnTo(page, CAN_ENTER)).first());
     },
     on: "career-events",
     keys: true,
@@ -829,36 +852,29 @@ for (const { name, scenario, before, on, keys } of UNDER_THE_PRESS) {
   });
 }
 
-test("a second press doesn't withdraw from the next event, nor open anything once there is none", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  await open(page, "career-calendar");
-  await pressOn(page.getByTestId("career-filter-entered"));
-  const button = page.getByTestId("career-enter");
-  const events = page.getByTestId("career-events").getByRole("option");
-  const count = await events.count();
-  expect(count).toBeGreaterThan(1);
-  for (let left = count - 1; left >= 0; left--) {
+for (const keys of [true, false]) {
+  test(`a second press doesn't enter what the first one withdrew from, with the ${keys ? "keys" : "mouse"}`, async ({
+    page,
+  }) => {
+    await open(page, "career-calendar");
+    await pressOn((await turnTo(page, /Entered$/)).first());
+    const button = page.getByTestId("career-enter");
     await lookAt(page, "hud");
     await expect(button).toHaveAccessibleName(/^Withdraw: .+, \d/);
-    // By turns with the keys and the mouse. The last one with the keys, which then lead somewhere else.
     const box = await button.boundingBox();
     if (box === null) throw new Error("there is nothing to withdraw from");
-    if (left % 2 === 0) await button.focus();
+    if (keys) await button.focus();
     const press = async (): Promise<void> => {
-      if (left % 2 === 0) await page.keyboard.press("Enter");
+      if (keys) await page.keyboard.press("Enter");
       else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       await next(page);
     };
     await press();
-    await expect(events).toHaveCount(left);
+    await expect(button).toHaveAccessibleName(/^Enter/);
     await press();
-    await expect(events).toHaveCount(left);
-    await expect(page.getByTestId("career-question")).toBeHidden();
-  }
-  await expect(page.getByTestId("career-calendar-empty")).toBeVisible();
-});
+    await expect(button).toHaveAccessibleName(/^Enter/);
+  });
+}
 
 test("a press beside the settings only closes them, and a second one doesn't play on", async ({
   page,
@@ -1285,30 +1301,153 @@ test("the lines of a draw meet at the largest writing too, where it is higher th
   }
 });
 
-/** What the calendar says of an event the player can enter: they do it, or it happens when its time comes. */
-const CAN_ENTER = /Open to you|By itself/;
-
 test("the calendar says what can be entered and why not, and enters it", async ({ page }) => {
   await open(page, "career-calendar");
-  await pressOn(page.getByTestId("career-filter-all"));
   const list = page.getByTestId("career-events");
-  await pressOn(list.getByRole("option").filter({ hasText: CAN_ENTER }).first());
-  await expect(page.getByTestId("career-event-cost")).toContainText("£");
+  await pressOn((await turnTo(page, CAN_ENTER)).first());
+  await expect(page.getByTestId("career-event-cost")).toContainText("freshness");
   const row = list.locator('[aria-selected="true"]');
-  await expect(row).toContainText(CAN_ENTER);
+  await expect(row).toHaveAccessibleName(CAN_ENTER);
+  await expect(row).toHaveAttribute("data-look", "open");
   await pressOn(page.getByTestId("career-enter"));
-  await expect(row).toContainText("Entered");
-  const card = list.getByText(new RegExp(`^${eventName("challenge")}`)).last();
-  await pressOn(card);
+  await expect(row).toHaveAccessibleName(/Entered|In the qualifier/);
+  await expect(row).toHaveAttribute("data-look", "entered");
+  await pressOn(page.getByTestId("career-month-2"));
+  await pressOn(eventsOn(page, new RegExp(`^${eventName("challenge")}`)).last());
+  await expect(page.getByTestId("career-event-text")).toBeVisible();
+  // Another of them that is still to come.
+  await pressOn(
+    (await turnTo(page, new RegExp(`^${eventName("challenge")}.*No card holders`))).last(),
+  );
   await expect(page.getByTestId("career-event-text")).toContainText("without a Circuit Card");
+});
+
+test("the calendar opens on this month, and turns to the others", async ({ page }) => {
+  await plugIn(page);
+  await open(page, "career-pub");
+  await page.getByTestId("career-nav-calendar").focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByTestId("career-events");
+  await expect(sheet).toBeFocused();
+  const months = page.getByTestId("career-month").getByRole("tab");
+  const picked = page.getByTestId("career-month").locator('[aria-selected="true"]');
+  const month = await months.evaluateAll((all) =>
+    all.findIndex((tab) => tab.getAttribute("aria-selected") === "true"),
+  );
+  // This week and today are marked, and say so.
+  await expect(sheet.locator('.career-week[data-now="true"]')).toHaveAccessibleName(/, this week$/);
+  await expect(sheet.locator('[data-today="true"]')).toHaveCount(1);
+  await expect(sheet.locator(".career-week-number").first()).toHaveText(/^wk \d+$/);
+
+  await page.keyboard.press("PageDown");
+  await expect(months.nth(month + 1)).toHaveAttribute("aria-selected", "true");
+  await expect(sheet.locator('[data-today="true"]')).toHaveCount(0);
+  await expect(sheet).toBeFocused();
+  await page.keyboard.press("PageUp");
+  await expect(months.nth(month)).toHaveAttribute("aria-selected", "true");
+  await lookAt(page, "hud");
+  await tap(page, PAD.rightBumper);
+  await expect(months.nth(month + 1)).toHaveAttribute("aria-selected", "true");
+  await tap(page, PAD.leftBumper);
+  await expect(months.nth(month)).toHaveAttribute("aria-selected", "true");
+  await expect(picked).toHaveCount(1);
+  await expect(months.nth(0)).toHaveAccessibleName("January, with a major");
+  await expect(months.nth(1)).toHaveAccessibleName("February");
+});
+
+test("the arrows and the gamepad go through a month's events and over to the button", async ({
+  page,
+}) => {
+  await plugIn(page);
+  await open(page, "career-calendar");
+  await pressOn(page.getByTestId("career-month-11"));
+  const sheet = page.getByTestId("career-events");
+  const cursor = sheet.locator('[aria-selected="true"]');
+  const title = page.getByTestId("career-event-title");
+  await sheet.focus();
+  await page.keyboard.press("Home");
+  await expect(title).toHaveText("Pub League");
+  await page.keyboard.press("ArrowRight");
+  await expect(title).toHaveText("The Floor Finals");
+  await expect(cursor).toHaveCount(1);
+  await expect(sheet).toHaveAttribute(
+    "aria-activedescendant",
+    (await cursor.getAttribute("id")) ?? "",
+  );
+  // The World Championship is one event on three weeks, and leads on from each.
+  await page.keyboard.press("End");
+  await expect(title).toHaveText("The World Championship");
+  await expect(sheet.locator("[data-cursor]")).toHaveCount(3);
+  await expect(eventsOn(page, /^The World Championship/)).toHaveCount(1);
+  await expect(sheet).toBeFocused();
+  await advance(page, 300);
+  await page.waitForTimeout(250);
+  await tap(page, PAD.right);
+  expect(await focused(page)).toBe("career-enter");
+  await tap(page, PAD.left);
+  expect(await focused(page)).toBe("career-events");
+  await page.waitForTimeout(250);
+  await tap(page, PAD.up);
+  await expect(title).not.toHaveText("The World Championship");
+  // A press on one of its later weeks is a press on it.
+  await pressOn(sheet.locator('[data-begins="false"]').last());
+  await expect(title).toHaveText("The World Championship");
+});
+
+test("what isn't for the player can be left out of the calendar", async ({ page }) => {
+  await open(page, "career-calendar");
+  const only = page.getByTestId("career-only-yours");
+  const all = page.getByTestId("career-events").getByRole("option");
+  const others = eventsOn(page, /Card only|No card holders|Up to 24/);
+  const mine = await eventsOn(page, /Entered/).count();
+  expect(mine).toBeGreaterThan(0);
+  const before = await all.count();
+  expect(await others.count()).toBeGreaterThan(0);
+  await expect(only).toHaveAttribute("aria-checked", "false");
+  await pressOn(only);
+  await expect(only).toHaveAttribute("aria-checked", "true");
+  await expect(others).toHaveCount(0);
+  await expect(eventsOn(page, /Entered/)).toHaveCount(mine);
+  await pressOn(only);
+  await expect(all).toHaveCount(before);
+});
+
+test("the names on the calendar's bars are never cut off", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, "career-calendar");
+  // The windows with the narrowest days, beside the card and over it, and the usual one.
+  for (const [width, height] of [
+    [1080, 720],
+    [1280, 720],
+    [800, 600],
+    [768, 1366],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const size of TEXT_SIZES) {
+      await write(page, size);
+      const cut = await page.evaluate(() => {
+        const found: string[] = [];
+        const tabs = document.querySelectorAll<HTMLElement>('[data-testid^="career-month-"]');
+        for (const tab of tabs) {
+          tab.click();
+          const bars = document.querySelectorAll<HTMLElement>(".career-week > .career-event-bar");
+          if (bars.length === 0) found.push(`nothing in ${tab.textContent}`);
+          for (const bar of bars) {
+            if (bar.scrollWidth > bar.clientWidth) found.push(bar.title);
+          }
+        }
+        return found;
+      });
+      expect(cut, `${width}x${height}, ${size}`).toEqual([]);
+    }
+  }
 });
 
 test("the kinds entered by themselves are switched one by one", async ({ page }) => {
   await open(page, "career-pub");
   await pressOn(page.getByTestId("career-nav-calendar"));
-  await pressOn(page.getByTestId("career-filter-all"));
-  const list = page.getByTestId("career-events");
-  await expect(list).toContainText("By itself");
+  const itself = await turnTo(page, /By itself/);
+  expect(await itself.count()).toBeGreaterThan(0);
   await pressOn(page.getByTestId("career-automatic"));
   const nights = page.getByTestId("career-answer-pub");
   const opens = page.getByTestId("career-answer-open");
@@ -1326,7 +1465,7 @@ test("the kinds entered by themselves are switched one by one", async ({ page })
   }
   await pressOn(page.getByTestId("career-ask-close"));
   await expect(page.getByTestId("career-automatic")).toBeFocused();
-  await expect(list).not.toContainText("By itself");
+  await expect(itself).toHaveCount(0);
 });
 
 test("quick presses on the same switch, list or shop all count", async ({ page }) => {
@@ -1469,12 +1608,10 @@ test("what scrolls stays where it is as the page is drawn anew", async ({ page }
 
   // The calendar, as an event is entered.
   await open(page, "career-calendar");
-  await pressOn(page.getByTestId("career-filter-all"));
   const events = page.getByTestId("career-events");
-  await pressOn(events.getByRole("option").filter({ hasText: CAN_ENTER }).nth(1));
+  await pressOn((await turnTo(page, CAN_ENTER)).first());
   const rows = events.locator(".hud-scrolls");
-  await rows.evaluate((e) => e.scrollBy(0, 40));
-  const row = await top(rows);
+  const row = await scroll(rows);
   await pressOn(page.getByTestId("career-enter"));
   await expect(page.getByTestId("career-enter")).toHaveText("Withdraw");
   expect(await top(rows)).toBe(row);
@@ -1508,21 +1645,23 @@ test("the way back leads to where a list was left", async ({ page }) => {
     await page.keyboard.press("Escape");
     await expect(events).toBeVisible();
   };
+  // In a window where a month scrolls.
+  await page.setViewportSize({ width: 800, height: 600 });
   await open(page, "career-calendar");
-  await pressOn(page.getByTestId("career-filter-all"));
-  await pressOn(events.getByRole("option").filter({ hasText: /Floor Event 6/ }));
+  await pressOn(eventsOn(page, /^Floor Event 6,/));
   // Not in the middle, where it would be put otherwise.
-  await events.locator(".hud-scrolls").evaluate((e) => e.scrollBy(0, 60));
+  await events.locator(".hud-scrolls").evaluate((e) => e.scrollTo(0, 8));
   const before = await top(events);
   expect(before).toBeGreaterThan(0);
   await toDraw();
   expect(await top(events)).toBe(before);
-  await expect(cursor(events)).toContainText("Floor Event 6");
+  await expect(cursor(events)).toHaveAccessibleName(/^Floor Event 6,/);
   await expect(cursor(events)).toBeInViewport({ ratio: 1 });
   // Where the player had scrolled away from it, it is in view again.
-  await events.locator(".hud-scrolls").evaluate((e) => e.scrollTo(0, 0));
+  await events.locator(".hud-scrolls").evaluate((e) => e.scrollTo(0, e.scrollHeight));
   await toDraw();
   await expect(cursor(events)).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   // The messages, though the career has changed since, and they are drawn anew. No career here has one about
   // an event that is still to come so far down that the list scrolls, so there is an empty part over it.
@@ -1541,7 +1680,7 @@ test("the way back leads to where a list was left", async ({ page }) => {
   const [at, letter] = [await top(inbox), await cursor(inbox).textContent()];
   expect(at).toBeGreaterThan(200);
   await pressOn(about);
-  await pressOn(events.getByRole("option").filter({ hasText: CAN_ENTER }).first());
+  await pressOn((await turnTo(page, CAN_ENTER)).first());
   await pressOn(page.getByTestId("career-enter"));
   await expect(page.getByTestId("career-enter")).toHaveText("Withdraw");
   await lookAt(page, "hud");
@@ -1563,9 +1702,8 @@ test("a card beside a list starts at its top for another row, and stays for the 
   };
   await open(page, "career-calendar");
   await write(page, "largest");
-  await pressOn(page.getByTestId("career-filter-all"));
   const events = page.getByTestId("career-events");
-  await pressOn(events.getByRole("option").filter({ hasText: CAN_ENTER }).first());
+  await pressOn((await turnTo(page, CAN_ENTER)).first());
   const card = page.getByTestId("career-event");
   const at = await scroll(card);
   await pressOn(page.getByTestId("career-enter"));
@@ -1854,52 +1992,6 @@ test("the open is turned down in the office for the whole break", async ({ page 
   await pressOn(page.getByTestId("career-go-on"));
   await expect(page.getByTestId("career-tip-said")).toBeHidden();
   await expect(page.locator('[data-testid="career-tip"][data-asks="true"]')).toHaveCount(0);
-});
-
-test("the prize money in the calendar and its heading have a line each in every size of the writing", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  await open(page, "career-calendar");
-  await pressOn(page.getByTestId("career-filter-all"));
-  const list = page.getByTestId("career-events");
-  const cells = list.locator(".career-row > :nth-child(3)");
-  const heading = page.locator(".career-events .career-list-head > :nth-child(3)");
-  for (const [width, height] of WINDOWS) {
-    await page.setViewportSize({ width, height });
-    for (const size of TEXT_SIZES) {
-      await write(page, size);
-      const wrong = await cells.evaluateAll((all) =>
-        all
-          // The largest there is, whatever is in view.
-          .filter((e) => e.textContent !== "")
-          .slice(0, 1)
-          .flatMap((e) => {
-            const before = e.textContent;
-            e.textContent = "£1,000,000";
-            const range = document.createRange();
-            range.selectNodeContents(e);
-            const text = range.getBoundingClientRect();
-            const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
-            const cell = e.getBoundingClientRect();
-            const free = getComputedStyle(e).whiteSpace !== "nowrap";
-            e.textContent = before;
-            return [
-              ...(lines > 1 ? [`${lines} lines`] : []),
-              ...(text.width > cell.width + 1 ? [`${text.width} in ${cell.width}`] : []),
-              ...(free ? ["it may break"] : []),
-            ];
-          }),
-      );
-      expect(wrong, `${width}x${height}, ${size}`).toEqual([]);
-      const lines = await heading.evaluate((e) => {
-        const range = document.createRange();
-        range.selectNodeContents(e);
-        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
-      });
-      expect(lines, `the heading, ${width}x${height}, ${size}`).toBe(1);
-    }
-  }
 });
 
 /** The buttons of a part of the page as the browser tells a screen reader of them, all at once. */

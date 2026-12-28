@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RankingName } from "../../core/career/ranking/types";
 import { sampleSource } from "../../scenarios/career/sample";
-import { automaticOf, calendarOf, eventOf } from "./calendar-model";
+import { automaticOf, eventOf, eventsOf } from "./calendar-model";
 import { startingPlayer } from "./create-model";
 import { cutsOf, LISTS, listName } from "./cuts";
 import { drawOf, feedersOf, nextOf, pathOf, startOf } from "./draw-model";
@@ -89,28 +89,27 @@ describe("the office", () => {
 });
 
 describe("the calendar", () => {
-  it("has the season in order, each month named once", () => {
-    const { rows, now } = calendarOf(tour, "all");
-    const months = rows.flatMap((r) => r.month ?? []);
-    expect(months).toHaveLength(12);
-    expect(new Set(months).size).toBe(12);
-    expect(rows.slice(0, now).every((r) => r.state === "over")).toBe(true);
-    expect(rows[now]?.state).not.toBe("over");
+  it("has the season in order, with what is over before what is to come", () => {
+    const events = eventsOf(tour, calendarIn(tour));
+    const now = events.findIndex(({ state }) => state !== "over");
+    expect(now).toBeGreaterThan(0);
+    expect(events.slice(0, now).every(({ state }) => state === "over")).toBe(true);
+    expect(events.slice(now).some(({ state }) => state === "over")).toBe(false);
   });
 
   it("only offers what the player can enter, and says why not for the rest", () => {
-    for (const { event, state } of calendarOf(pub, "all").rows) {
+    for (const { event, state } of eventsOf(pub, calendarIn(pub))) {
       const view = eventOf(pub, event);
       const { ok } = pub.api.previewEvent(pub.career, event);
       if (state === "open") expect(view?.can).toBe(ok);
       if (state === "closed") expect(view).toMatchObject({ action: null, cost: null });
       expect(view?.text).not.toBe("");
     }
-    expect(calendarOf(pub, "mine").rows.length).toBeGreaterThan(0);
+    expect(eventsOf(pub, calendarIn(pub), true).length).toBeGreaterThan(0);
   });
 
   it("dates the rounds of the World Championship, which goes on into the new year's last days", () => {
-    const world = calendarOf(tour, "majors").rows.find((r) => r.name === "The World Championship");
+    const world = eventsOf(tour, calendarIn(tour)).find((r) => r.name === "The World Championship");
     const view = eventOf(tour, world?.event ?? "");
     expect(view?.rounds).toHaveLength(7);
     expect(new Set(view?.rounds.map((r) => r.when)).size).toBe(7);

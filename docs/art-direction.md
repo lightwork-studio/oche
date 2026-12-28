@@ -640,8 +640,14 @@ The career away from the board (`src/ui/career/`, `career.css`) uses the same ki
 hours in, so it is calmer than the screens over the board:
 
 - **Three surfaces, and each means something.** Paper (`.hud-cardstock`) is what the player plans or owns:
-  the week, a letter, the account, a licence. Slate (`.hud-chalkboard`) is how things stand: a race, a
+  the week, the calendar, a letter, the account, a licence. Slate (`.hud-chalkboard`) is how things stand: a race, a
   ranking, a draw, a result. Everything else stands on the bare wood with hairlines, never in a box.
+- **A month to a sheet.** The calendar is a paper month with a tab for each, and events are bars over their
+  days. How a bar is filled says where the player stands with it, never its colour alone: full with a tick
+  where they are in, an outline where they can enter, a dashed one where they could but not right now (too dear,
+  or the days are taken), flat where it isn't for them, struck through once it is over. A major has a star, and is
+  claret where the player isn't in it and can't be. Every event has its place, since no day has more than two. A
+  day too narrow for a name has a shorter one, and all of it stands beside the sheet.
 - **One way on.** A page has one brass button at most. Everything else is a line, a row or a brass link.
 - **Tables before cards.** Numbers stand under each other, to the right. The player's own row is brass.
 - **Green and claret** only say that something went up or down, and a sign or an arrow says it too.

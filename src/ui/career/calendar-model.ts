@@ -1,5 +1,5 @@
 import type { EventPreview, LeavePreview } from "../../core/career/api";
-import { groupOf, weekIndex } from "../../core/career/tour/calendar";
+import { groupOf, sameDays, WEEKS, WITHOUT_CARD, weekIndex } from "../../core/career/tour/calendar";
 import type {
   EntryCheck,
   EventId,
@@ -13,7 +13,17 @@ import { PLAN_AHEAD, SAVE_FROM, schoolPlanned, together } from "../../core/caree
 import { schoolCost } from "../../core/career/week/events";
 import { canPay } from "../../core/career/week/money";
 import { eventName } from "./cuts";
-import { dateOf, dates, dayName, lengthText, money, plural } from "./format";
+import {
+  DAYS,
+  dateOf,
+  dates,
+  dayName,
+  lengthText,
+  MONTH_NAMES,
+  money,
+  plural,
+  weekDates,
+} from "./format";
 import {
   type CareerSource,
   calendarIn,
@@ -24,36 +34,73 @@ import {
   qualifierIn,
 } from "./source";
 
-/** The season's calendar: what there is, what the player is in, and why not where they aren't. */
-export type CalendarFilter = "mine" | "entered" | "majors" | "all";
-
-export const FILTERS: readonly { readonly id: CalendarFilter; readonly name: string }[] = [
-  { id: "mine", name: "For you" },
-  { id: "entered", name: "Entered" },
-  { id: "majors", name: "Majors" },
-  { id: "all", name: "Everything" },
-];
-
-export interface CalendarView {
-  readonly rows: readonly EventRow[];
-  /** The first row that isn't over, or the last one. */
+/** The season's calendar, a month to a sheet: what there is, what the player is in, and why not where they aren't. */
+export interface MonthSheet {
+  /** Over the sheet where it isn't this season's: "Season 2, January". */
+  readonly title: string | null;
+  readonly weeks: readonly SheetWeek[];
+  /** The events on it, in the order they start. */
+  readonly events: readonly CalendarEvent[];
+  /** The one to look at first, or -1 where there is none. */
   readonly now: number;
   readonly empty: string | null;
 }
 
+export interface SheetWeek {
+  readonly week: number;
+  /** For whoever only hears it: "Week 10, 5–11 March, this week". */
+  readonly label: string;
+  readonly isNow: boolean;
+  readonly days: readonly {
+    readonly day: number;
+    /** A day of the month before or after. */
+    readonly isOther: boolean;
+    readonly isToday: boolean;
+  }[];
+  readonly bars: readonly SheetBar[];
+}
+
+/** An event's days in one week. Those that go over several weeks have one of these in each. */
+export interface SheetBar {
+  /** Its place in the sheet's `events`. */
+  readonly at: number;
+  /** The weekdays, from 0. */
+  readonly from: number;
+  readonly to: number;
+  /** The line under the date, from 0. Events on the same day are never in the same one. */
+  readonly lane: number;
+  /** Whether it begins and ends here, or goes on from the week before and into the next. */
+  readonly begins: boolean;
+  readonly ends: boolean;
+}
+
 export type EventState = "over" | "now" | "entered" | "open" | "closed";
 
-export interface EventRow {
+/**
+ * How an event is drawn. `blocked` is one the player may play, but not as things stand: it is too dear, or its
+ * days are taken. A major that isn't for them still stands out.
+ */
+export type EventLook = "entered" | "open" | "blocked" | "major" | "closed" | "over";
+
+export interface CalendarEvent {
   readonly event: EventId;
   readonly name: string;
-  /** On the first row of a month. */
-  readonly month: string | null;
-  readonly dates: string;
-  readonly winner: string;
+  /** Its name in one day of the sheet, and in one that has hardly any room. */
+  readonly short: string;
+  readonly tiny: string;
   readonly major: boolean;
   readonly state: EventState;
+  readonly look: EventLook;
   /** The state in a word or two: "Entered", "Card only". */
   readonly says: string;
+  /** All of it for whoever only hears it: "Foundry Open, 24–25 March, Open to you". */
+  readonly label: string;
+}
+
+/** A month of a season, from 0. */
+export interface SheetMonth {
+  readonly season: number;
+  readonly month: number;
 }
 
 const MAJORS: ReadonlySet<EventKind> = new Set([
@@ -93,77 +140,263 @@ const WHY: Readonly<Record<NoEntry, string>> = {
   "same-days": "You are entered somewhere else on the same days.",
 };
 
-export function calendarOf(source: CareerSource, filter: CalendarFilter): CalendarView {
-  const rows: EventRow[] = [];
-  let month = "";
-  for (const plan of calendarIn(source)) {
-    // A qualifier is entered with the event it is for.
-    if (plan.kind === "qualifier") continue;
-    const preview = previewOf(source, plan);
-    const check = preview.entry;
-    const state = stateOf(source, preview);
-    const yours = state === "entered" || isIn(source, plan.id);
-    if (!shown(filter, plan, check, state, yours)) continue;
-    const starts = dateOf(plan.week, plan.rounds[0]?.day).month;
-    rows.push({
-      event: plan.id,
-      name: plan.name,
-      month: starts === month ? null : starts,
-      dates: datesOf(plan),
-      winner: plan.winner === 0 ? "" : money(plan.winner),
-      major: MAJORS.has(plan.kind),
-      state,
-      says: saysOf(source, state, preview),
-    });
-    month = starts;
+/** The same for whoever has no place in one that no ranking leads to. */
+const NO_PLACE: Partial<Readonly<Record<EventKind, string>>> = {
+  pub: "You're in none of the league's teams.",
+  "school-final": "Only those who come through the first stage play here.",
+};
+
+/** The most events on one day, and so the lines a week needs. Qualifiers aren't on the sheet. */
+export const LANES = 2;
+
+/** A plan's first and last day, counted through its season from 0. */
+function spanOf({ week, rounds }: EventPlan): readonly [first: number, last: number] {
+  const [first, last] = [rounds[0], rounds.at(-1)];
+  const monday = (week - 1) * 7;
+  return [monday + (first?.day ?? 0), monday + (last?.week ?? 0) * 7 + (last?.day ?? 6)];
+}
+
+const dayOf = (day: number) => dateOf(Math.floor(day / 7) + 1, day % 7);
+
+/** The first and the last day of a month, counted through the season from 0. */
+function daysIn(month: number): readonly [first: number, last: number] {
+  const all = Array.from({ length: WEEKS * 7 }, (_, day) => day).filter(
+    (day) => dayOf(day).month === MONTH_NAMES[month],
+  );
+  return [all[0] ?? 0, all.at(-1) ?? 0];
+}
+
+/** Today, counted through the season from 0. The days of a week only go by with the player's matches in it. */
+function todayOf(source: CareerSource): number {
+  const { world, week, matches } = source.career;
+  const monday = (world.week - 1) * 7;
+  const dayOfRound = (event: EventId, isRound: (r: RoundPlan, i: number) => boolean): number => {
+    const plan = planIn(source, event);
+    const round = plan?.rounds.find(isRound);
+    return plan === null || round === undefined
+      ? monday
+      : (plan.week + round.week - 1) * 7 + round.day;
+  };
+  if (world.due !== null) {
+    const { event, round } = world.due;
+    return dayOfRound(event, (_, i) => i === round);
   }
-  const now = rows.findIndex(({ state }) => state !== "over");
+  const last = matches.at(-1);
+  if (week.stage === "plan" || last?.season !== world.season || last.week !== world.week) {
+    return monday;
+  }
+  return dayOfRound(last.event, ({ name }) => name === last.round);
+}
+
+/** The month it is now. */
+export function monthNow(source: CareerSource): SheetMonth {
   return {
-    rows,
-    now: now < 0 ? rows.length - 1 : now,
-    empty:
-      rows.length > 0
-        ? null
-        : filter === "entered"
-          ? "You aren't entered for anything. The board won't come to you."
-          : "Nothing here this season.",
+    season: source.career.world.season,
+    month: monthOfDay(todayOf(source)),
   };
 }
 
+/** The month an event begins in. */
+export function monthOf(plan: EventPlan): SheetMonth {
+  return { season: plan.season, month: monthOfDay(spanOf(plan)[0]) };
+}
+
+function monthOfDay(day: number): number {
+  return MONTH_NAMES.indexOf(dayOf(day).month);
+}
+
+/** The year's months for the tabs, and whether there is a major in them. */
+export function monthsOf(source: CareerSource): readonly {
+  readonly name: string;
+  readonly major: boolean;
+}[] {
+  const majors = calendarIn(source).filter(({ kind }) => MAJORS.has(kind));
+  return MONTH_NAMES.map((name, month) => {
+    const [first, last] = daysIn(month);
+    return {
+      name,
+      major: majors.some((plan) => {
+        const [from, to] = spanOf(plan);
+        return from <= last && to >= first;
+      }),
+    };
+  });
+}
+
+/** A month's sheet, in whole weeks. `onlyYours` leaves out what the player has nothing to do with. */
+export function sheetOf(
+  source: CareerSource,
+  { season, month }: SheetMonth,
+  onlyYours = false,
+): MonthSheet {
+  const [first, last] = daysIn(month);
+  const [from, to] = [Math.floor(first / 7), Math.floor(last / 7)];
+  const plans = source.tour.calendar(season).filter((plan) => {
+    const [begins, ends] = spanOf(plan);
+    return begins < (to + 1) * 7 && ends >= from * 7;
+  });
+  const events = eventsOf(source, plans, onlyYours);
+  const spans = events.map(({ event }) => {
+    const plan = plans.find(({ id }) => id === event);
+    return plan === undefined ? ([0, 0] as const) : spanOf(plan);
+  });
+  const isThisSeason = season === source.career.world.season;
+  const today = isThisSeason ? todayOf(source) : -1;
+  const weeks = Array.from({ length: to - from + 1 }, (_, i): SheetWeek => {
+    const monday = (from + i) * 7;
+    const week = from + i + 1;
+    const isNow = isThisSeason && week === source.career.world.week;
+    return {
+      week,
+      label: `Week ${week}, ${weekDates(week)}${isNow ? ", this week" : ""}`,
+      isNow,
+      days: DAYS.map((_, day) => ({
+        day: dayOf(monday + day).day,
+        isOther: monday + day < first || monday + day > last,
+        isToday: monday + day === today,
+      })),
+      bars: barsOf(spans, monday),
+    };
+  });
+  const isYours = ({ look }: CalendarEvent): boolean => look === "entered" || look === "open";
+  const isBlocked = ({ look }: CalendarEvent): boolean => look === "blocked";
+  const isAhead = ({ state }: CalendarEvent): boolean => state !== "over";
+  const at = [isYours, isBlocked, isAhead].map((is) => events.findIndex(is)).find((i) => i >= 0);
+  const name = MONTH_NAMES[month] ?? "";
+  return {
+    title: isThisSeason ? null : `Season ${season}, ${name}`,
+    weeks,
+    events,
+    now: at ?? events.length - 1,
+    empty:
+      events.length > 0
+        ? null
+        : onlyYours
+          ? `Nothing for you in ${name}.`
+          : `Nothing is played in ${name}.`,
+  };
+}
+
+/** The bars of the week that begins on `monday`, each on the first line that is free on its days. */
+function barsOf(
+  spans: readonly (readonly [first: number, last: number])[],
+  monday: number,
+): readonly SheetBar[] {
+  const bars: SheetBar[] = [];
+  const own = spans
+    .map(([first, last], at) => ({ first, last, at }))
+    .filter(({ first, last }) => first < monday + 7 && last >= monday)
+    // What lasts longer stands over what is played on one of its days.
+    .sort((a, b) => a.first - b.first || b.last - a.last);
+  for (const { first, last, at } of own) {
+    const [from, to] = [Math.max(0, first - monday), Math.min(6, last - monday)];
+    const taken = bars.filter((b) => b.from <= to && b.to >= from).map(({ lane }) => lane);
+    let lane = 0;
+    while (taken.includes(lane)) lane++;
+    bars.push({ at, from, to, lane, begins: first >= monday, ends: last < monday + 7 });
+  }
+  return bars;
+}
+
+/** What the calendar says of these events. A qualifier isn't one: it is entered with the event it is for. */
+export function eventsOf(
+  source: CareerSource,
+  plans: readonly EventPlan[],
+  onlyYours = false,
+): readonly CalendarEvent[] {
+  return plans.flatMap((plan): readonly CalendarEvent[] => {
+    if (plan.kind === "qualifier") return [];
+    const preview = previewOf(source, plan);
+    const state = stateOf(source, preview);
+    const isYours = state === "entered" || isIn(source, plan.id) || hasPlayed(source, plan);
+    if (onlyYours && !isYours && !isForYou(state, preview.entry)) return [];
+    const major = MAJORS.has(plan.kind);
+    const says = saysOf(source, state, preview);
+    return [
+      {
+        event: plan.id,
+        name: plan.name,
+        ...shortNames(plan),
+        major,
+        state,
+        look: lookOf(source, state, preview, isYours),
+        says,
+        label: [plan.name, datesOf(plan), ...(major ? ["a major"] : []), says].join(", "),
+      },
+    ];
+  });
+}
+
+function lookOf(
+  source: CareerSource,
+  state: EventState,
+  preview: EventPreview,
+  isYours: boolean,
+): EventLook {
+  const { plan, entry: check, ok } = preview;
+  if (state === "over") return "over";
+  if (state === "open") return ok ? "open" : "blocked";
+  if (isYours && !isOut(source, preview)) return "entered";
+  if (!check.ok && check.why === "same-days") return "blocked";
+  return MAJORS.has(plan.kind) ? "major" : "closed";
+}
+
+/** What the player could play. An event that only clashes with one they are in still belongs to them. */
+function isForYou(state: EventState, check: EntryCheck): boolean {
+  return state !== "over" && (check.ok || check.why === "same-days");
+}
+
+function hasPlayed({ career }: CareerSource, { id }: EventPlan): boolean {
+  return career.matches.some(({ event }) => event === id);
+}
+
+/** Those that take a single day, with their number where they have one. The others have room for all of it. */
+const SHORT_NAMES: Partial<Readonly<Record<EventKind, readonly [short: string, tiny: string]>>> = {
+  pub: ["League", "Pub"],
+  floor: ["Floor", "Fl."],
+  challenge: ["Chalkboard", "Ch."],
+  next: ["Fledgling", "Fle."],
+  thursday: ["Thursday", "Thu"],
+  "thursday-final": ["Last Night", "Last"],
+  "school-first": ["School day", "Sch."],
+  "school-final": ["Final day", "Fin."],
+};
+
+function shortNames({ kind, name }: EventPlan): Pick<CalendarEvent, "short" | "tiny"> {
+  if (kind === "open") return { short: name.replace(/ Open$/, ""), tiny: "Open" };
+  const names = SHORT_NAMES[kind];
+  if (names === undefined) return { short: name, tiny: name };
+  const n = / \d+$/.exec(name)?.[0] ?? "";
+  return { short: `${names[0]}${n}`, tiny: `${names[1]}${n}` };
+}
+
 /**
- * What entering takes. An event the player could never play is only said to be on the same days as another
- * where it is, so what keeps them out of the others of its kind is said there, too.
+ * What entering takes. An event is first of all said to be on the days of another the player is in. Where they
+ * couldn't play it without that one either, the reason for that is said instead.
+ *
+ * Of whoever isn't in the field, the rules say that they need a card, also where nobody with one may play. There,
+ * they are at another event on those days, or have no place: in no team, or not through the School's first stage.
  */
 function previewOf(source: CareerSource, plan: EventPlan): EventPreview {
   const { api, career } = source;
   const preview = api.previewEvent(career, plan.id);
-  if (preview.entry.ok || preview.entry.why !== "same-days") return preview;
-  for (const { id, kind } of calendarIn(source)) {
-    if (kind !== plan.kind || id === plan.id) continue;
-    const { entry } = api.previewEvent(career, id);
-    if (!entry.ok && BARRED.includes(entry.why)) return { ...preview, entry };
+  if (preview.entry.ok) return preview;
+  const refusal = (why: NoEntry): EventPreview => ({ ...preview, entry: { ok: false, why } });
+  const noCard = WITHOUT_CARD.has(plan.kind);
+  if (preview.entry.why === "needs-card" && noCard) {
+    return refusal(isElsewhere(source, plan) ? "same-days" : "not-qualified");
   }
-  return preview;
+  if (preview.entry.why !== "same-days") return preview;
+  const free = { ...career, world: { ...career.world, entries: [] } };
+  const { entry } = api.previewEvent(free, plan.id);
+  return entry.ok || (entry.why === "needs-card" && noCard) ? preview : refusal(entry.why);
 }
 
-function shown(
-  filter: CalendarFilter,
-  plan: EventPlan,
-  check: EntryCheck,
-  state: EventState,
-  yours: boolean,
-): boolean {
-  switch (filter) {
-    case "all":
-      return true;
-    case "majors":
-      return MAJORS.has(plan.kind);
-    case "entered":
-      return yours && state !== "over";
-    case "mine":
-      // What the player can't change today still belongs here when it only clashes.
-      return state !== "over" && (yours || check.ok || check.why === "same-days");
-  }
+/** Whether the player is in another event on the days of this one, also in one that has just ended. */
+function isElsewhere(source: CareerSource, plan: EventPlan): boolean {
+  return source.tour
+    .calendar(plan.season)
+    .some((other) => other.id !== plan.id && sameDays(other, plan) && isIn(source, other.id));
 }
 
 /** Whether the player has entered an event, or plays in it. */
@@ -184,6 +417,16 @@ function inQualifier(source: CareerSource, plan: EventPlan): "playing" | "out" |
   return world.results.some(({ id }) => id === qualifier.id) ? "through" : "playing";
 }
 
+/** Whether the player has entered an event, but went out before it: in its qualifier, or in the School's first stage. */
+function isOut(source: CareerSource, { plan, entry: check }: EventPreview): boolean {
+  if (inQualifier(source, plan) === "out") return true;
+  if (plan.kind !== "school-final" || check.ok || check.why !== "not-qualified") return false;
+  // Who goes on is known once the first stage is over. Until the final one begins, only its first day says so.
+  const [day] = calendarIn(source).filter(({ kind }) => kind === "school-final");
+  if (day === undefined || weeksTo(source, day) > 0) return false;
+  return !source.api.previewEvent(source.career, day.id).entry.ok;
+}
+
 /** Weeks until an event starts, also one of the next season. */
 function weeksTo({ career: { world } }: CareerSource, { season, week }: EventPlan): number {
   return weekIndex(season, week) - weekIndex(world.season, world.week);
@@ -191,6 +434,8 @@ function weeksTo({ career: { world } }: CareerSource, { season, week }: EventPla
 
 function stateOf(source: CareerSource, { plan, entry: check, why }: EventPreview): EventState {
   if (weeksTo(source, plan) + (plan.rounds.at(-1)?.week ?? 0) < 0) return "over";
+  // Monday's event is over on Tuesday, though the week isn't.
+  if (source.career.world.results.some(({ id }) => id === plan.id)) return "over";
   if (check.ok && check.entered) return "entered";
   if (check.ok && why !== "entry") return "open";
   // Entered, though the player may not play there any more.
@@ -204,9 +449,8 @@ function saysOf(source: CareerSource, state: EventState, preview: EventPreview):
   if (state === "over") return "Played";
   if (state === "now") return "Being played";
   if (state === "entered") {
-    const stands = inQualifier(source, plan);
-    if (stands === "playing") return "In the qualifier";
-    if (stands === "out") return "Out";
+    if (inQualifier(source, plan) === "playing") return "In the qualifier";
+    if (isOut(source, preview)) return "Out";
   }
   if (!check.ok) return state === "entered" ? "Entered" : SHORT[check.why];
   if (check.entered) return check.route === "qualifier" ? "In the qualifier" : "Entered";
@@ -358,6 +602,7 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
       { label: "Players", value: String(plan.size) },
       { label: "Prize money", value: plan.total === 0 ? "None" : money(plan.total) },
       { label: "World Ranking", value: plan.ranking ? "Counts" : "Doesn't count" },
+      ...clashesOf(source, plan, state),
     ],
     rounds: plan.rounds.map((round) => ({
       name: round.name,
@@ -380,6 +625,20 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
           : null,
     hasDraw: drawIn(source, event) !== null,
   };
+}
+
+/** What else the player is in, or could be, on the days of an event that is still ahead. */
+function clashesOf(
+  source: CareerSource,
+  plan: EventPlan,
+  state: EventState,
+): readonly { readonly label: string; readonly value: string }[] {
+  if (state === "over" || state === "now") return [];
+  const others = source.tour
+    .calendar(plan.season)
+    .filter((other) => other.id !== plan.id && sameDays(other, plan));
+  const names = eventsOf(source, others, true).map(({ name }) => name);
+  return names.length === 0 ? [] : [{ label: "Same days", value: names.join(", ") }];
 }
 
 /** The weekday, or the date for an event that goes over several weeks. */
@@ -447,7 +706,13 @@ function textOf(
   if (stands === "playing") return "You're playing the qualifier. Win through it, and you're in.";
   if (stands === "out") return "You went out in the qualifier. It goes on without you.";
   if (stands === "through") return `You're through the qualifier, and in. It starts ${when}.`;
-  if (!check.ok) return WHY[check.why];
+  if (!check.ok) {
+    // The rules only know who plays on the School's later final days once the first of them has begun.
+    if (state === "entered" && plan.kind === "school-final" && !isOut(source, preview)) {
+      return `You're in. It starts ${when}.`;
+    }
+    return (check.why === "not-qualified" && NO_PLACE[plan.kind]) || WHY[check.why];
+  }
   // One entry is for the whole School, and for every night of the invitational.
   const all = groupOf(plan) === null ? "" : " One entry is for all its days.";
   if (check.entered) {

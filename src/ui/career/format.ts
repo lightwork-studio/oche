@@ -79,6 +79,8 @@ const MONTHS = [
   ["December", 31],
 ] as const;
 
+export const MONTH_NAMES: readonly string[] = MONTHS.map(([name]) => name);
+
 /** The weeks of a season. The one after the last is the first of the next. */
 const WEEKS = 52;
 
