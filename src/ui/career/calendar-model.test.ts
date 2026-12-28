@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TOUR } from "../../core/career/game";
+import { sameDays } from "../../core/career/tour/calendar";
 import type { EventKind } from "../../core/career/tour/types";
 import type { Career } from "../../core/career/types";
 import { enterPlanned } from "../../core/career/week/entries";
@@ -494,6 +495,26 @@ describe("how an event looks on the sheet", () => {
     const said = seasonOf(source).find(({ event }) => event === major?.id);
     expect(said).toMatchObject({ look: "major", says: "Card only" });
     expect(seasonOf(source, true).map(({ event }) => event)).not.toContain(major?.id);
+  });
+
+  it("never asks for a card where nobody with one may play, also while the player is at an event", {
+    timeout: 30_000,
+  }, () => {
+    const rich = { ...pub.career, money: { ...pub.career.money, account: 100_000_00 } };
+    const series = calendarIn(pub).filter((p) => p.kind === "challenge" && p.week >= 9);
+    const trip = series.filter(({ week }) => week === series[0]?.week);
+    const open = calendarIn(pub).find((p) => p.kind === "open" && p.week === trip[0]?.week);
+    const entered = trip.reduce((career, { id }) => pub.api.enter(career, id), rich);
+    let seen = 0;
+    for (const career of playOn(at(pub, entered), 6)) {
+      const source = at(pub, career);
+      const taken = trip.some((p) => drawIn(source, p.id) !== null && sameDays(p, open ?? p));
+      const [said] = eventsOf(source, open === undefined ? [] : [open], true);
+      if (!taken || said === undefined || said.state === "over") continue;
+      expect(said).toMatchObject({ look: "blocked", says: "Same days" });
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 
   it("leads to what is only blocked before what isn't for the player", () => {

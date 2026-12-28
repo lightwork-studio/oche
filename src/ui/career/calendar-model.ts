@@ -1,5 +1,5 @@
 import type { EventPreview, LeavePreview } from "../../core/career/api";
-import { groupOf, sameDays, WEEKS, weekIndex } from "../../core/career/tour/calendar";
+import { groupOf, sameDays, WEEKS, WITHOUT_CARD, weekIndex } from "../../core/career/tour/calendar";
 import type {
   EntryCheck,
   EventId,
@@ -367,14 +367,22 @@ function shortNames({ kind, name }: EventPlan): Pick<CalendarEvent, "short" | "t
 /**
  * What entering takes. An event is first of all said to be on the days of another the player is in. Where they
  * couldn't play it without that one either, the reason for that is said instead.
+ *
+ * Whoever is at one event is missing from the field of the others on its days. The rules then ask for a card, also
+ * where nobody with one may play: there, it is the days that are taken.
  */
 function previewOf(source: CareerSource, plan: EventPlan): EventPreview {
   const { api, career } = source;
   const preview = api.previewEvent(career, plan.id);
+  const wantsCard = ({ entry }: EventPreview): boolean => !entry.ok && entry.why === "needs-card";
+  if (WITHOUT_CARD.has(plan.kind) && wantsCard(preview)) {
+    return { ...preview, entry: { ok: false, why: "same-days" } };
+  }
   if (preview.entry.ok || preview.entry.why !== "same-days") return preview;
   const free = { ...career, world: { ...career.world, entries: [] } };
-  const { entry } = api.previewEvent(free, plan.id);
-  return entry.ok ? preview : { ...preview, entry };
+  const then = api.previewEvent(free, plan.id);
+  if (then.entry.ok || (WITHOUT_CARD.has(plan.kind) && wantsCard(then))) return preview;
+  return { ...preview, entry: then.entry };
 }
 
 /** Whether the player has entered an event, or plays in it. */
