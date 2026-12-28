@@ -55,6 +55,7 @@ export function careerInTrouble(): SceneFactory {
         if (found.status !== "loaded") throw new Error("no career is saved");
         const { value } = found;
         if (value.match !== null) other.save(CAREER.giveUp(value));
+        else if (value.drill !== null) other.save(CAREER.finishDrill(value, null));
         else if (CAREER.waiting(value).kind !== "match") other.save(CAREER.goOn(value));
         else other.save(CAREER.takeOn(value, "simulate"));
       }

@@ -1,4 +1,5 @@
 import { hasNewLeg } from "../../core/career/api";
+import { restoreDrill } from "../../core/career/drills/drill";
 import { CAREER as api } from "../../core/career/game";
 import { phaseOf } from "../../core/career/match/match";
 import { restoreMatch, snapshotMatch } from "../../core/career/match/save";
@@ -12,15 +13,17 @@ import {
 import { wonWhenReady } from "../../core/career/testing/opens";
 import { planOf } from "../../core/career/tour/calendar";
 import type { EventPlan } from "../../core/career/tour/types";
-import type { Career, SeasonRecord } from "../../core/career/types";
+import type { Career, DrillResult, SeasonRecord } from "../../core/career/types";
 import { createRng } from "../../core/rng";
+import { playOnWith } from "./drilling";
 import { botStep, careerBot, PRACTISED, type Thrower } from "./practise";
 
 /**
- * `pnpm sim:careers [skill] [seasons] [difficulty] [seed]`: a whole career of a test player, season by
+ * `pnpm sim:careers [skill] [seasons] [difficulty] [seed] [drills]`: a whole career of a test player, season by
  * season. The bot of that skill (1 to 5, or `practised`) throws the player's darts in a match every few
  * weeks, and what it threw decides how the others are simulated, as it is for a player who doesn't play
- * everything.
+ * everything. The training goes by itself, unless `drills` says otherwise: with `played` the bot also plays
+ * every drill at the board, and with `best` every one goes as well as it can.
  *
  * `pnpm sim:careers table [seasons] [difficulty] [seed] [row]`: when players of skill 2 to 5 get there, and
  * when one of skill 3 does who thinks about nothing (`plainManager`), for the table over the training
@@ -34,6 +37,8 @@ import { botStep, careerBot, PRACTISED, type Thrower } from "./practise";
  * open they have just become ready for, for `OPEN_NEEDS` (`core/career/week/entries.ts`).
  */
 const [, , who = "3", length = "10", level = "professional", seed = "career", row] = process.argv;
+/** Whether the drills are played at the board, for a single career. */
+const drills = row === "played" || row === "best" ? row : "alone";
 const skill: Thrower = who === PRACTISED ? PRACTISED : Number(who);
 const seasons = Number(length);
 const difficulty = DIFFICULTIES.find((d) => d === level);
@@ -64,6 +69,14 @@ function playWith(thrower: Thrower, career: Career): Career {
     }
   }
   return next;
+}
+
+/** The bot plays the drill at the board. */
+function drillWith(thrower: Thrower, { drill }: Career): DrillResult | null {
+  if (drill === null) return null;
+  if (drills === "best" || thrower === PRACTISED) return { score: 1, quality: 1 };
+  const { score, quality } = playOnWith(thrower as number, restoreDrill(drill));
+  return { score, quality };
 }
 
 const newCareer = (from: string, on: Difficulty): Career =>
@@ -100,6 +113,7 @@ function* seasonsOf(thrower: Thrower, on: Difficulty, plain = false): Generator<
       return "play";
     },
     play: (career) => playWith(thrower, career),
+    ...(drills === "alone" ? {} : { drill: (career) => drillWith(thrower, career) }),
   };
   const manager = plain ? plainManager(api, options) : careerManager(api, options);
   let career = newCareer(`${seed}-${thrower}`, on);

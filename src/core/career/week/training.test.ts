@@ -70,9 +70,9 @@ describe("training", () => {
     expect(coached("nerve")).toBe(base);
   });
 
-  it("counts a played drill from 0.8 to 1.5 times, and as much as by itself at 0.4", () => {
-    expect([0, 0.4, 1].map(drillFactor)).toEqual([0.8, 1, 1.5]);
-    expect(drillFactor(-3)).toBe(0.8);
+  it("counts a played drill up to 1.5 times, and never less than one that goes by itself", () => {
+    expect([0, 0.5, 1].map(drillFactor)).toEqual([1, 1.25, 1.5]);
+    expect(drillFactor(-3)).toBe(1);
     expect(drillFactor(7)).toBe(1.5);
   });
 

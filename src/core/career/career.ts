@@ -1,6 +1,17 @@
 import { allowed, type CareerApi, CareerError, type SlotPreview, type Waiting } from "./api";
+import {
+  type DrillKept,
+  drillSeed,
+  goesOn,
+  startDrill as openDrill,
+  restoreDrill,
+  snapshotDrill,
+} from "./drills/drill";
+import { partnerAtBoard, partnersFor } from "./drills/partners";
+import { readMatchSnapshot } from "./match/save";
 import { STARTING_ATTRIBUTES } from "./player/attributes";
 import { strengthOf } from "./player/form";
+import type { Shape } from "./player/hand";
 import { readDrillResult, readLook, readNotes, readOptions, readPlan } from "./save/read";
 import type { TourApi } from "./tour/api";
 import { planOf, WEEKS } from "./tour/calendar";
@@ -15,6 +26,7 @@ import {
   type MessageCause,
   type NewCareer,
   SLOTS,
+  type WeekSlot,
 } from "./types";
 import {
   accept,
@@ -34,10 +46,19 @@ import { DAY_WAGE, FIRST_MONEY, NO_MONEY, pay } from "./week/money";
 import { giveUp, keepMatch, setupFor, takeOn } from "./week/oche";
 import { placeOf, playerOf, playingAttributes, shapeOf, strengthNow } from "./week/self";
 import { FIRST_BELONGINGS, kindOf, previewOf, stock, withPurchase } from "./week/shop";
-import { drillFactor } from "./week/training";
-import { beginWeek, doSlot, EMPTY_SEASON, endWeek, settled, weekSlots } from "./week/week";
+import { drillFactor, trainingWhen } from "./week/training";
+import {
+  beginWeek,
+  doSlot,
+  EMPTY_SEASON,
+  endWeek,
+  freshnessOn,
+  settled,
+  weekSlots,
+} from "./week/week";
 import { personOf } from "./world/find";
 import { round1, round2, round3 } from "./world/people";
+import type { PersonId } from "./world/types";
 
 /**
  * A career, week by week: what a week does to the player and what the player may do in it. The living
@@ -118,7 +139,7 @@ export function careerApi(tour: TourApi): CareerApi {
       );
     }),
     setPlan: step((career, change) => changePlan(tour, career, change)),
-    previewSlot,
+    previewSlot: (career, activity, slot) => previewSlot(tour, career, activity, slot),
 
     previewEvent: (career, event) => previewEvent(tour, career, event),
     previewLeave: (career, event) => previewLeave(tour, career, event),
@@ -143,13 +164,11 @@ export function careerApi(tour: TourApi): CareerApi {
     keepMatch: step((career, snapshot) => keepMatch(tour, career, snapshot)),
     giveUp: step((career) => giveUp(tour, career)),
 
-    startDrill: step((career, slot) => startDrill(tour, career, slot)),
-    keepDrill: step((career, notes) => {
-      if (career.drill === null) throw new CareerError("no drill is at the board");
-      const kept = allowed(() => readNotes(notes, "notes"));
-      return { ...career, drill: { ...career.drill, notes: kept } };
-    }),
-    finishDrill: step(finishDrill),
+    startDrill: step((career, slot, partner) => startDrill(tour, career, slot, partner)),
+    drillPartners: partnersFor,
+    keepDrill: step(keepDrill),
+    canBringLess: (career, slot) => canBringLess(tour, career, slot),
+    finishDrill: step((career, result) => finishDrill(tour, career, result)),
 
     read: step((career, id) => {
       const message = messageOf(career, id);
@@ -184,7 +203,7 @@ export function careerApi(tour: TourApi): CareerApi {
 
     player: playerOf,
     playingAttributes,
-    shape: shapeOf,
+    shape: (career, slot) => shapeOn(tour, career, slot),
     strength: strengthNow,
   };
 }
@@ -215,30 +234,53 @@ function changePlan(tour: TourApi, career: Career, change: PlanChange): Career {
   if (change.thisWeek !== undefined && stage !== "plan") {
     throw new CareerError("this week is being played already");
   }
-  if (career.drill !== null) throw new CareerError("there is a drill at the board");
-  const plan = allowed(() => readPlan({ ...career.plan, ...change }, "plan"));
-  const next = { ...career, plan };
+  const read = allowed(() => readPlan({ ...career.plan, ...change }, "plan"));
+  // While a drill waits its week keeps a plan of its own, whatever every other week is filled with.
+  const thisWeek = read.thisWeek ?? (career.drill === null ? null : read.standing);
+  const next = { ...career, plan: { ...read, thisWeek } };
+  if (career.drill !== null) {
+    const { slot } = career.drill;
+    const [was, is] = [career, next].map((c) => JSON.stringify(weekSlots(tour, c)[slot]));
+    if (was !== is) throw new CareerError(`the drill of slot ${slot} waits at the board`);
+  }
   return change.enter !== undefined && stage === "plan" ? enterPlanned(tour, next) : next;
 }
 
-/** Exactly what one more slot with this activity would change now. */
-function previewSlot(career: Career, activity: Activity): SlotPreview {
+/** Exactly what one more slot with this activity would change now, or on the day of `slot`. */
+function previewSlot(
+  tour: TourApi,
+  career: Career,
+  activity: Activity,
+  slot?: number,
+): SlotPreview {
   const works = activity.do === "work";
   const ok = !works || career.belongings.job;
   // Without a job a day at work is a day off.
-  const after = doSlot(career, 0, ok ? activity : { do: "rest" });
+  const done: Activity = ok ? activity : { do: "rest" };
+  const from =
+    slot === undefined
+      ? career
+      : { ...career, freshness: freshnessOn(career, weekSlots(tour, career), slot) };
+  const after = doSlot(from, 0, done);
   return {
     gains: after.week.done.at(-1)?.gains ?? {},
-    freshness: round1(after.freshness - career.freshness),
-    form: round2(after.form - career.form),
+    freshness: round1(after.freshness - from.freshness),
+    form: round2(after.form - from.form),
     money: works && ok ? DAY_WAGE : 0,
     ok,
   };
 }
 
+/** The shape the player is in on the day of `slot`, or today. */
+function shapeOn(tour: TourApi, career: Career, slot?: number): Shape {
+  const today = shapeOf(career);
+  if (slot === undefined) return today;
+  return { ...today, freshness: freshnessOn(career, weekSlots(tour, career), slot) };
+}
+
 // --- Drills -----------------------------------------------------------------------------------------
 
-function startDrill(tour: TourApi, career: Career, slot: number): Career {
+function startDrill(tour: TourApi, career: Career, slot: number, who?: PersonId): Career {
   const { week, world, drill } = career;
   if (week.stage !== "plan" || drill !== null || world.due !== null) {
     throw new CareerError("no drill can start now");
@@ -247,17 +289,52 @@ function startDrill(tour: TourApi, career: Career, slot: number): Career {
   if (planned?.kind !== "activity" || planned.done !== null || planned.activity.do !== "train") {
     throw new CareerError(`slot ${slot} has no training left`);
   }
-  const seed = `${world.seed}/drill/${world.season}/${world.week}/${slot}`;
-  return { ...career, drill: { slot, drill: planned.activity.drill, seed, notes: [] } };
+  const seed = drillSeed(world, slot);
+  const { drill: kind } = planned.activity;
+  const partners = kind === "practice-match" ? partnersFor(career) : [];
+  const partner = partners.find((p) =>
+    who === undefined ? p.kind === "even" : p.person.id === who,
+  );
+  if (who !== undefined && partner === undefined) {
+    throw new CareerError(`person ${who} isn't there to practise with`);
+  }
+  const { drill: at, rng } = openDrill({
+    kind,
+    seed,
+    attributes: playingAttributes(career),
+    shape: shapeOn(tour, career, slot),
+    ...(partner === undefined ? {} : { partner: partnerAtBoard(partner.person) }),
+  });
+  return {
+    ...career,
+    // From here on another plan for every week is for the next one: this one has begun.
+    plan: { ...career.plan, thisWeek: career.plan.thisWeek ?? career.plan.standing },
+    drill: { slot, drill: kind, seed, ...snapshotDrill(at, rng) },
+  };
 }
 
-function finishDrill(career: Career, handedIn: DrillResult | null): Career {
+function keepDrill(career: Career, { notes, board }: DrillKept): Career {
+  const { drill } = career;
+  if (drill === null) throw new CareerError("no drill is at the board");
+  const kept = allowed(() => ({
+    ...drill,
+    notes: readNotes(notes, "notes"),
+    board: readMatchSnapshot(board, "board"),
+  }));
+  allowed(() => restoreDrill(kept));
+  if (!goesOn(drill, kept, drill.drill)) throw new CareerError("this isn't the drill at the board");
+  return { ...career, drill: kept };
+}
+
+function finishDrill(tour: TourApi, career: Career, handedIn: DrillResult | null): Career {
   const { drill: at, world } = career;
   if (at === null) throw new CareerError("no drill is at the board");
   const result = handedIn && allowed(() => readDrillResult(handedIn, "result"));
   const { drill, slot } = at;
   const factor = drillFactor(result?.quality ?? 0);
-  const done = doSlot({ ...career, drill: null }, slot, { do: "train", drill }, factor);
+  // As fresh as on its day, as far as the week is planned now. `beginWeek` works it out for good.
+  const fresh = freshnessOn(career, weekSlots(tour, career), slot);
+  const done = doSlot({ ...career, drill: null }, slot, { do: "train", drill }, factor, fresh);
   const best = career.bests.drills.find((b) => b.drill === drill);
   if (result === null || (best !== undefined && !beats(drill, result.score, best.score))) {
     return done;
@@ -268,6 +345,19 @@ function finishDrill(career: Career, handedIn: DrillResult | null): Career {
     { drill, score: result.score, season, week },
   ];
   return { ...done, bests: { ...done.bests, drills } };
+}
+
+function canBringLess(tour: TourApi, career: Career, slot: number): boolean {
+  const slots = weekSlots(tour, career);
+  // Nothing tires more than training. What is done already stays.
+  const tiring = slots.map(
+    (s): WeekSlot =>
+      s.kind === "activity" && s.done === null
+        ? { ...s, activity: { do: "train", drill: "clock" } }
+        : s,
+  );
+  const [now, worst] = [slots, tiring].map((s) => trainingWhen(freshnessOn(career, s, slot)));
+  return (worst ?? 0) < (now ?? 0);
 }
 
 /** Fewer darts are better round the clock, more of everything else. */

@@ -14,6 +14,7 @@ import { calendarPage } from "./calendar-page";
 import { nextSeed } from "./create-model";
 import { createPage } from "./create-page";
 import { drawPage } from "./draw-page";
+import { drillPage } from "./drill-page";
 import { createFades } from "./fades";
 import { isSameCareer, type Kept, leftBehind, type Trouble } from "./keeper";
 import { showCursor } from "./long-list";
@@ -105,6 +106,8 @@ export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
   readonly reopen?: () => Opening;
   /** Goes to the board with the career's match. Left out, matches can only be simulated. */
   readonly onMatch?: (career: Career) => void;
+  /** Goes to the board with the career's drill. */
+  readonly onDrill?: (career: Career) => void;
   /** Leaves the career for the title. */
   readonly onQuit?: () => void;
   readonly listenPad?: ListenPad;
@@ -182,6 +185,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
         return drawPage(hands, page);
       case "match":
         return matchPage(hands, page);
+      case "drill":
+        return drillPage(hands, page);
       case "match-result":
         return matchResultPage(hands, page);
       case "event-result":
@@ -476,6 +481,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       const before = career;
       const waiting = api.waiting(career);
       if (waiting.kind === "match") go({ kind: "match" });
+      else if (waiting.kind === "drill") go({ kind: "drill" });
       else if (waiting.kind === "message") {
         go({ kind: "messages", message: waiting.message.id });
       } else if (waiting.kind === "week") {
@@ -495,6 +501,13 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       if (taken ? !take(career, false) : !change((c) => api.takeOn(c, mode))) return;
       if (career.match !== null) options.onMatch?.(career);
       else arrive(before, true);
+    },
+    practise(slot, partner) {
+      if (career === null) return;
+      // As with a match: one that is at the board already may be over in another window.
+      const begun = career.drill !== null;
+      if (begun ? !take(career, false) : !change((c) => api.startDrill(c, slot, partner))) return;
+      if (career.drill !== null) options.onDrill?.(career);
     },
     startAnew() {
       seed = nextSeed(options.seed, career?.world.seed ?? null);

@@ -1,7 +1,7 @@
 import type { CareerApi } from "../api";
 import { ATTRIBUTES, type Attribute, OVERALL_WEIGHTS } from "../player/attributes";
 import type { EventKind } from "../tour/types";
-import type { Activity, Career, DrillKind, MatchMode, Purchase } from "../types";
+import type { Activity, Career, DrillKind, DrillResult, MatchMode, Purchase } from "../types";
 import { atHome } from "./careers";
 
 /**
@@ -19,6 +19,8 @@ export interface ManagerOptions {
   readonly matches?: (career: Career) => Exclude<MatchMode, "join">;
   /** Plays the match at the board on, up to its end or a stop. Needed where any match is played. */
   readonly play?: (career: Career) => Career;
+  /** Plays every training drill at the board, and says how it went. They go by themselves when left out. */
+  readonly drill?: (career: Career) => DrillResult | null;
 }
 
 const DRILL_FOR: Readonly<Record<Attribute, DrillKind>> = {
@@ -31,6 +33,15 @@ const DRILL_FOR: Readonly<Record<Attribute, DrillKind>> = {
 };
 
 export function careerManager(api: CareerApi, options: ManagerOptions = {}): Manager {
+  /** The week, or the next drill of it for somebody who plays them. */
+  const playsOn = (career: Career): Career => {
+    const next = api
+      .weekSlots(career)
+      .find((s) => s.kind === "activity" && s.done === null && s.activity.do === "train");
+    return options.drill === undefined || next === undefined
+      ? api.goOn(career)
+      : api.startDrill(career, next.slot);
+  };
   return {
     step(career) {
       const waits = api.waiting(career);
@@ -40,7 +51,7 @@ export function careerManager(api: CareerApi, options: ManagerOptions = {}): Man
           return api.takeOn(career, options.matches?.(career) ?? "simulate");
         }
         case "drill":
-          return api.finishDrill(career, null);
+          return api.finishDrill(career, options.drill?.(career) ?? null);
         case "message": {
           const { id, cause } = waits.message;
           const answers = {
@@ -58,7 +69,7 @@ export function careerManager(api: CareerApi, options: ManagerOptions = {}): Man
           return api.answer(career, id, answer);
         }
         case "week":
-          return career.week.stage === "plan" ? api.goOn(planned(api, career)) : api.goOn(career);
+          return career.week.stage === "plan" ? playsOn(planned(api, career)) : api.goOn(career);
       }
     },
   };
@@ -118,6 +129,8 @@ const RESERVE = { card: 500, none: 1300 } as const;
 const RESTS_FROM = 50;
 
 function planned(api: CareerApi, career: Career): Career {
+  // A week that has begun with a drill goes on as it was planned.
+  if (career.week.done.length > 0) return career;
   let next = career;
   const { average } = api.strength(career);
   const card = api.player(career).card !== null;

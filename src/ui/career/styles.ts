@@ -4,3 +4,4 @@
  */
 import "./board-hud.css";
 import "./career.css";
+import "./drill.css";

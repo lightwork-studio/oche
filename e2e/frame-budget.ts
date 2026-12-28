@@ -56,6 +56,7 @@ const NO_SCENE: readonly string[] = [
   "career-training",
   "career-money",
   "career-tournament",
+  "career-practice",
   "career-faces",
   "career-faces-ageing",
   "career-owing",

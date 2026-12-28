@@ -486,8 +486,10 @@ Reading checks every field and what ties the parts together. Reading an old care
 than a frame, so a save only checks that the file is whole, and `prove` reads it back in a pause, at the
 latest before it becomes the backup. Two windows share the file, so a save looks first and gives back what
 the other window has written instead of writing over it, until it is told which of the two goes on. A match
-at the board looks as well whenever the player comes back to it, so that nobody throws at one that is over
-elsewhere. The file takes about 0.2 MB after ten seasons.
+or a drill at the board looks as well whenever the player comes back to it, so that nobody throws at one that
+is over elsewhere. The file takes about 0.2 MB after ten seasons. Version 2 came with the drills that are
+played: a drill that waits has its board. Everything else is as in version 1, and `save.test.ts` loads careers
+of version 1 that are kept in `fixtures/` as the game wrote them before the drills.
 
 **The career's script.** The career's code and its people are a script of their own (`src/game.ts`), so
 whoever plays a run doesn't wait for them. The title loads it once it stands and has said, from the save

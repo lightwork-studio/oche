@@ -461,6 +461,53 @@ test("weeks that couldn't be saved don't make room for another window's without 
   await expect(page.getByTestId("career-question")).toContainText("Nothing of it is.");
 });
 
+/** Begins a drill on the week's first day and leaves it at the board. Its page is on show then. */
+async function leaveDrillWaiting(page: Page): Promise<void> {
+  await pressOn(page.getByTestId("career-slot-0"));
+  await pressOn(page.getByTestId("career-answer-pressure"));
+  await pressOn(page.getByTestId("career-slot-play-0"));
+  await pressOn(page.getByTestId("career-drill-play"));
+  await advance(page, 20);
+  await page.keyboard.press("Escape");
+  await advance(page, 20);
+  await page.getByTestId("career-board-leave").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("career-drill-stop")).toBeVisible();
+}
+
+test("stopping a drill that another window has stopped already leads to the office, not to the title", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await inTrouble(page);
+  await pressOn(page.getByTestId("career-again"));
+  await leaveDrillWaiting(page);
+  await setFiles(page, "other");
+  await pressOn(page.getByTestId("career-drill-stop"));
+  await pressOn(page.getByTestId("career-answer-stop"));
+  await advance(page, 20);
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await expect(page.getByTestId("career-note")).toContainText("another window");
+  await expect(page.getByTestId("career-question")).toBeHidden();
+  await expect(page.getByTestId("career-slot-0")).toContainText("Done");
+});
+
+test("nobody goes back to the board for a drill that another window has stopped", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await inTrouble(page);
+  await pressOn(page.getByTestId("career-again"));
+  await leaveDrillWaiting(page);
+  await setFiles(page, "other");
+  await pressOn(page.getByTestId("career-drill-play"));
+  await advance(page, 20);
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await expect(page.getByTestId("career-note")).toContainText("another window");
+  await expect(page.getByTestId("scoreboard")).toHaveCount(0);
+  await expect(page.getByTestId("career-slot-0")).toContainText("Done");
+});
+
 test("the question which career goes on stays up, whatever the player did as another window took over", async ({
   page,
 }) => {
@@ -474,6 +521,11 @@ test("the question which career goes on stays up, whatever the player did as ano
   const slot = async (): Promise<void> => {
     await press("career-slot-0");
     await press("career-answer-pressure");
+  };
+  /** Stops the drill that waits, from its page. */
+  const stopDrill = async (): Promise<void> => {
+    await press("career-drill-stop");
+    await press("career-answer-stop");
   };
   /** Goes on, matches simulated, until this is on the page. */
   const until = async (wanted: string): Promise<void> => {
@@ -529,6 +581,17 @@ test("the question which career goes on stays up, whatever the player did as ano
       act: () =>
         pressOn(page.locator('[data-testid^="career-message-"][data-read="false"]').first()),
     },
+    {
+      name: "a drill is stopped",
+      before: () => leaveDrillWaiting(page),
+      unsaved: async () => {
+        await press("career-back");
+        await press("career-slot-1");
+        await press("career-answer-pressure");
+        await press("career-go-on");
+      },
+      act: stopDrill,
+    },
   ];
   for (const { name, before, unsaved, act } of cases) {
     await test.step(name, async () => {
@@ -543,6 +606,8 @@ test("the question which career goes on stays up, whatever the player did as ano
       await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
       await files("other");
       await act();
+      // The title would only be there with the next picture.
+      await advance(page, 20);
       await expect(question).toContainText("Which one goes on?");
       // A second press was meant for what was there before.
       await page.keyboard.press("Enter");
@@ -1196,11 +1261,12 @@ test("a slot of the week is changed, with what each use would bring", async ({ p
   // The standing plan stays as it was.
   await pressOn(page.getByTestId("career-nav-training"));
   await expect(page.getByTestId("career-standing-0")).not.toContainText("Pressure Practice");
-  // No drill can be played at the board yet, so the table has nobody's best, and doesn't say what to do.
+  // The drills can be played, so the table says what to do, and how well it went.
   await expect(page.getByTestId("career-drills").getByRole("columnheader")).toHaveText([
     "Drill",
-    "What it is",
+    "What you do",
     "Brings",
+    "Best",
   ]);
 });
 

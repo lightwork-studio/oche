@@ -4,7 +4,9 @@ import {
   type Attribute,
   overallOf,
 } from "../../core/career/player/attributes";
-import { DRILLS, type DrillKind } from "../../core/career/types";
+import { type Career, DRILLS, type DrillKind } from "../../core/career/types";
+import { DRILL_TEXTS } from "../../core/career/week/training";
+import { scoreText } from "./drill-model";
 import {
   activityText,
   DRILL_NAMES,
@@ -43,16 +45,6 @@ export interface DrillRow {
   readonly best: string;
 }
 
-const DRILL_TEXTS: Readonly<Record<DrillKind, string>> = {
-  clock: "1 to 20 in order, with as few darts as you can.",
-  "hundred-at-twenty": "A hundred darts at treble 20. Count what goes in.",
-  "doubles-ladder": "Three darts at every double. A miss costs points.",
-  "one-two-one": "Finish 121 with nine darts, then one more.",
-  pressure: "One dart at a double, with everybody watching.",
-  "long-breath": "Stay on the bull until the breath runs out.",
-  "practice-match": "Legs against whoever came along.",
-};
-
 export function trainingOf(source: CareerSource): TrainingView {
   const { career, api } = source;
   return {
@@ -70,9 +62,9 @@ export function trainingOf(source: CareerSource): TrainingView {
     drills: DRILLS.map((id) => ({
       id,
       name: DRILL_NAMES[id],
-      text: DRILL_TEXTS[id],
+      text: DRILL_TEXTS[id].text,
       brings: gainsText(api.previewSlot(career, { do: "train", drill: id }).gains) || "–",
-      best: String(career.bests.drills.find(({ drill }) => drill === id)?.score ?? "–"),
+      best: bestOf(career, id),
     })),
     standing: career.plan.standing.map((activity, slot) => ({
       slot,
@@ -81,4 +73,9 @@ export function trainingOf(source: CareerSource): TrainingView {
     })),
     freshness: freshnessOf(career.freshness),
   };
+}
+
+function bestOf({ bests }: Career, id: DrillKind): string {
+  const best = bests.drills.find(({ drill }) => drill === id);
+  return best === undefined ? "–" : scoreText(id, best.score);
 }

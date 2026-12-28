@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import V1_BOARD from "../../core/career/save/fixtures/career-v1-board.save?raw";
+import V1_TOUR from "../../core/career/save/fixtures/career-v1-tour.save?raw";
 import { encodeCareer } from "../../core/career/save/save";
 import { encodeSaveFile } from "../../core/save-file";
 import { CAREER_SLOT } from "../../platform/career-save";
@@ -16,6 +18,13 @@ describe("the career's line on the title", () => {
     expect(careerLine(memorySaveStorage({ [save]: good }))).toBe(stands);
     expect(careerLine(memorySaveStorage())).toBe("Start a new one");
     expect(careerLine(null)).toBe("Start a new one");
+  });
+
+  it("says it of a career of version 1 too, and leaves its file as it is", () => {
+    const storage = memorySaveStorage({ [save]: V1_TOUR });
+    expect(careerLine(storage)).toBe("Season 3, week 11");
+    expect(careerLine(memorySaveStorage({ [save]: V1_BOARD }))).toBe("Season 1, week 3");
+    expect(Object.fromEntries(storage.files)).toEqual({ [save]: V1_TOUR });
   });
 
   it("goes by the backup where the career would be opened from it", () => {
