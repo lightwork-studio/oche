@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TOUR } from "../../core/career/game";
-import { sameDays } from "../../core/career/tour/calendar";
+import { sameDays, weekIndex } from "../../core/career/tour/calendar";
 import type { EventKind } from "../../core/career/tour/types";
 import type { Career } from "../../core/career/types";
 import { enterPlanned } from "../../core/career/week/entries";
@@ -505,16 +505,99 @@ describe("how an event looks on the sheet", () => {
     const trip = series.filter(({ week }) => week === series[0]?.week);
     const open = calendarIn(pub).find((p) => p.kind === "open" && p.week === trip[0]?.week);
     const entered = trip.reduce((career, { id }) => pub.api.enter(career, id), rich);
+    if (open === undefined) throw new Error("no open on a day of the series");
+    const same = trip.find((p) => sameDays(p, open))?.id ?? "";
+    const isBlocked = (career: Career): void => {
+      const source = at(pub, career);
+      const blocked = { look: "blocked", says: "Same days" };
+      expect(eventsOf(source, [open])).toMatchObject([blocked]);
+      expect(eventsOf(source, [open], true)).toMatchObject([blocked]);
+    };
     let seen = 0;
     for (const career of playOn(at(pub, entered), 6)) {
-      const source = at(pub, career);
-      const taken = trip.some((p) => drawIn(source, p.id) !== null && sameDays(p, open ?? p));
-      const [said] = eventsOf(source, open === undefined ? [] : [open], true);
-      if (!taken || said === undefined || said.state === "over") continue;
-      expect(said).toMatchObject({ look: "blocked", says: "Same days" });
+      const { world } = career;
+      const draw = world.running.find(({ id }) => id === same);
+      if (draw === undefined || drawIn(at(pub, career), open.id) !== null) continue;
+      isBlocked(career);
+      // And once it is over, before the open begins.
+      const last = world.results.at(-1);
+      if (last === undefined) throw new Error("nothing has been played");
+      const over = { ...last, id: same, at: weekIndex(world.season, world.week) };
+      const running = world.running.filter((d) => d !== draw);
+      const [draws, results] = [
+        [...world.draws, draw],
+        [...world.results, over],
+      ];
+      isBlocked({ ...career, world: { ...world, due: null, running, draws, results } });
       seen++;
     }
     expect(seen).toBeGreaterThan(0);
+  });
+
+  it("says that somebody in no team has no place on a pub night, not that the day is taken", () => {
+    const { world } = pub.career;
+    const teams = world.pub.teams.map((team) => ({
+      ...team,
+      members: team.members.filter((id) => id !== world.playerId),
+    }));
+    const career = {
+      ...pub.career,
+      world: { ...world, entries: [], pub: { ...world.pub, teams } },
+    };
+    const source = at(pub, career);
+    const { id } = nextOf(source, "pub");
+    expect(pub.api.previewEvent(career, id).entry).toMatchObject({ ok: false, why: "needs-card" });
+    const said = seasonOf(source).find(({ event }) => event === id);
+    expect(said).toMatchObject({ look: "closed", says: "Not qualified" });
+    expect(eventOf(source, id)?.text).toBe("You're in none of the league's teams.");
+  });
+
+  it("follows the player through the School, and says who isn't in its final stage", {
+    timeout: 60_000,
+  }, () => {
+    const rests = sampleSource("break");
+    const { world } = rests.career;
+    // The autumn is left out. The World Championship goes on into the last week, so it begins before that.
+    const week = nextOf(rests, "world").week - 1;
+    const late = { ...rests.career, world: { ...world, week } };
+    const finalsOf = (career: Career): readonly CalendarEvent[] => {
+      const source = at(rests, career);
+      const plans = calendarIn(source).filter((p) => p.kind === "school-final");
+      return eventsOf(source, plans);
+    };
+    const rich = { ...late, money: { ...late.money, account: 100_000_00, debt: 0 } };
+    let lost: Career | undefined;
+    for (const career of playOn(at(rests, rich), 10)) {
+      if (career.world.season === world.season) continue;
+      lost = career;
+      if (career.world.week === 2) break;
+      for (const { look } of finalsOf(career)) expect(look).toBe("entered");
+    }
+    if (lost?.world.week !== 2) throw new Error("the School never came");
+    expect(lost.world.entries.filter((id) => id.includes("school-final"))).toHaveLength(4);
+    expect(finalsOf(lost)).toHaveLength(4);
+    for (const said of finalsOf(lost)) {
+      expect(said).toMatchObject({ look: "closed", says: "Out" });
+      expect(eventOf(at(rests, lost), said.event)?.text).toContain("the first stage");
+    }
+
+    // The same week for somebody who came through.
+    const results = lost.world.results.map((r) =>
+      r.id === `${lost.world.season}:school-first-3`
+        ? { ...r, through: [world.playerId ?? -1, ...r.through] }
+        : r,
+    );
+    const through = { ...lost, world: { ...lost.world, results } };
+    for (const said of finalsOf(through)) {
+      expect(said).toMatchObject({ look: "entered", says: "Entered" });
+      expect(eventOf(at(rests, through), said.event)?.text).toContain("You're in. It starts");
+    }
+
+    const stayed = { ...lost, world: { ...lost.world, entries: [] } };
+    for (const said of finalsOf(stayed)) {
+      expect(said).toMatchObject({ look: "closed", says: "Not qualified" });
+      expect(eventOf(at(rests, stayed), said.event)?.text).toContain("the first stage");
+    }
   });
 
   it("leads to what is only blocked before what isn't for the player", () => {

@@ -140,6 +140,12 @@ const WHY: Readonly<Record<NoEntry, string>> = {
   "same-days": "You are entered somewhere else on the same days.",
 };
 
+/** The same for whoever has no place in one that no ranking leads to. */
+const NO_PLACE: Partial<Readonly<Record<EventKind, string>>> = {
+  pub: "You're in none of the league's teams.",
+  "school-final": "Only those who come through the first stage play here.",
+};
+
 /** The most events on one day, and so the lines a week needs. Qualifiers aren't on the sheet. */
 export const LANES = 2;
 
@@ -324,13 +330,13 @@ export function eventsOf(
 function lookOf(
   source: CareerSource,
   state: EventState,
-  { plan, entry: check, ok }: EventPreview,
+  preview: EventPreview,
   isYours: boolean,
 ): EventLook {
+  const { plan, entry: check, ok } = preview;
   if (state === "over") return "over";
   if (state === "open") return ok ? "open" : "blocked";
-  // Whoever went out in its qualifier isn't in it any more.
-  if (isYours && inQualifier(source, plan) !== "out") return "entered";
+  if (isYours && !isOut(source, preview)) return "entered";
   if (!check.ok && check.why === "same-days") return "blocked";
   return MAJORS.has(plan.kind) ? "major" : "closed";
 }
@@ -368,21 +374,29 @@ function shortNames({ kind, name }: EventPlan): Pick<CalendarEvent, "short" | "t
  * What entering takes. An event is first of all said to be on the days of another the player is in. Where they
  * couldn't play it without that one either, the reason for that is said instead.
  *
- * Whoever is at one event is missing from the field of the others on its days. The rules then ask for a card, also
- * where nobody with one may play: there, it is the days that are taken.
+ * Of whoever isn't in the field, the rules say that they need a card, also where nobody with one may play. There,
+ * they are at another event on those days, or have no place: in no team, or not through the School's first stage.
  */
 function previewOf(source: CareerSource, plan: EventPlan): EventPreview {
   const { api, career } = source;
   const preview = api.previewEvent(career, plan.id);
-  const wantsCard = ({ entry }: EventPreview): boolean => !entry.ok && entry.why === "needs-card";
-  if (WITHOUT_CARD.has(plan.kind) && wantsCard(preview)) {
-    return { ...preview, entry: { ok: false, why: "same-days" } };
+  if (preview.entry.ok) return preview;
+  const refusal = (why: NoEntry): EventPreview => ({ ...preview, entry: { ok: false, why } });
+  const noCard = WITHOUT_CARD.has(plan.kind);
+  if (preview.entry.why === "needs-card" && noCard) {
+    return refusal(isElsewhere(source, plan) ? "same-days" : "not-qualified");
   }
-  if (preview.entry.ok || preview.entry.why !== "same-days") return preview;
+  if (preview.entry.why !== "same-days") return preview;
   const free = { ...career, world: { ...career.world, entries: [] } };
-  const then = api.previewEvent(free, plan.id);
-  if (then.entry.ok || (WITHOUT_CARD.has(plan.kind) && wantsCard(then))) return preview;
-  return { ...preview, entry: then.entry };
+  const { entry } = api.previewEvent(free, plan.id);
+  return entry.ok || (entry.why === "needs-card" && noCard) ? preview : refusal(entry.why);
+}
+
+/** Whether the player is in another event on the days of this one, also in one that has just ended. */
+function isElsewhere(source: CareerSource, plan: EventPlan): boolean {
+  return source.tour
+    .calendar(plan.season)
+    .some((other) => other.id !== plan.id && sameDays(other, plan) && isIn(source, other.id));
 }
 
 /** Whether the player has entered an event, or plays in it. */
@@ -401,6 +415,16 @@ function inQualifier(source: CareerSource, plan: EventPlan): "playing" | "out" |
   if (qualifier === null || !isIn(source, qualifier.id)) return null;
   if (lostQualifier(source, plan)) return "out";
   return world.results.some(({ id }) => id === qualifier.id) ? "through" : "playing";
+}
+
+/** Whether the player has entered an event, but went out before it: in its qualifier, or in the School's first stage. */
+function isOut(source: CareerSource, { plan, entry: check }: EventPreview): boolean {
+  if (inQualifier(source, plan) === "out") return true;
+  if (plan.kind !== "school-final" || check.ok || check.why !== "not-qualified") return false;
+  // Who goes on is known once the first stage is over. Until the final one begins, only its first day says so.
+  const [day] = calendarIn(source).filter(({ kind }) => kind === "school-final");
+  if (day === undefined || weeksTo(source, day) > 0) return false;
+  return !source.api.previewEvent(source.career, day.id).entry.ok;
 }
 
 /** Weeks until an event starts, also one of the next season. */
@@ -425,9 +449,8 @@ function saysOf(source: CareerSource, state: EventState, preview: EventPreview):
   if (state === "over") return "Played";
   if (state === "now") return "Being played";
   if (state === "entered") {
-    const stands = inQualifier(source, plan);
-    if (stands === "playing") return "In the qualifier";
-    if (stands === "out") return "Out";
+    if (inQualifier(source, plan) === "playing") return "In the qualifier";
+    if (isOut(source, preview)) return "Out";
   }
   if (!check.ok) return state === "entered" ? "Entered" : SHORT[check.why];
   if (check.entered) return check.route === "qualifier" ? "In the qualifier" : "Entered";
@@ -683,7 +706,13 @@ function textOf(
   if (stands === "playing") return "You're playing the qualifier. Win through it, and you're in.";
   if (stands === "out") return "You went out in the qualifier. It goes on without you.";
   if (stands === "through") return `You're through the qualifier, and in. It starts ${when}.`;
-  if (!check.ok) return WHY[check.why];
+  if (!check.ok) {
+    // The rules only know who plays on the School's later final days once the first of them has begun.
+    if (state === "entered" && plan.kind === "school-final" && !isOut(source, preview)) {
+      return `You're in. It starts ${when}.`;
+    }
+    return (check.why === "not-qualified" && NO_PLACE[plan.kind]) || WHY[check.why];
+  }
   // One entry is for the whole School, and for every night of the invitational.
   const all = groupOf(plan) === null ? "" : " One entry is for all its days.";
   if (check.entered) {
