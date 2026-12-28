@@ -362,7 +362,7 @@ export interface Contract {
 // --- Matches ----------------------------------------------------------------------------------------
 
 /**
- * How the player takes a match: every leg, only the leg that decides it if there is one, or none.
+ * How the player takes a match: every leg, those from the first one that can win it for either player, or none.
  */
 export type MatchMode = "play" | "join" | "simulate";
 

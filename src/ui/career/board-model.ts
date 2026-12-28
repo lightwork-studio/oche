@@ -117,11 +117,17 @@ function lineOf(now: CareerNow, view: MatchView): string | null {
   }
   if (won !== null) return null;
   const { turn, timeMs, match: leg } = match.play;
-  // Said for the first visit of a leg, and then not again: the bar has the marks.
-  const visits = leg.legs.at(-1)?.visits.length ?? 0;
-  if (visits > 0 || timeMs === 0) return null;
+  if (timeMs === 0) return null;
+  const visits = leg.legs.at(-1)?.visits ?? [];
   const stakes = stakesOf(view, them);
-  if (stakes !== null) return simulatedText(match.legs) + stakes;
+  const simulated = simulatedText(match.legs);
+  // A player who joins reads it until they have thrown, however fast the opponent before them is.
+  if (simulated !== "" && stakes !== null && visits.every((v) => v.player !== PLAYER)) {
+    return simulated + stakes;
+  }
+  // Said for the first visit of a leg, and then not again: the bar has the marks.
+  if (visits.length > 0) return null;
+  if (stakes !== null) return stakes;
   if (match.legs.length === 0 && view.starter === PLAYER && turn === PLAYER) {
     return "You throw first";
   }

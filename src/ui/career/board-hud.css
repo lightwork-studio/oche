@@ -187,6 +187,7 @@
   position: absolute;
   bottom: calc(46 * var(--u));
   left: 50%;
+  width: max-content;
   max-width: calc(100% - 560 * var(--u));
   padding: calc(3 * var(--u)) calc(16 * var(--u));
   border-radius: var(--kit-radius-m);
@@ -283,6 +284,11 @@
     --lines: 2.4;
     bottom: calc(69 * var(--u) + 2.3 * var(--kit-text-xl) + var(--lines) * var(--kit-text-2xs));
     max-width: calc(100% - 40 * var(--u));
+  }
+
+  /* The player's visit is beside it, over the scoreboard, and a long name must not reach that. */
+  .career-board-line {
+    max-width: max(50%, 100% - 320 * var(--u));
   }
 
   .career-board[data-sets="true"] :is(.career-board-call, .career-board-line) {

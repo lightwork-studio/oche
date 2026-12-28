@@ -39,6 +39,10 @@ beforeAll(() => {
   };
 }, 60_000);
 
+function never(): never {
+  throw new Error("no match is at the board");
+}
+
 /** The board after legs won by each of `winners`. */
 function board(
   winners: readonly (0 | 1)[],
@@ -160,6 +164,24 @@ describe("the line under the board", () => {
     expect(board([1], {}, { legs: 2 }, 1).line).toBe(
       "The first leg was simulated. Vermeer plays for the match",
     );
+  });
+
+  it("still tells it after the opponent's first visit, and not after the player's", () => {
+    const { match, rng } = restoreMatch(
+      CAREER.takeOn(atFloorEvent("join-1"), "join").match?.snapshot ?? never(),
+    );
+    const lineAt = (visits: number): string | null => {
+      const at = playOn(
+        match,
+        rng,
+        (m) => currentLeg(m.play.match).visits.length === visits && m.play.phase === "aiming",
+      ).match;
+      expect(at.play.turn).toBe(visits % 2 === 0 ? 1 : 0);
+      const now = { ...base, match: at };
+      return boardModel(now, hudModel(summarizePlay(at.play, playConfig(at)), null, null)).line;
+    };
+    expect(lineAt(1)).toBe("The first 2 legs were simulated. Vermeer plays for the match");
+    expect(lineAt(2)).toBeNull();
   });
 
   it("tells who won the last leg, and with what", () => {
