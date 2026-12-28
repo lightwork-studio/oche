@@ -93,7 +93,7 @@ const NO_COLOUR = new Set(
   `transparent none inherit currentcolor
    unset linear-gradient radial-gradient repeating-linear-gradient calc min circle ellipse at to
    center top right bottom left no-repeat repeat-x repeat-y cover contain padding-box border-box
-   solid dashed dotted`.split(/\s+/),
+   solid dashed dotted line-through`.split(/\s+/),
 );
 
 const BLACK_SHADE = /^rgba\(0, 0, 0, [\d.]+\)$/;
@@ -245,6 +245,19 @@ const PAIRS: readonly { inks: string[]; on: readonly Surface[]; min: number }[] 
       ["--kit-card", "--kit-card-light"],
       ["--kit-card", "--kit-card-stain"],
     ],
+    min: TEXT,
+  },
+  {
+    // The career's calendar: a flat bar on a weekend of this week.
+    inks: ["--kit-card-ink", "--kit-card-ink-soft"],
+    on: [["--kit-card", "--kit-tint-brass", "--kit-card-stain", "--kit-card-stain"]],
+    min: TEXT,
+  },
+  // Its bars, which have the ink of the board's enamel or an outline of it, and its months.
+  { inks: ["--kit-navy"], on: ["--kit-card"], min: TEXT },
+  {
+    inks: ["--kit-card-ink"],
+    on: ["--kit-card-shade", ["--kit-card-shade", "--kit-card-stain", "--kit-card-stain"]],
     min: TEXT,
   },
   // Buttons, badges and key caps, at rest and lit under the pointer or the focus.

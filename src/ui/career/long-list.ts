@@ -2,7 +2,7 @@ import type { MenuPress } from "../../platform/controls";
 import { el, text } from "../menu-parts";
 
 /**
- * A long table one can stay in: a ranking, a season's calendar. It takes the focus once, as a whole, and
+ * A long table one can stay in: a ranking, the messages. It takes the focus once, as a whole, and
  * the arrows move a cursor in it, faster while they are held. At its ends they leave it. Page up and down,
  * Home and End go further. Enter, the gamepad's button or a second click open the row the cursor is on.
  */
@@ -24,8 +24,6 @@ export interface ListRow {
   readonly you?: boolean;
   /** Drawn quieter: over, or closed. */
   readonly quiet?: boolean;
-  /** A heading over the row, such as a month. */
-  readonly head?: string | null;
   /** The line under the row, with what it says. */
   readonly line?: string | null;
 }
@@ -42,7 +40,7 @@ export interface LongListOptions {
 }
 
 /** Presses closer together than this are one that is held, and after so many of them it goes faster. */
-const HELD_MS = 220;
+export const HELD_MS = 220;
 const FASTER: readonly (readonly [presses: number, by: number])[] = [
   [18, 5],
   [7, 2],
@@ -148,7 +146,6 @@ export function createLongList(options: LongListOptions): LongList {
       const all: HTMLElement[] = [];
       const made: HTMLElement[] = [];
       rows.forEach((row, i) => {
-        if (row.head != null) all.push(text(el("div", "career-list-group"), row.head));
         const item = el("div", "career-row", `${testId}-${row.id}`);
         item.id = `${testId}-${i}`;
         item.setAttribute("role", "option");

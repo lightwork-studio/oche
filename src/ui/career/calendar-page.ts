@@ -2,41 +2,73 @@ import type { EventId } from "../../core/career/tour/types";
 import { button, el, text } from "../menu-parts";
 import {
   automaticOf,
-  type CalendarFilter,
-  calendarOf,
-  type EventRow,
+  type EventLook,
   type EventView,
   eventOf,
-  FILTERS,
+  monthNow,
+  monthOf,
+  monthsOf,
+  type SheetMonth,
+  sheetOf,
 } from "./calendar-model";
-import { createLongList } from "./long-list";
+import { createMonthSheet } from "./month-sheet";
 import type { Hands, PageMaker } from "./page";
 import { box, createTabs, figures, fillCard, line, table } from "./parts";
+import { planIn } from "./source";
 
-/** The season's calendar, and beside it the event the cursor is on, with the button that enters it. */
+const LEGEND: readonly { readonly look: EventLook; readonly name: string }[] = [
+  { look: "entered", name: "You're in" },
+  { look: "open", name: "Open to you" },
+  { look: "major", name: "Major" },
+  { look: "closed", name: "Not for you" },
+  { look: "over", name: "Over" },
+];
+
+/** The season's calendar, a month to a sheet, and beside it the event the cursor is on, with the button that enters it. */
 export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
   const element = el("div", "career-split career-calendar", "career-calendar");
-  let filter: CalendarFilter = page.event === undefined ? "mine" : "all";
-  let picked: EventId | null = page.event ?? null;
-  const tabs = createTabs("Which events", "career-filter", FILTERS, (id) => {
-    filter = id;
+  const asked = page.event === undefined ? null : planIn(hands.source(), page.event);
+  let picked: EventId | null = asked?.id ?? null;
+  let onlyYours = false;
+  let month: SheetMonth = asked === null ? monthNow(hands.source()) : monthOf(asked);
+  /** The month on show, so that one that is only drawn anew stays where it is scrolled to. */
+  let shown = "";
+  const turnTo = (to: number): void => {
+    // The tabs are this season's. Only a letter about the next one leads to a sheet of that.
+    month = { season: hands.source().career.world.season, month: to };
     draw();
-  });
+  };
+  const months = monthsOf(hands.source());
+  const tabs = createTabs(
+    "Months",
+    "career-month",
+    months.map(({ name }, i) => ({ id: String(i), name: name.slice(0, 3) })),
+    (id) => turnTo(Number(id)),
+  );
+  tabs.element.classList.add("career-months");
+  for (const [i, tab] of [...tabs.element.querySelectorAll("button")].entries()) {
+    const { name, major } = months[i] ?? { name: "", major: false };
+    tab.setAttribute("aria-label", major ? `${name}, with a major` : name);
+    tab.dataset.major = String(major);
+  }
   const side = el("aside", "career-side hud-scrolls career-fades", "career-event");
-  const rows = createLongList({
+  const sheet = createMonthSheet({
     testId: "career-events",
     label: "Calendar",
-    kind: "career-events",
-    columns: ["When", "Event", "Winner gets", "You"],
-    onCursor: ({ id }) => {
-      picked = id;
-      const view = eventOf(hands.source(), id);
-      fillCard(side, id, view === null ? [] : eventCard(hands, view));
+    onCursor: ({ event }) => {
+      picked = event;
+      const view = eventOf(hands.source(), event);
+      fillCard(side, event, view === null ? [] : eventCard(hands, view));
     },
-    // Enter on a row does what its button does: the way over to it is the arrow to the right.
+    // Enter on a bar does what its button does: the way over to it is the arrow to the right.
     onOpen: () => hands.focus(side.querySelector<HTMLElement>("button")),
+    onTurn: (by) => tabs.turn(by === 1 ? "pageRight" : "pageLeft"),
   });
-  const empty = line("", "career-empty", "career-calendar-empty");
+  const only = button("career-link career-only", "career-only-yours", "Only what's for you", () => {
+    onlyYours = !onlyYours;
+    draw();
+  });
+  only.setAttribute("role", "switch");
   const automatic = button(
     "career-link career-automatic",
     "career-automatic",
@@ -44,21 +76,22 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     () => askAutomatic(hands),
   );
   const draw = (): void => {
-    const view = calendarOf(hands.source(), filter);
-    tabs.show(filter);
-    empty.hidden = view.empty === null;
-    empty.textContent = view.empty ?? "";
-    rows.element.hidden = view.empty !== null;
-    if (view.rows.length === 0) side.replaceChildren();
-    const at = view.rows.findIndex((r) => r.event === picked);
-    rows.show(view.rows.map(listRow), at >= 0 ? at : view.now);
+    const view = sheetOf(hands.source(), month, onlyYours);
+    const now = `${month.season} ${month.month}`;
+    tabs.show(String(month.month));
+    only.setAttribute("aria-checked", String(onlyYours));
+    const at = view.events.findIndex(({ event }) => event === picked);
+    sheet.show(view, at >= 0 ? at : view.now, now === shown);
+    shown = now;
+    if (view.empty !== null) {
+      fillCard(side, "", [line(view.empty, "career-empty", "career-calendar-empty")]);
+    }
   };
   element.append(
     box(
       "career-main career-plain",
-      box("career-bar", tabs.element, automatic),
-      rows.element,
-      empty,
+      box("career-month-sheet-stand", tabs.element, sheet.element),
+      box("career-month-sheet-foot", legend(), only, automatic),
     ),
     side,
   );
@@ -67,13 +100,26 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     title: "Calendar",
     draw,
     pages: true,
-    first: () => (rows.element.hidden ? tabs.element.querySelector("button") : rows.control),
+    first: () => sheet.control,
     press(press) {
-      if (document.activeElement === rows.control && rows.press(press)) return true;
+      if (document.activeElement === sheet.control && sheet.press(press)) return true;
       return tabs.turn(press);
     },
   };
 };
+
+/** What the bars look like. Whoever only hears them is told with each. */
+function legend(): HTMLElement {
+  const list = el("div", "career-legend", "career-legend");
+  list.setAttribute("aria-hidden", "true");
+  for (const { look, name } of LEGEND) {
+    const bar = el("span", "career-event-bar");
+    bar.dataset.look = look;
+    bar.dataset.major = String(look === "major");
+    list.append(box("career-legend-entry", bar, text(el("span"), name)));
+  }
+  return list;
+}
 
 /** The kinds of events the player is entered for without doing anything, each to be switched. */
 function askAutomatic(hands: Hands, at?: string): void {
@@ -94,20 +140,6 @@ function askAutomatic(hands: Hands, at?: string): void {
       },
     })),
   });
-}
-
-function listRow(row: EventRow): Parameters<ReturnType<typeof createLongList>["show"]>[0][number] {
-  const name = text(el("span", "career-event-name"), row.name);
-  name.dataset.major = String(row.major);
-  const state = text(el("span", "career-state"), row.says);
-  state.dataset.state = row.state;
-  return {
-    id: row.event,
-    cells: [row.dates, name, row.winner, state],
-    quiet: row.state === "over" || row.state === "closed",
-    you: row.state === "entered",
-    head: row.month,
-  };
 }
 
 function eventCard(hands: Hands, view: EventView): readonly HTMLElement[] {

@@ -873,27 +873,10 @@ button.career-slot:hover {
     calc(112 * var(--u));
 }
 
-.career-events {
-  --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(100 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
-}
-
-/* The heading on one line, and a million. */
-[data-text-size="large"] .career-events {
-  --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(118 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
-}
-
-[data-text-size="largest"] .career-events {
-  --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(138 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
-}
-
 @media (min-aspect-ratio: 149 / 100) {
   [data-text-size="largest"] .career-split {
     grid-template-columns: minmax(0, 1fr) calc(380 * var(--u));
   }
-}
-
-.career-events .career-row > :nth-child(3) {
-  white-space: nowrap;
 }
 
 .career-inbox-list {
@@ -920,8 +903,7 @@ button.career-slot:hover {
 
 .career-ranking
   :is(.career-list-head, .career-row)
-  > :is(:nth-child(1), :nth-child(4), :nth-child(5)),
-.career-events :is(.career-list-head, .career-row) > :nth-child(3) {
+  > :is(:nth-child(1), :nth-child(4), :nth-child(5)) {
   text-align: right;
 }
 
@@ -976,20 +958,410 @@ button.career-slot:hover {
   box-shadow: inset calc(3 * var(--u)) 0 0 var(--kit-brass);
 }
 
-.career-list-group {
-  padding: var(--kit-space-4) var(--kit-space-4) var(--kit-space-1);
-  color: var(--kit-brass);
+/* The calendar: a month on paper, with a tab for each. */
+.career-month-sheet-stand {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.career-months {
+  flex: none;
+  flex-wrap: nowrap;
+  padding: 0 var(--kit-space-3);
+}
+
+.career-months .career-tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: calc(6 * var(--u)) 0 calc(5 * var(--u));
+  border-radius: var(--kit-radius-m) var(--kit-radius-m) 0 0;
+  background:
+    linear-gradient(var(--kit-card-stain), var(--kit-card-stain)),
+    linear-gradient(var(--kit-card-stain), var(--kit-card-stain)), var(--kit-card-shade);
+  color: var(--kit-card-ink);
+  text-align: center;
+}
+
+.career-months .career-tab:hover {
+  background: var(--kit-card-shade);
+}
+
+.career-months .career-tab[aria-selected="true"] {
+  background: var(--kit-card);
+  box-shadow: none;
+  color: var(--kit-claret);
+  font-weight: 700;
+}
+
+/* A month with a major. */
+.career-months .career-tab[data-major="true"]::after {
+  content: "";
+  position: absolute;
+  top: calc(4 * var(--u));
+  right: calc(4 * var(--u));
+  width: calc(7 * var(--u));
+  height: calc(7 * var(--u));
+  border: 1px solid var(--kit-card);
+  border-radius: 50%;
+  background: var(--kit-claret);
+}
+
+.career-month-sheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--kit-space-1) 0 var(--kit-space-2) var(--kit-space-3);
+  border-radius: var(--kit-radius-m);
+  background: linear-gradient(120deg, var(--kit-card-light), transparent 60%), var(--kit-card);
+  color: var(--kit-card-ink);
+}
+
+.career .career-month-sheet:focus-visible {
+  outline: none;
+  box-shadow: var(--kit-glow-focus);
+}
+
+.career-month-sheet-title {
+  padding: var(--kit-space-1) var(--kit-space-2);
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+}
+
+.career-month-sheet-title[hidden] {
+  display: none;
+}
+
+.career-month-sheet-head,
+.career-week {
+  display: grid;
+  grid-template-columns: calc(3.2 * var(--kit-text-xs)) repeat(7, minmax(0, 1fr));
+}
+
+.career-month-sheet-head {
+  flex: none;
+  /* As wide as the weeks, which have a scroll bar beside them. */
+  overflow-y: scroll;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.career-month-sheet-head > span {
+  padding: calc(2 * var(--u)) calc(7 * var(--u));
+}
+
+.career .career-month-sheet-weeks {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  scrollbar-color: var(--kit-card-ink-soft) transparent;
+}
+
+/* The dates, a line for each event of a day (`LANES`), and what is left. */
+.career-week {
+  --line: calc(1.2 * var(--kit-text-xs) + 9 * var(--u));
+  flex: 1 0 auto;
+  grid-template-rows: auto repeat(2, var(--line)) minmax(calc(3 * var(--u)), 1fr);
+  border-top: 1px solid var(--kit-card-edge);
+}
+
+.career-week[data-now="true"] {
+  background: var(--kit-tint-brass);
+  box-shadow: inset calc(3 * var(--u)) 0 0 var(--kit-brass-deep);
+}
+
+.career-week-number {
+  grid-row: 1;
+  grid-column: 1;
+  padding: calc(3 * var(--u)) 0 0 calc(5 * var(--u));
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-2xs);
+  white-space: nowrap;
+}
+
+.career-week[data-now="true"] .career-week-number {
+  color: var(--kit-card-ink);
+  font-weight: 700;
+}
+
+.career-day {
+  grid-row: 1 / -1;
+  padding: calc(1 * var(--u)) calc(3 * var(--u));
+  border-left: 1px solid var(--kit-card-edge);
   font-size: var(--kit-text-s);
   font-weight: 700;
+  line-height: 1.2;
 }
 
-.career-event-name[data-major="true"] {
-  font-weight: 700;
+.career-day[data-weekend="true"] {
+  background: var(--kit-card-stain);
 }
 
-.career-state[data-state="entered"],
-.career-state[data-state="now"] {
-  color: var(--kit-good);
+.career-day[data-other="true"] {
+  color: var(--kit-card-ink-soft);
+  font-weight: 500;
+}
+
+/* Today is ringed by hand. */
+.career-day > span {
+  display: inline-block;
+  min-width: 1.2em;
+  padding: 0 calc(4 * var(--u));
+  border: calc(2 * var(--u)) solid transparent;
+  border-radius: 50%;
+  text-align: center;
+}
+
+.career-day[data-today="true"] > span {
+  border-color: var(--kit-claret);
+}
+
+/*
+ * An event over its days. How it is filled says where the player stands with it, so nothing hangs on the colour:
+ * full with a tick where they are in, an outline where they can be, flat where they can't, and struck through
+ * once it is over. A major has a star.
+ */
+.career-event-bar {
+  --mark: "";
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: calc(3 * var(--u));
+  min-width: 0;
+  margin: calc(1 * var(--u)) calc(3 * var(--u));
+  padding: 0 calc(5 * var(--u));
+  overflow: hidden;
+  border: calc(1.5 * var(--u)) solid transparent;
+  border-radius: var(--kit-radius-s);
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.career-week > .career-event-bar {
+  container-type: inline-size;
+}
+
+.career-event-bar[data-look="entered"] {
+  --mark: "✓";
+  background: var(--kit-navy);
+  color: var(--kit-on-enamel);
+}
+
+.career-event-bar[data-look="open"] {
+  border-color: var(--kit-navy);
+  background: var(--kit-card);
+  color: var(--kit-navy);
+}
+
+.career-event-bar[data-look="major"] {
+  background: var(--kit-claret);
+  color: var(--kit-on-enamel);
+}
+
+.career-event-bar[data-look="closed"] {
+  background: var(--kit-card-stain);
+}
+
+.career-event-bar[data-look="over"] {
+  border-color: var(--kit-card-edge);
+  text-decoration: line-through;
+}
+
+.career-event-bar[data-look="entered"]::before,
+.career-event-bar[data-major="true"]::before {
+  content: var(--mark);
+  flex: none;
+}
+
+.career-event-bar[data-major="true"] {
+  --mark: "★";
+}
+
+.career-event-bar[data-look="entered"][data-major="true"] {
+  --mark: "✓ ★";
+}
+
+/* It goes on from the week before, or into the next. */
+.career-event-bar[data-begins="false"] {
+  margin-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.career-event-bar[data-ends="false"] {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* The same in the legend, small. */
+.career-legend .career-event-bar {
+  justify-content: center;
+  width: calc(26 * var(--u));
+  height: calc(1.3 * var(--kit-text-xs));
+  margin: 0;
+  padding: 0;
+  background-color: var(--kit-card);
+  font-size: var(--kit-text-2xs);
+  cursor: default;
+}
+
+.career-legend .career-event-bar[data-look="entered"] {
+  background: var(--kit-navy);
+}
+
+.career-legend .career-event-bar[data-look="major"] {
+  background: var(--kit-claret);
+}
+
+.career-legend .career-event-bar[data-look="closed"] {
+  background: linear-gradient(var(--kit-card-stain), var(--kit-card-stain)), var(--kit-card-shade);
+}
+
+.career-legend .career-event-bar[data-look="over"] {
+  width: auto;
+  padding: 0 calc(4 * var(--u));
+}
+
+.career-legend .career-event-bar[data-look="over"]::before {
+  content: "abc";
+}
+
+.career-week > .career-event-bar:hover {
+  box-shadow: 0 0 0 calc(1 * var(--u)) var(--kit-card-ink-soft);
+}
+
+.career-week > .career-event-bar[data-cursor="true"] {
+  box-shadow:
+    0 0 0 calc(1 * var(--u)) var(--kit-card),
+    0 0 0 calc(3.5 * var(--u)) var(--kit-brass-deep);
+}
+
+/* One or two days have room for a long name or a shorter one: how wide a bar has to be, by its letters. */
+.career-event-bar-less {
+  display: none;
+}
+
+@container (max-width: 4.7em) {
+  [data-room="8"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="8"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
+@container (max-width: 5.2em) {
+  [data-room="10"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="10"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
+@container (max-width: 5.7em) {
+  [data-room="11"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="11"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
+@container (max-width: 6.9em) {
+  [data-room="13"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="13"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
+@container (max-width: 8.1em) {
+  [data-room="16"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="16"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
+@container (max-width: 9.1em) {
+  [data-room="18"] > .career-event-bar-long {
+    display: none;
+  }
+
+  [data-room="18"] > .career-event-bar-less {
+    display: inline;
+  }
+}
+
+/* The narrowest day keeps the number and not the tick: a full bar still is one the player is in. */
+@container (max-width: 4.6em) {
+  .career-event-bar[data-room]::before {
+    display: none;
+  }
+}
+
+.career-month-sheet-foot,
+.career-legend {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kit-space-1) var(--kit-space-5);
+}
+
+.career-legend {
+  flex: 1 1 auto;
+}
+
+.career-legend-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-2);
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-xs);
+}
+
+/* A box to tick, before its words. */
+.career-only {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-2);
+}
+
+.career-only::before {
+  content: "";
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  border: calc(1.5 * var(--u)) solid currentcolor;
+  border-radius: calc(2 * var(--u));
+  line-height: 0.8;
+  text-align: center;
+}
+
+.career-only[aria-checked="true"]::before {
+  content: "✓";
 }
 
 /* Whoever, or whatever, is beside the list. */
@@ -2211,6 +2583,10 @@ button.career-slot:hover {
   .career-split {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .career-split.career-calendar {
+    grid-template-rows: minmax(0, 5fr) minmax(0, 3fr);
   }
 
   .career-versus {
