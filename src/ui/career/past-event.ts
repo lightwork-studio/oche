@@ -83,7 +83,13 @@ function traceOf(source: CareerSource, plan: EventPlan): Way | null {
   const best = record?.best;
   // A day of the School that is won isn't a title.
   if (best?.event === id) return best.left === 0 ? way(last, true) : way(best.round, false);
-  return paidFor(source, plan) > 0 && plan.kind !== "thursday-final" ? way("", false) : null;
+  const paid = paidFor(source, plan);
+  if (plan.kind === "thursday-final") {
+    // It also pays those whom the table left out of it, and less than anybody who played.
+    const [first] = plan.rounds;
+    return first !== undefined && paid >= first.loser ? way(first.name, false) : null;
+  }
+  return paid > 0 ? way("", false) : null;
 }
 
 function paidFor({ career: { world } }: CareerSource, { id }: EventPlan): number {
@@ -193,7 +199,7 @@ export function pastOf(source: CareerSource, plan: EventPlan): PastView {
   const winner = winnerText(source, plan);
   const found = wayTo(source, plan);
   if (found === null) {
-    // The last night also pays those whom the table left out of it.
+    // What is left of them in `traceOf`: those whom the table left out of the last night.
     const paid = paidFor(source, plan);
     if (paid > 0) {
       const words = `You didn't reach the last night. Your place in the table paid ${money(paid)}.`;

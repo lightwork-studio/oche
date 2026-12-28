@@ -144,23 +144,25 @@ describe("an event without the player", () => {
     const [winner = 0, finalist = 0] = career.world.people
       .map((p) => p.id)
       .filter((id) => id !== career.world.playerId);
-    const result = {
+    const paid = (amount: number) => ({
       id: night.id,
       kind: night.kind,
       at: 0,
       winner,
       finalist,
       through: [],
-      payments: [[career.world.playerId ?? 0, 75_000] as const],
-    };
-    const source = at({
-      world: { ...career.world, results: [...career.world.results, result] },
+      payments: [[career.world.playerId ?? 0, amount] as const],
     });
+    const paying = (amount: number): CareerSource =>
+      at({ world: { ...career.world, results: [...career.world.results, paid(amount)] } });
+    const source = paying(75_000);
     expect(shortResultOf(source, night)?.yours).toBe(false);
     expect(pastOf(source, night)).toMatchObject({
       title: null,
       notes: ["You didn't reach the last night. Your place in the table paid £75,000."],
     });
+    // Whoever lost its semi-final was there, and is paid more.
+    expect(pastOf(paying(85_000), night).title).toBe("Out in the semi-finals");
   });
 
   it("has nobody who wins a league night alone", () => {
