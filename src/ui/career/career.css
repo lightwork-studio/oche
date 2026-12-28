@@ -1421,15 +1421,8 @@ button.career-slot:hover {
   font-size: var(--kit-text-xs);
 }
 
-.career-seasons-stand[hidden] {
+.career-seasons[hidden] {
   display: none;
-}
-
-.career-seasons-stand .career-field {
-  display: flex;
-  align-items: center;
-  gap: var(--kit-space-2);
-  margin: 0;
 }
 
 /* A box to tick, before its words. */

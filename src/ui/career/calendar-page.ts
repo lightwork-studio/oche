@@ -71,31 +71,24 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     draw();
   });
   only.setAttribute("role", "switch");
-  const seasonsStand = el("div", "career-seasons-stand");
-  /** The seasons to look back at. There is nothing to pick in the first one. */
-  const drawSeasons = (): void => {
-    const { season } = hands.source().career.world;
-    const all = seasonsIn(hands.source());
-    seasonsStand.hidden = all.length < 2;
-    const now = Math.min(month.season, season);
-    const stands = `${all.join(" ")}`;
-    if (seasonsStand.dataset.seasons !== stands) {
-      seasonsStand.dataset.seasons = stands;
-      seasons = picker(
-        "Season",
-        "career-calendar-season",
-        all.map((n) => ({ id: String(n), name: n === season ? `${n}, now` : String(n) })),
-        String(now),
-        (id) => {
-          month = { season: Number(id), month: month.month };
-          draw();
-        },
-      );
-      seasonsStand.replaceChildren(seasons.row);
-    }
-    seasons?.pick(String(now));
-  };
-  let seasons: ReturnType<typeof picker<string>> | null = null;
+  // Those to look back at, and the next one where a letter led to it.
+  const now = hands.source().career.world.season;
+  const all = [...seasonsIn(hands.source()), ...(month.season > now ? [month.season] : [])];
+  const seasons = picker(
+    "Season",
+    "career-calendar-season",
+    all.map((season) => ({
+      id: String(season),
+      name: season === now ? `${season}, now` : String(season),
+    })),
+    String(month.season),
+    (id) => {
+      month = { season: Number(id), month: month.month };
+      draw();
+    },
+  );
+  seasons.row.classList.add("career-seasons");
+  seasons.row.hidden = all.length < 2;
   const automatic = button(
     "career-link career-automatic",
     "career-automatic",
@@ -104,13 +97,13 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
   );
   const draw = (): void => {
     const view = sheetOf(hands.source(), month, onlyYours);
-    const now = `${month.season} ${month.month}`;
+    const sheetNow = `${month.season} ${month.month}`;
     tabs.show(String(month.month));
-    drawSeasons();
+    seasons.pick(String(month.season));
     only.setAttribute("aria-checked", String(onlyYours));
     const at = view.events.findIndex(({ event }) => event === picked);
-    sheet.show(view, at >= 0 ? at : view.now, now === shown);
-    shown = now;
+    sheet.show(view, at >= 0 ? at : view.now, sheetNow === shown);
+    shown = sheetNow;
     if (view.empty !== null) {
       fillCard(side, "", [line(view.empty, "career-empty", "career-calendar-empty")]);
     }
@@ -119,7 +112,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     box(
       "career-main career-plain",
       box("career-month-sheet-stand", tabs.element, sheet.element),
-      box("career-month-sheet-foot", legend(), seasonsStand, only, automatic),
+      box("career-month-sheet-foot", legend(), seasons.row, only, automatic),
     ),
     side,
   );

@@ -482,7 +482,7 @@ function playedIn(data: Career): readonly object[] {
   const kept = new Set(data.events.map((e) => e.event));
   const events = [...new Set(data.matches.map((m) => m.event))].filter((id) => !kept.has(id));
   return events.map((event) => {
-    const last = data.matches.findLast((m) => m.event === event);
+    const last = data.matches.filter((m) => m.event === event).at(-1);
     return { event, round: last?.round, won: last?.won };
   });
 }
