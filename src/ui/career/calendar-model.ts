@@ -76,8 +76,11 @@ export interface SheetBar {
 
 export type EventState = "over" | "now" | "entered" | "open" | "closed";
 
-/** How an event is drawn. A major that isn't for the player still stands out. */
-export type EventLook = "entered" | "open" | "major" | "closed" | "over";
+/**
+ * How an event is drawn. `blocked` is one the player may play, but not as things stand: it is too dear, or its
+ * days are taken. A major that isn't for them still stands out.
+ */
+export type EventLook = "entered" | "open" | "blocked" | "major" | "closed" | "over";
 
 export interface CalendarEvent {
   readonly event: EventId;
@@ -249,7 +252,7 @@ export function sheetOf(
       bars: barsOf(spans, monday),
     };
   });
-  const isYours = ({ state }: CalendarEvent): boolean => state === "entered" || state === "open";
+  const isYours = ({ look }: CalendarEvent): boolean => look === "entered" || look === "open";
   const isAhead = ({ state }: CalendarEvent): boolean => state !== "over";
   const at = [isYours, isAhead].map((is) => events.findIndex(is)).find((i) => i >= 0);
   const name = MONTH_NAMES[month] ?? "";
@@ -309,7 +312,7 @@ export function eventsOf(
         ...shortNames(plan),
         major,
         state,
-        look: lookOf(state, major, isYours),
+        look: lookOf(source, state, preview, isYours),
         says,
         label: [plan.name, datesOf(plan), ...(major ? ["a major"] : []), says].join(", "),
       },
@@ -317,10 +320,18 @@ export function eventsOf(
   });
 }
 
-function lookOf(state: EventState, major: boolean, isYours: boolean): EventLook {
-  if (state === "over" || state === "open") return state;
-  if (state === "entered" || isYours) return "entered";
-  return major ? "major" : "closed";
+function lookOf(
+  source: CareerSource,
+  state: EventState,
+  { plan, entry: check, ok }: EventPreview,
+  isYours: boolean,
+): EventLook {
+  if (state === "over") return "over";
+  if (state === "open") return ok ? "open" : "blocked";
+  // Whoever went out in its qualifier isn't in it any more.
+  if (isYours && inQualifier(source, plan) !== "out") return "entered";
+  if (!check.ok && check.why === "same-days") return "blocked";
+  return MAJORS.has(plan.kind) ? "major" : "closed";
 }
 
 /** What the player could play. An event that only clashes with one they are in still belongs to them. */
@@ -393,6 +404,8 @@ function weeksTo({ career: { world } }: CareerSource, { season, week }: EventPla
 
 function stateOf(source: CareerSource, { plan, entry: check, why }: EventPreview): EventState {
   if (weeksTo(source, plan) + (plan.rounds.at(-1)?.week ?? 0) < 0) return "over";
+  // Monday's event is over on Tuesday, though the week isn't.
+  if (source.career.world.results.some(({ id }) => id === plan.id)) return "over";
   if (check.ok && check.entered) return "entered";
   if (check.ok && why !== "entry") return "open";
   // Entered, though the player may not play there any more.

@@ -89,6 +89,8 @@ describe("the way through a qualifier", () => {
         expect(eventOf(source, plan.id)?.text, plan.name).toContain(words[stands]);
         const says = { out: "Out", through: "Entered", playing: "In the qualifier" };
         expect(row.says, plan.name).toBe(says[stands]);
+        if (stands === "out") expect(["closed", "major"], plan.name).toContain(row.look);
+        else expect(row.look, plan.name).toBe("entered");
         said.add(stands);
       }
     }
@@ -452,11 +454,54 @@ describe("how an event looks on the sheet", () => {
   it("tells apart what the player is in, can enter, can't and what is over", () => {
     const all = [...pubEvents, ...tourEvents];
     for (const { state, look, major } of all) {
-      if (state === "over" || state === "open" || state === "entered") expect(look).toBe(state);
+      if (state === "over" || state === "entered") expect(look).toBe(state);
       if (state === "closed") expect(look).toBe(major ? "major" : "closed");
     }
     const looks = new Set(all.map(({ look }) => look));
     expect([...looks].sort()).toEqual(["closed", "entered", "major", "open", "over"]);
+  });
+
+  it("only is that of an open one where the button to enter works", () => {
+    const broke = { ...pub.career, money: { ...pub.career.money, account: 0 } };
+    const source = at(pub, broke);
+    const events = seasonOf(source).filter(({ state }) => state === "open");
+    expect(events.filter(({ look }) => look === "blocked").length).toBeGreaterThan(0);
+    for (const { event, look, name } of events) {
+      expect(look === "open", name).toBe(eventOf(source, event)?.can);
+    }
+  });
+
+  it("isn't that of an open one while its days are taken by one the player is in", () => {
+    const rich = { ...pub.career, money: { ...pub.career.money, account: 100_000_00 } };
+    const open = calendarIn(pub).find((p) => p.kind === "open" && p.week > 14);
+    const lookIn = (career: Career) =>
+      new Map(seasonOf(at(pub, career)).map((e) => [e.event, e] as const));
+    const [before, after] = [lookIn(rich), lookIn(pub.api.enter(rich, open?.id ?? ""))];
+    expect(after.get(open?.id ?? "")?.look).toBe("entered");
+    const taken = [...after.values()].filter(
+      ({ event, look }) => look === "blocked" && before.get(event)?.look === "open",
+    );
+    expect(taken.map(({ says }) => says)).toContain("Same days");
+  });
+
+  it("is over once it has been played to its end, also while its week goes on", () => {
+    let seen = 0;
+    for (const career of playOn(tour, 12)) {
+      const { world } = career;
+      const source = at(tour, career);
+      const done = calendarIn(source).filter(
+        (p) =>
+          p.kind !== "qualifier" &&
+          p.week === world.week &&
+          world.results.some(({ id }) => id === p.id),
+      );
+      for (const event of eventsOf(source, done)) {
+        expect(event, event.name).toMatchObject({ state: "over", look: "over", says: "Played" });
+        expect(eventOf(source, event.event)?.text).toBe("Over and done with.");
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 
   it("is that of one the player is in while they play it", () => {

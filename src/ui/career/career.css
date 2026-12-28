@@ -1069,7 +1069,9 @@ button.career-slot:hover {
 .career-week {
   --line: calc(1.2 * var(--kit-text-xs) + 9 * var(--u));
   flex: 1 0 auto;
-  grid-template-rows: auto repeat(2, var(--line)) minmax(calc(3 * var(--u)), 1fr);
+  grid-template-rows:
+    calc(1.2 * var(--kit-text-s) + 7 * var(--u)) repeat(2, var(--line))
+    minmax(calc(3 * var(--u)), 1fr);
   border-top: 1px solid var(--kit-card-edge);
 }
 
@@ -1126,8 +1128,8 @@ button.career-slot:hover {
 
 /*
  * An event over its days. How it is filled says where the player stands with it, so nothing hangs on the colour:
- * full with a tick where they are in, an outline where they can be, flat where they can't, and struck through
- * once it is over. A major has a star.
+ * full with a tick where they are in, an outline where they can be, a dashed one where they can't be right now,
+ * flat where it isn't for them, and struck through once it is over. A major has a star.
  */
 .career-event-bar {
   --mark: "";
@@ -1163,6 +1165,11 @@ button.career-slot:hover {
   border-color: var(--kit-navy);
   background: var(--kit-card);
   color: var(--kit-navy);
+}
+
+.career-event-bar[data-look="blocked"] {
+  border-color: var(--kit-card-ink-soft);
+  border-style: dashed;
 }
 
 .career-event-bar[data-look="major"] {
@@ -1214,6 +1221,8 @@ button.career-slot:hover {
   margin: 0;
   padding: 0;
   background-color: var(--kit-card);
+  /* Paper round it, as on the sheet, or an outline is lost on the wood. */
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--kit-card);
   font-size: var(--kit-text-2xs);
   cursor: default;
 }

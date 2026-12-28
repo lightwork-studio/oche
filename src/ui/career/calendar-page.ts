@@ -19,6 +19,7 @@ import { planIn } from "./source";
 const LEGEND: readonly { readonly look: EventLook; readonly name: string }[] = [
   { look: "entered", name: "You're in" },
   { look: "open", name: "Open to you" },
+  { look: "blocked", name: "Not right now" },
   { look: "major", name: "Major" },
   { look: "closed", name: "Not for you" },
   { look: "over", name: "Over" },
@@ -60,7 +61,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
       const view = eventOf(hands.source(), event);
       fillCard(side, event, view === null ? [] : eventCard(hands, view));
     },
-    // Enter on a bar does what its button does: the way over to it is the arrow to the right.
+    // Enter on a bar leads to its button. So does the arrow to the right, from the last event of a week.
     onOpen: () => hands.focus(side.querySelector<HTMLElement>("button")),
     onTurn: (by) => tabs.turn(by === 1 ? "pageRight" : "pageLeft"),
   });
