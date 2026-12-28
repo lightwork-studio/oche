@@ -1440,10 +1440,34 @@ test("the calendar says how the events went that are over", async ({ page }) => 
   await expect(page.getByTestId("career-events-title")).toBeHidden();
   await expect(all).toHaveCount(now);
 
+  // Its own draw, and not that of the qualifier the player went out in.
+  await pressOn(page.getByTestId("career-month-1"));
+  await pressOn(eventsOn(page, /^Passport Tour 1, .+, Over, out in qualifying round/));
+  await pressOn(page.getByTestId("career-event-draw"));
+  await expect(page.getByTestId("career-draw-event")).toHaveValue("3:continental-01");
+
   await open(page, "career-pub");
   await pressOn(page.getByTestId("career-nav-calendar"));
   await expect(page.getByTestId("career-events")).toBeVisible();
   await expect(season).toBeHidden();
+});
+
+test("a letter about an earlier season leads there, and there is a way back", async ({ page }) => {
+  await open(page, "career-calendar");
+  await pressOn(page.getByTestId("career-nav-office"));
+  await pressOn(page.getByTestId("career-all-messages"));
+  const about = page.getByTestId("career-letter-event");
+  await pressOn(
+    page.getByTestId("career-inbox-list").getByRole("option", { name: /Floor Event 32/ }),
+  );
+  await expect(about).toHaveText("See the event");
+  await pressOn(about);
+  await expect(page.getByTestId("career-event-title")).toHaveText("Floor Event 32");
+  await expect(page.getByTestId("career-events-title")).toHaveText(/^Season 2, /);
+  const season = page.getByTestId("career-calendar-season");
+  await expect(season).toHaveValue("2");
+  await season.selectOption("3");
+  await expect(page.getByTestId("career-events-title")).toBeHidden();
 });
 
 test("what isn't for the player can be left out of the calendar", async ({ page }) => {

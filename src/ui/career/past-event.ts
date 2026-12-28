@@ -80,8 +80,15 @@ function traceOf(source: CareerSource, plan: EventPlan): Way | null {
   if (finalist === you) return way(last, false);
   const record = history.find(({ season }) => season === plan.season);
   if (record?.titles.includes(id)) return way(last, true);
-  if (record?.best?.event === id) return way(record.best.round, false);
-  return result?.payments.some(([who]) => who === you) ? way("", false) : null;
+  const best = record?.best;
+  // A day of the School that is won isn't a title.
+  if (best?.event === id) return best.left === 0 ? way(last, true) : way(best.round, false);
+  return paidFor(source, plan) > 0 && plan.kind !== "thursday-final" ? way("", false) : null;
+}
+
+function paidFor({ career: { world } }: CareerSource, { id }: EventPlan): number {
+  const payments = world.results.find((r) => r.id === id)?.payments ?? [];
+  return payments.reduce((sum, [who, n]) => (who === world.playerId ? sum + n : sum), 0);
 }
 
 /** Whether the player had more matches in a season than its reports can account for. */
@@ -186,6 +193,12 @@ export function pastOf(source: CareerSource, plan: EventPlan): PastView {
   const winner = winnerText(source, plan);
   const found = wayTo(source, plan);
   if (found === null) {
+    // The last night also pays those whom the table left out of it.
+    const paid = paidFor(source, plan);
+    if (paid > 0) {
+      const words = `You didn't reach the last night. Your place in the table paid ${money(paid)}.`;
+      return { title: null, winner, matches: [], figures: [], notes: [words] };
+    }
     const isOpen = isIncomplete(source, plan.season);
     const notes = isOpen ? ["Whether you were in it wasn't written down."] : [];
     return { title: null, winner, matches: [], figures: [], notes };

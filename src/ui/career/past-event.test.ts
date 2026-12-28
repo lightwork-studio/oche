@@ -139,6 +139,30 @@ describe("an event without the player", () => {
     }
   });
 
+  it("isn't one the player was in where only their place in the table was paid", () => {
+    const night = plan("3:thursday-final");
+    const [winner = 0, finalist = 0] = career.world.people
+      .map((p) => p.id)
+      .filter((id) => id !== career.world.playerId);
+    const result = {
+      id: night.id,
+      kind: night.kind,
+      at: 0,
+      winner,
+      finalist,
+      through: [],
+      payments: [[career.world.playerId ?? 0, 75_000] as const],
+    };
+    const source = at({
+      world: { ...career.world, results: [...career.world.results, result] },
+    });
+    expect(shortResultOf(source, night)?.yours).toBe(false);
+    expect(pastOf(source, night)).toMatchObject({
+      title: null,
+      notes: ["You didn't reach the last night. Your place in the table paid £75,000."],
+    });
+  });
+
   it("has nobody who wins a league night alone", () => {
     const nights = over.filter(({ event }) => plan(event).kind === "pub");
     expect(nights.length).toBeGreaterThan(0);
@@ -229,6 +253,18 @@ describe("a career from before the calendar looked back", () => {
     }
   });
 
+  it("knows a School day that was a season's best as won", () => {
+    const day = after.tour.calendar(1).find((p) => p.kind === "school-first");
+    if (day === undefined) throw new Error("there is no School");
+    const best = { event: day.id, kind: day.kind, round: "Winner", left: 0 };
+    const source: CareerSource = {
+      ...old,
+      career: { ...old.career, history: history.map((h) => (h.season === 1 ? { ...h, best } : h)) },
+    };
+    expect(pastOf(source, day).title).toBe("You're through");
+    expect(shortResultOf(source, day)?.text).toBe("Through");
+  });
+
   it("misses nothing in an event that counts for no ranking and has all else", () => {
     const groups: CareerSource = { ...after, career: decodeCareer(v1Groups) };
     const view = pastOf(groups, plan("1:open-42"));
@@ -245,7 +281,7 @@ describe("the words on a bar", () => {
 
   it("are as much of the name and the result as a day has room for", () => {
     expect(words("Won", "Won", 1).long).toEqual({ name: "Floor 3", result: "Won" });
-    expect(words("Last 32", "L32", 1).long).toEqual({ name: "Fl. 3", result: "Last 32" });
+    expect(words("Last 32", "L32", 1).long).toEqual({ name: "Floor 3", result: "Last 32" });
     const series = { ...event, short: "Chalkboard 24", tiny: "Ch. 24" };
     expect(words("Quarters", "QF", 1, series).long).toEqual({ name: "Ch. 24", result: "QF" });
     // Where there is hardly any, how the player did counts more than the name.

@@ -254,14 +254,29 @@ interface Words {
   readonly result: string;
 }
 
-/** The letters a bar can have room for (`data-room`). The style knows how wide a bar has to be for them. */
-const ROOMS = [8, 10, 11, 13, 14, 16, 18, 22, 28, 36, 46] as const;
-/** What a tick or a star takes, in letters. */
-const TICK = 3;
-/** The letters a single day has room for in the usual window. */
-const ONE_DAY = 14;
+/** How wide a bar's writing can be (`data-room`), in em. The style shows the lesser words where a bar isn't wider. */
+const ROOMS = [4.5, 5.5, 6, 6.5, 7, 7.5, 8.5, 10, 12.5, 15, 24] as const;
+/** What a tick or a star takes with the gap after it, in em. */
+const TICK = 1.2;
+/** Between the name and the result. */
+const GAP = 0.4;
+/** What a single day has room for in the usual window. */
+const ONE_DAY = 7.5;
 /** And every day of a longer bar in the narrowest one. */
-const LEAST = 6;
+const LEAST = 3.3;
+
+/** How wide letters are in the bars' type, at their boldest and rounded up. */
+const WIDTHS: readonly (readonly [letters: RegExp, em: number])[] = [
+  [/[ ']/, 0.26],
+  [/[ijlI.]/, 0.34],
+  [/[frt-]/, 0.42],
+  [/[csvxzJ]/, 0.51],
+  [/[FLSTY]/, 0.58],
+  [/[mw]/, 0.83],
+  [/[MW]/, 0.93],
+  [/\p{Lu}/u, 0.72],
+];
+const WIDTH = 0.58;
 
 /** What a bar of so many days says where it has room, and where it hasn't. */
 export function wordsOn(
@@ -281,14 +296,14 @@ export function wordsOn(
       ? bare
       : ([name, short, tiny]
           .map((words): Words => ({ name: words, result: brief }))
-          .find((words) => days > 1 && lettersOf(words) <= days * LEAST) ?? {
+          .find((words) => days > 1 && widthOf(words) <= days * LEAST) ?? {
           name: "",
           result: brief,
         });
   if (days > 1) return { long: { name, result: result.text }, less };
   const long = [result.text, ...(result.brief === null ? [] : [result.brief])]
     .flatMap((how) => [short, tiny].map((words): Words => ({ name: words, result: how })))
-    .find((words) => lettersOf(words) <= ONE_DAY);
+    .find((words) => widthOf(words) <= ONE_DAY);
   // Somebody's long name may leave no room for the event's.
   return { long: long ?? plain(short), less };
 }
@@ -300,11 +315,15 @@ function wordsOf({ name, result }: Words): readonly HTMLElement[] {
   ];
 }
 
-function lettersOf({ name, result }: Words): number {
-  return name.length + result.length + (name === "" || result === "" ? 0 : 1);
+function widthOf({ name, result }: Words): number {
+  const letters = [...name, ...result].reduce(
+    (sum, letter) => sum + (WIDTHS.find(([some]) => some.test(letter))?.[1] ?? WIDTH),
+    0,
+  );
+  return letters + (name === "" || result === "" ? 0 : GAP);
 }
 
 function roomFor(words: Words, marks: number): number {
-  const letters = lettersOf(words) + marks;
-  return ROOMS.find((room) => letters <= room) ?? ROOMS[ROOMS.length - 1] ?? 0;
+  const width = widthOf(words) + marks;
+  return ROOMS.find((room) => width <= room) ?? ROOMS[ROOMS.length - 1] ?? 0;
 }
