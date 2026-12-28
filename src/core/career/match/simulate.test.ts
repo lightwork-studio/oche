@@ -15,11 +15,12 @@ import {
   startCareerMatch,
   viewOf,
 } from "./match";
+import { type Side, scoreOf } from "./score";
 import type { MatchSetup } from "./setup";
 import {
   concede,
   drawLots,
-  fromTheDecider,
+  fromTheMatchLeg,
   nearerTheBull,
   simulateLegs,
   simulateRest,
@@ -39,21 +40,55 @@ const LEVEL: MatchSetup = {
 describe("legs nobody plays", () => {
   const profile = { average: 80, checkoutRate: 0.35 };
 
-  it("take a match to the leg that decides it, for the player to join", () => {
+  it("take a match to the first leg that can win it for either, for the player to join", () => {
     const setup: MatchSetup = { ...LEVEL, length: { legs: 4 } };
-    let joined = 0;
-    for (let i = 0; i < 12; i++) {
-      const legs = simulateLegs(setup, profile, createRng(`x${i}`), [], fromTheDecider(setup));
-      if (scoreAfter(setup, legs).winner !== null) {
-        expect(() => start(setup, legs)).toThrow("over");
-        continue;
-      }
-      joined++;
+    const scores = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      const legs = simulateLegs(setup, profile, createRng(`x${i}`), [], fromTheMatchLeg(setup));
       const match = start(setup, legs);
-      expect(viewOf(match)).toMatchObject({ legs: [3, 3], decidingLeg: true });
+      const [own, theirs] = viewOf(match).legs;
+      // One has three of the four legs, and the other never had: so 3–3 is no place to join at.
+      expect(Math.max(own, theirs)).toBe(3);
+      expect(Math.min(own, theirs)).toBeLessThan(3);
       expect(match.legs.every((l) => !l.played)).toBe(true);
+      scores.add(own > theirs ? "ahead" : "behind");
     }
-    expect(joined).toBeGreaterThan(0);
+    expect(scores.size).toBe(2);
+  });
+
+  /** Whether a match is joined after legs won by these sides: "0" the player's, "1" the opponent's. */
+  const joinsAfter = (length: MatchSetup["length"], winners: string): boolean =>
+    fromTheMatchLeg({ ...SETUP, length })(
+      scoreOf(
+        length,
+        0,
+        [...winners].map((w) => Number(w) as Side),
+      ),
+    );
+
+  it("stop where the next leg can win the last set, not just any", () => {
+    for (const length of [
+      { legs: 3, sets: 2 },
+      { legs: 3, sets: 2, doubleIn: true },
+    ] as const) {
+      expect(joinsAfter(length, "00")).toBe(false);
+      expect(joinsAfter(length, "0101")).toBe(false);
+      expect(joinsAfter(length, "000")).toBe(false);
+      // A set up, two legs into the next one: the opponent's two win no more than a set.
+      expect(joinsAfter(length, "000" + "11")).toBe(false);
+      expect(joinsAfter(length, "000" + "00")).toBe(true);
+      expect(joinsAfter(length, "000" + "111" + "11")).toBe(true);
+    }
+  });
+
+  it("stop at a match leg before two clear legs are needed, in the last set too", () => {
+    const length = { legs: 3, clear: 3 };
+    expect(joinsAfter(length, "01")).toBe(false);
+    expect(joinsAfter(length, "00")).toBe(true);
+    expect(joinsAfter(length, "001")).toBe(true);
+    const sets = { ...length, sets: 2 };
+    expect(joinsAfter(sets, "000" + "111" + "01")).toBe(false);
+    expect(joinsAfter(sets, "000" + "111" + "110")).toBe(true);
   });
 
   it("finish a match from the middle of a leg", () => {

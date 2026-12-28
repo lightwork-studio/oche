@@ -1,4 +1,4 @@
-import { type MatchView, viewOf } from "../../core/career/match/match";
+import { type LegRecord, type MatchView, viewOf } from "../../core/career/match/match";
 import { PLAYER, type Side } from "../../core/career/match/score";
 import type { MatchStats } from "../../core/career/match/tally";
 import type { BullNow, CareerNow } from "../../render/career-game";
@@ -64,6 +64,7 @@ export function boardModel(now: CareerNow, model: HudModel): BoardModel {
   const view = viewOf(match);
   const { setup } = match;
   const visit = model.visit;
+  const seconds = model.timer?.urgent === true ? model.timer.seconds : null;
   const row = (side: Side): BoardRow => ({
     name: names[side],
     you: side === PLAYER,
@@ -88,8 +89,8 @@ export function boardModel(now: CareerNow, model: HudModel): BoardModel {
           }
         : null,
     checkout: bull === null ? model.checkout : null,
-    seconds: model.timer?.urgent === true ? model.timer.seconds : null,
-    line: now.won === "match" ? null : lineOf(now, view),
+    seconds,
+    line: now.won === "match" ? null : lineOf(now, view, seconds !== null),
     card: cardOf(now, view),
     pulse: now.heart.strength * (0.35 + 0.65 * now.heart.beat),
     canSkip: now.canSkip,
@@ -100,7 +101,7 @@ function bullTurn({ stage }: BullNow): Side | null {
   return stage === "yours" ? 0 : stage === "theirs" ? 1 : null;
 }
 
-function lineOf(now: CareerNow, view: MatchView): string | null {
+function lineOf(now: CareerNow, view: MatchView, hurry: boolean): string | null {
   const { bull, names, match, won } = now;
   const [, them] = names;
   if (bull !== null) {
@@ -116,17 +117,39 @@ function lineOf(now: CareerNow, view: MatchView): string | null {
     return `Leg to ${last.winner === PLAYER ? "you" : them}: ${darts} darts${out}`;
   }
   if (won !== null) return null;
-  const { turn, timeMs, match: leg } = match.play;
+  const { turn, timeMs, darts, match: leg } = match.play;
+  if (timeMs === 0) return null;
+  const visits = leg.legs.at(-1)?.visits ?? [];
+  const stakes = stakesOf(view, them);
+  const simulated = simulatedText(match.legs);
+  // A player who joins reads it until they throw, however fast the opponent before them is. It gives way to
+  // their last seconds, which stand beside it.
+  if (simulated !== "" && stakes !== null) {
+    const thrown = visits.some((v) => v.player === PLAYER) || (turn === PLAYER && darts.length > 0);
+    return thrown || hurry ? null : simulated + stakes;
+  }
   // Said for the first visit of a leg, and then not again: the bar has the marks.
-  const visits = leg.legs.at(-1)?.visits.length ?? 0;
-  if (visits > 0 || timeMs === 0) return null;
-  if (view.decidingLeg) return "This leg decides it";
-  if (view.matchLegFor.includes(PLAYER)) return "This leg wins you the match";
-  if (view.matchLegFor.length > 0) return `${them} plays for the match`;
+  if (visits.length > 0) return null;
+  if (stakes !== null) return stakes;
   if (match.legs.length === 0 && view.starter === PLAYER && turn === PLAYER) {
     return "You throw first";
   }
   return null;
+}
+
+/** What the leg about to begin can do to the match, or null. */
+function stakesOf(view: MatchView, them: string): string | null {
+  if (view.decidingLeg) return "This leg decides it";
+  if (view.matchLegFor.includes(PLAYER)) return "This leg wins you the match";
+  return view.matchLegFor.length > 0 ? `${them} plays for the match` : null;
+}
+
+/** Where the score comes from, for a player who has just joined the match, or "". */
+function simulatedText(legs: readonly LegRecord[]): string {
+  if (legs.length === 0 || legs.some((l) => l.played)) return "";
+  return legs.length === 1
+    ? "The first leg was simulated. "
+    : `The first ${legs.length} legs were simulated. `;
 }
 
 function cardOf(now: CareerNow, view: MatchView): BoardCard | null {

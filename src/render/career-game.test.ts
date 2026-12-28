@@ -1078,17 +1078,8 @@ describe("stopping", () => {
     expect(table.done?.matches).toHaveLength(floor.matches.length + 1);
   });
 
-  it("joins at the deciding leg without a throw at the bull", () => {
-    // Most matches are over before it comes to one, and then the player only hears how they went.
-    const { world } = floor;
-    const joined = Array.from({ length: 30 }, (_, i) => ({
-      ...floor,
-      world: { ...world, seed: `${world.seed}/${i}` },
-    }))
-      .map((career) => CAREER.takeOn(career, "join"))
-      .find((career) => career.match !== null);
-    if (joined === undefined) throw new Error("no match comes to a deciding leg");
-    const { game } = sitDown(joined);
+  it("joins at a leg that can win the match, without a throw at the bull", () => {
+    const { game } = sitDown(CAREER.takeOn(floor, "join"));
     expect(game.now().bull).toBeNull();
     expect(legs(game)).toBeGreaterThan(0);
   });

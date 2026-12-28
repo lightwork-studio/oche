@@ -6,7 +6,8 @@ import { CAREER, TOUR } from "./game";
 import { playOn as playMatch } from "./match/fixtures";
 import { matchStats, scoreAfter, startCareerMatch, stepCareerMatch } from "./match/match";
 import { type MatchSnapshot, restoreMatch, snapshotMatch } from "./match/save";
-import { fromTheDecider, simulateLegs } from "./match/simulate";
+import { isDecidingLeg, type MatchScore } from "./match/score";
+import { simulateLegs } from "./match/simulate";
 import { overallOf } from "./player/attributes";
 import { decodeCareer, encodeCareer } from "./save/save";
 import { atHome, inWeek, newPlayer, practised } from "./testing/careers";
@@ -466,10 +467,11 @@ describe("nothing twice", () => {
     const { match, rng } = restoreMatch(playing.match.snapshot);
     const { setup } = match;
     const profile = { average: 60, checkoutRate: 0.3 };
+    const decider = (score: MatchScore): boolean => isDecidingLeg(setup.length, score);
     // Not every match gets as far as its deciding leg.
-    let legs = simulateLegs(setup, profile, rng, [], fromTheDecider(setup));
+    let legs = simulateLegs(setup, profile, rng, [], decider);
     while (scoreAfter(setup, legs).winner !== null) {
-      legs = simulateLegs(setup, profile, rng, [], fromTheDecider(setup));
+      legs = simulateLegs(setup, profile, rng, [], decider);
     }
     const { match: left } = playMatch(
       startCareerMatch(setup, rng, legs),
@@ -486,6 +488,25 @@ describe("nothing twice", () => {
     expect(after.playedLegs.at(-1)?.leftAt).toBe(currentLeg(left.play.match).scores[0]);
     const nerve = (career: Career): number => career.attributes.nerve - at.attributes.nerve;
     expect(nerve(after)).toBeLessThan(nerve(api.takeOn(at, "simulate")) / 3);
+  });
+
+  it("joins a match with the same simulated legs every time, also after a reload", () => {
+    const due = toMatch();
+    const joined = api.takeOn(due, "join");
+    const { snapshot } = joined.match ?? {};
+    if (snapshot === undefined) throw new Error("no match is at the board");
+    expect(snapshot.legs.length).toBeGreaterThan(0);
+    expect(snapshot.legs.every((l) => !l.played)).toBe(true);
+    expect(joined.matches).toHaveLength(due.matches.length);
+    expect(api.takeOn(reloaded(due), "join").match).toEqual(joined.match);
+    expect(reloaded(joined).match).toEqual(joined.match);
+    // No other legs can be put in their place.
+    const [first, ...rest] = snapshot.legs;
+    if (first === undefined) throw new Error("no leg was simulated");
+    const other = { ...first, winner: first.winner === 0 ? 1 : 0 } as const;
+    expect(() => api.keepMatch(joined, { ...snapshot, legs: [other, ...rest] })).toThrow(
+      CareerError,
+    );
   });
 
   it("puts a match at the board once, and goes on from where it stopped", () => {

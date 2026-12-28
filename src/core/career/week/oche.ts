@@ -12,7 +12,7 @@ import {
 import { type MatchSnapshot, readMatchSnapshot, restoreMatch, snapshotMatch } from "../match/save";
 import { OPPONENT } from "../match/score";
 import type { MatchSetup } from "../match/setup";
-import { concede, fromTheDecider, simulateLegs, simulateRest } from "../match/simulate";
+import { concede, fromTheMatchLeg, simulateLegs, simulateRest } from "../match/simulate";
 import { statsOf } from "../match/tally";
 import { trimPlayedLegs } from "../player/form";
 import type { TourApi } from "../tour/api";
@@ -106,7 +106,7 @@ export function takeOn(tour: TourApi, career: Career, mode: MatchMode, size: Len
   const setup = setupFor(career, size);
   if (setup === null) throw new CareerError("no match is due");
   const rng = createRngStream(matchSeed(career));
-  const until = mode === "join" ? fromTheDecider(setup) : undefined;
+  const until = mode === "join" ? fromTheMatchLeg(setup) : undefined;
   const legs = mode === "play" ? [] : simulateLegs(setup, simulatedThrow(career), rng, [], until);
   if (scoreAfter(setup, legs).winner !== null) return finish(tour, career, setup, legs);
   return atBoard(career, snapshotMatch(startCareerMatch(setup, rng, legs), rng));

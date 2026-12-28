@@ -39,11 +39,16 @@ beforeAll(() => {
   };
 }, 60_000);
 
+function never(): never {
+  throw new Error("no match is at the board");
+}
+
 /** The board after legs won by each of `winners`. */
 function board(
   winners: readonly (0 | 1)[],
   change: Partial<CareerNow> = {},
   length: MatchSetup["length"] = { legs: 3 },
+  simulated = 0,
 ): BoardModel {
   const legs = winners.map(
     (winner, i): LegRecord => ({
@@ -51,7 +56,7 @@ function board(
       starter: (i % 2) as 0 | 1,
       winner,
       tallies: [NO_TALLY, { ...NO_TALLY, darts: 15, points: 501, checkout: 40 }],
-      played: true,
+      played: i >= simulated,
     }),
   );
   const match = startCareerMatch({ ...setup, length }, createRngStream("model"), legs);
@@ -148,6 +153,38 @@ describe("the line under the board", () => {
     expect(board([0, 0]).line).toBe("This leg wins you the match");
     expect(board([1, 1]).line).toBe("Vermeer plays for the match");
     expect(board([0, 1, 0, 1]).line).toBe("This leg decides it");
+  });
+
+  it("tells a player who joins what was simulated, until they have thrown a leg", () => {
+    const joined = (winners: readonly (0 | 1)[], simulated = winners.length) =>
+      board(winners, {}, { legs: 3 }, simulated).line;
+    expect(joined([0, 1, 0])).toBe("The first 3 legs were simulated. This leg wins you the match");
+    expect(joined([1, 1])).toBe("The first 2 legs were simulated. Vermeer plays for the match");
+    expect(joined([0, 1, 0, 1], 3)).toBe("This leg decides it");
+    expect(board([1], {}, { legs: 2 }, 1).line).toBe(
+      "The first leg was simulated. Vermeer plays for the match",
+    );
+  });
+
+  it("still tells it after the opponent's first visit, until the player throws or has to hurry", () => {
+    const { match, rng } = restoreMatch(
+      CAREER.takeOn(atFloorEvent("join-1"), "join").match?.snapshot ?? never(),
+    );
+    const lineAt = (visits: number, darts: number, change: Partial<HudModel> = {}) => {
+      const at = playOn(match, rng, ({ play }) => {
+        const over = currentLeg(play.match).visits.length;
+        return over === visits && play.darts.length === darts && play.phase === "aiming";
+      }).match;
+      expect(at.play.turn).toBe(visits % 2 === 0 ? 1 : 0);
+      const model = hudModel(summarizePlay(at.play, playConfig(at)), null, null);
+      return boardModel({ ...base, match: at }, { ...model, ...change }).line;
+    };
+    const note = "The first 2 legs were simulated. Vermeer plays for the match";
+    expect(lineAt(0, 2)).toBe(note);
+    expect(lineAt(1, 0)).toBe(note);
+    expect(lineAt(1, 0, { timer: { seconds: 4, fraction: 0.1, urgent: true } })).toBeNull();
+    expect(lineAt(1, 1)).toBeNull();
+    expect(lineAt(2, 0)).toBeNull();
   });
 
   it("tells who won the last leg, and with what", () => {

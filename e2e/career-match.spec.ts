@@ -173,15 +173,25 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   await expect(left(page)).toHaveText(later ?? "");
 });
 
-test("a match can be joined at its deciding leg, given up, and simulated", async ({ page }) => {
+test("a match can be joined at the first leg that can win it, given up, and simulated", async ({
+  page,
+}) => {
   test.setTimeout(180_000);
-  await openMatch(page, "join-1");
+  await openMatch(page, "join-3");
+  await expect(page.getByTestId("career-match")).toContainText(
+    "From the first leg that can win the match, for you or for them.",
+  );
   await pressOn(page.getByTestId("career-take-join"));
   await settle(page);
-  // Two legs each, and no throw at the bull any more.
+  // Two legs to one, and no throw at the bull any more.
   await expect(page.getByTestId("score-you-legs")).toHaveText("2");
-  await expect(page.getByTestId("score-them-legs")).toHaveText("2");
+  await expect(page.getByTestId("score-them-legs")).toHaveText("1");
   await expect(page.getByTestId("visit")).toBeVisible();
+  await advance(page, 50);
+  await drawFrame(page);
+  await expect(page.getByTestId("career-board-line")).toHaveText(
+    "The first 3 legs were simulated. This leg wins you the match",
+  );
 
   await page.keyboard.press("Escape");
   await settle(page);
@@ -685,12 +695,8 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   expect(await faultsOfTitle()).toEqual([]);
 });
 
-test("the line at the throw for the start leaves the scoreboard free in every size", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  await drawNothing(page);
-  await open(page, "career-bull");
+/** Whether the line under the board leaves the scoreboard and the visit free, in every size and window. */
+async function lineIsClear(page: Page): Promise<void> {
   for (const size of ["normal", "large", "largest"]) {
     await page.evaluate((now) => {
       const root = document.querySelector(".hud")?.parentElement;
@@ -702,10 +708,52 @@ test("the line at the throw for the start leaves the scoreboard free in every si
       const line = await page.getByTestId("career-board-line").boundingBox();
       const score = await page.getByTestId("scoreboard").boundingBox();
       if (line === null || score === null) throw new Error("one of them isn't there");
-      const beside = line.x >= score.x + score.width;
-      expect(beside || line.y + line.height <= score.y, `${size}, ${width}x${height}`).toBe(true);
+      // There is no visit yet at the throw for the start.
+      const visit = await page.getByTestId("visit").boundingBox();
+      for (const box of visit === null ? [score] : [score, visit]) {
+        const beside = line.x >= box.x + box.width;
+        expect(beside || line.y + line.height <= box.y, `${size}, ${width}x${height}`).toBe(true);
+      }
     }
   }
+}
+
+test("the line at the throw for the start leaves the scoreboard free in every size", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await drawNothing(page);
+  await open(page, "career-bull");
+  await lineIsClear(page);
+});
+
+test("the line for a player who joins does too, and stays until they throw", async ({ page }) => {
+  test.setTimeout(180_000);
+  await drawNothing(page);
+  await openMatch(page, "join-1");
+  await pressOn(page.getByTestId("career-take-join"));
+  await settle(page);
+  await advance(page, 50);
+  await drawFrame(page);
+  const line = page.getByTestId("career-board-line");
+  await expect(line).toContainText("The first 2 legs were simulated.");
+  // As wide as the longest name could make it.
+  const widen = (width: string) => line.evaluate((e, w) => e.style.setProperty("width", w), width);
+  await widen("100%");
+  await lineIsClear(page);
+  await widen("");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // The opponent throws first here. A click skips their visit, and another the look at their darts.
+  for (let i = 0; (await readState(page)).game?.turn !== 0; i++) {
+    expect(i).toBeLessThan(10);
+    await page.mouse.click(640, 200);
+    await advance(page, 400);
+  }
+  // It makes room for the caller for a moment.
+  await advance(page, 2000);
+  await drawFrame(page);
+  await expect(line).toBeVisible();
+  await expect(line).toContainText("The first 2 legs were simulated.");
 });
 
 for (const scenario of ["career-bull", "career-board", "career-sets", "career-decider"]) {

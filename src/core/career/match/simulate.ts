@@ -18,7 +18,7 @@ import {
   talliesOf,
 } from "./match";
 import { pressureOf } from "./pressure";
-import { isDecidingLeg, legStarter, type MatchScore, OPPONENT, PLAYER, type Side } from "./score";
+import { legStarter, type MatchScore, OPPONENT, PLAYER, playsForMatch, type Side } from "./score";
 import { type MatchSetup, startScoreOf } from "./setup";
 import { NO_TALLY, tallyOf } from "./tally";
 
@@ -60,9 +60,13 @@ export function simulateLegs(
   return all;
 }
 
-/** Where a player who only wants the end of a match comes in: at the leg that decides it. */
-export function fromTheDecider(setup: MatchSetup): (score: MatchScore) => boolean {
-  return (score) => isDecidingLeg(setup.length, score);
+/**
+ * Where a player who only wants the end of a match comes in: at the first leg that can win it, for either
+ * of the two. Every match gets to one before it is over.
+ */
+export function fromTheMatchLeg(setup: MatchSetup): (score: MatchScore) => boolean {
+  return (score) =>
+    playsForMatch(setup.length, score, PLAYER) || playsForMatch(setup.length, score, OPPONENT);
 }
 
 /**
