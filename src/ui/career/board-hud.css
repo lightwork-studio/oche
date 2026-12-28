@@ -288,7 +288,7 @@
 
   /* The visit is beside it, over the scoreboard, and a long name must not reach that. The padding comes on top. */
   .career-board-line {
-    max-width: calc(100% - 384 * var(--u));
+    max-width: calc(100% - 400 * var(--u));
   }
 
   .career-board[data-sets="true"] :is(.career-board-call, .career-board-line) {
